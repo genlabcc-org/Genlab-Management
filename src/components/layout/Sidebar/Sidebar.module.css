@@ -1,0 +1,237 @@
+.sidebar {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: calc(100vh - var(--space-8));
+  padding: var(--space-4) var(--space-3);
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Still scrollable, but the scrollbar itself is hidden */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-2);
+}
+
+.collapseBtn {
+  width: 28px;
+  height: 28px;
+  transition: transform var(--transition);
+}
+
+.closeBtn {
+  display: none;
+}
+
+.collapsed .top {
+  flex-direction: column;
+}
+
+.collapsed .collapseBtn {
+  transform: rotate(180deg);
+}
+
+.nav {
+  flex: 1;
+}
+
+.list,
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 42px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  transition: background var(--transition), color var(--transition);
+}
+
+.item:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.active,
+.active:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.chevron {
+  flex-shrink: 0;
+  transition: transform var(--transition);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.subList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--space-1) 0 var(--space-2) 26px;
+  padding-left: var(--space-3);
+}
+
+.subItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  transition: background var(--transition), color var(--transition);
+}
+
+.subItem:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.subActive,
+.subActive:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+  font-size: 10px;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.logout:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Collapsed (icon-only) */
+.collapsed .label,
+.collapsed .count,
+.collapsed .chevron {
+  display: none;
+}
+
+.collapsed .item {
+  justify-content: center;
+  padding: 0;
+}
+
+.backdrop {
+  display: none;
+}
+
+/* Mobile drawer */
+@media (max-width: 1024px) {
+  .sidebar {
+    position: fixed;
+    top: var(--space-3);
+    left: var(--space-3);
+    bottom: var(--space-3);
+    z-index: var(--z-drawer);
+    width: var(--sidebar-width);
+    height: auto;
+    transform: translateX(calc(-100% - var(--space-4)));
+    transition: transform var(--transition);
+  }
+
+  .mobileOpen {
+    transform: translateX(0);
+  }
+
+  .collapseBtn {
+    display: none;
+  }
+
+  .closeBtn {
+    display: inline-grid;
+  }
+
+  .collapsed .top {
+    flex-direction: row;
+  }
+
+  .collapsed .label,
+  .collapsed .count,
+  .collapsed .chevron {
+    display: initial;
+  }
+
+  .collapsed .item {
+    justify-content: flex-start;
+    padding: 0 var(--space-3);
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-drawer) - 1);
+    background: var(--color-overlay);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition);
+  }
+
+  .backdropOpen {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

@@ -1,0 +1,37 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 72px;
+}
+
+.circle {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  color: var(--color-primary);
+  transition: background var(--transition), color var(--transition);
+}
+
+.action:hover .circle {
+  background: var(--color-white);
+  color: var(--color-ink);
+}
+
+.label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-on-primary);
+  text-align: center;
+  white-space: nowrap;
+}

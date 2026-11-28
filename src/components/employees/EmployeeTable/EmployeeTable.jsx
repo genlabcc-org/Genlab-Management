@@ -1,0 +1,86 @@
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, Mail, Trash2 } from 'lucide-react'
+import { statusTone } from '../../../data/employees.js'
+import { formatDate } from '../../../utils/date.js'
+import Avatar from '../../common/Avatar/Avatar.jsx'
+import Badge from '../../common/Badge/Badge.jsx'
+import IconButton from '../../common/IconButton/IconButton.jsx'
+import styles from './EmployeeTable.module.css'
+
+function EmployeeTable({ employees, onRemove }) {
+  const navigate = useNavigate()
+
+  return (
+    <div className={styles.wrap}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>Employee</th>
+            <th>ID</th>
+            <th>Department</th>
+            <th>Type</th>
+            <th>Location</th>
+            <th>Joined</th>
+            <th>Status</th>
+            <th aria-label="Actions" />
+          </tr>
+        </thead>
+        <tbody>
+          {employees.map((emp) => (
+            <tr
+              key={emp.id}
+              className={styles.row}
+              onClick={() => navigate(`/employees/${emp.id}`)}
+            >
+              <td>
+                <Link
+                  to={`/employees/${emp.id}`}
+                  className={styles.person}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Avatar name={emp.name} />
+                  <div className={styles.personText}>
+                    <p className={styles.name}>{emp.name}</p>
+                    <p className={styles.sub}>{emp.role}</p>
+                  </div>
+                </Link>
+              </td>
+              <td className={styles.code}>{emp.code}</td>
+              <td>{emp.department}</td>
+              <td>{emp.type}</td>
+              <td>{emp.location}</td>
+              <td className={styles.muted}>{formatDate(emp.joinDate)}</td>
+              <td>
+                <Badge tone={statusTone(emp.status)}>{emp.status}</Badge>
+              </td>
+              <td onClick={(e) => e.stopPropagation()}>
+                <div className={styles.actions}>
+                  <Link
+                    to={`/employees/${emp.id}`}
+                    className={styles.mail}
+                    title={`View ${emp.name}`}
+                  >
+                    <ArrowUpRight size={15} />
+                  </Link>
+                  <a href={`mailto:${emp.email}`} className={styles.mail} title={emp.email}>
+                    <Mail size={15} />
+                  </a>
+                  <IconButton
+                    icon={Trash2}
+                    label={`Remove ${emp.name}`}
+                    variant="ghost"
+                    size={15}
+                    className={styles.remove}
+                    onClick={() => onRemove(emp)}
+                  />
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export default EmployeeTable

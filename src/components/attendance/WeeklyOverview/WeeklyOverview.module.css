@@ -1,0 +1,72 @@
+.card {
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-3) var(--space-1);
+  border-radius: var(--radius-md);
+  transition: background var(--transition);
+}
+
+.day:hover {
+  background: var(--color-surface-alt);
+}
+
+.selected,
+.selected:hover {
+  background: var(--color-primary-soft);
+}
+
+.rate {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.track {
+  display: flex;
+  align-items: flex-end;
+  width: 28px;
+  height: 90px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  overflow: hidden;
+}
+
+.selected .track {
+  background: var(--color-white);
+}
+
+.fill {
+  width: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  transition: height 300ms ease;
+}
+
+.selected .fill {
+  background: var(--color-primary);
+}
+
+.weekday {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.date {
+  font-size: 10px;
+  color: var(--color-text-muted);
+}

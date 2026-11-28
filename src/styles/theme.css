@@ -1,0 +1,82 @@
+/*
+ * GenLab Management — global design tokens.
+ * Every color, font, radius and spacing value in the app comes from here.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Brand */
+  --color-primary: #d7ff00;
+  --color-primary-soft: #f3ffb3;
+  --color-primary-muted: #ebff80;
+  --color-on-primary: #141414;
+
+  /* Neutrals */
+  --color-ink: #141414;
+  --color-ink-soft: #2a2a2a;
+  --color-text: #1c1c1c;
+  --color-text-muted: #6f7168;
+  --color-text-subtle: #9a9c93;
+  --color-white: #ffffff;
+
+  /* Surfaces (no borders / shadows — separation via tone only) */
+  --color-bg: #f3f4ef;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f7f8f4;
+  --color-surface-hover: #eef0e8;
+
+  /* Status */
+  --color-success: #1f9d55;
+  --color-success-soft: #e3f6ea;
+  --color-warning: #c27c0e;
+  --color-warning-soft: #fdf1dc;
+  --color-danger: #d93a3a;
+  --color-danger-soft: #fde6e6;
+  --color-info: #3a6fd9;
+  --color-info-soft: #e5edfd;
+  --color-purple: #8a4fd9;
+  --color-purple-soft: #f0e7fc;
+
+  /* Overlays */
+  --color-overlay: rgba(20, 20, 20, 0.4);
+
+  /* Typography */
+  --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-size-xs: 11px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 28px;
+  --font-size-3xl: 34px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height: 1.45;
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 26px;
+  --radius-full: 999px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Layout */
+  --sidebar-width: 240px;
+  --sidebar-width-collapsed: 76px;
+  --transition: 160ms ease;
+  --z-drawer: 50;
+  --z-modal: 100;
+  --z-toast: 200;
+}

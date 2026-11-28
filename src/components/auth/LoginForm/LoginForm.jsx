@@ -1,0 +1,179 @@
+import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import { useAuth } from '../../../context/AuthContext.jsx'
+import { isValidEmail } from '../../../utils/validators.js'
+import GoogleButton from '../GoogleButton/GoogleButton.jsx'
+import styles from './LoginForm.module.css'
+
+function validate({ email, password }) {
+  const errors = {}
+  if (!email.trim()) errors.email = 'Email is required.'
+  else if (!isValidEmail(email)) errors.email = 'Enter a valid email address.'
+  if (!password) errors.password = 'Password is required.'
+  else if (password.length < 6) errors.password = 'Password must be at least 6 characters.'
+  return errors
+}
+
+function LoginForm() {
+  const { login, loginGoogle, resetPassword } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const [values, setValues] = useState({ email: '', password: '', remember: true })
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [pending, setPending] = useState(null) // 'email' | 'google' | 'reset' | null
+
+  const goToApp = () => navigate(location.state?.from?.pathname || '/', { replace: true })
+
+  const handleChange = (event) => {
+    const { name, value, type, checked } = event.target
+    setValues((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }))
+    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }))
+    setFormError('')
+    setNotice('')
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    const nextErrors = validate(values)
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length) return
+
+    setPending('email')
+    try {
+      await login(values)
+      goToApp()
+    } catch (error) {
+      setFormError(error.message)
+      setPending(null)
+    }
+  }
+
+  const handleGoogle = async () => {
+    setFormError('')
+    setNotice('')
+    setPending('google')
+    try {
+      await loginGoogle(values.remember)
+      goToApp()
+    } catch (error) {
+      if (!error.silent) setFormError(error.message)
+      setPending(null)
+    }
+  }
+
+  const handleForgot = async (event) => {
+    event.preventDefault()
+    setFormError('')
+    setNotice('')
+    if (!isValidEmail(values.email)) {
+      setErrors((prev) => ({ ...prev, email: 'Enter your email above to reset your password.' }))
+      return
+    }
+    setPending('reset')
+    try {
+      await resetPassword(values.email)
+      setNotice(`If an account exists for ${values.email.trim()}, a reset link is on its way.`)
+    } catch (error) {
+      setFormError(error.message)
+    }
+    setPending(null)
+  }
+
+  const busy = pending !== null
+
+  return (
+    <form className={styles.form} onSubmit={handleSubmit} noValidate>
+      <header className={styles.header}>
+        <h2 className={styles.title}>Welcome back</h2>
+        <p className={styles.subtitle}>Sign in with your work account to continue.</p>
+      </header>
+
+      <GoogleButton onClick={handleGoogle} loading={pending === 'google'} disabled={busy} />
+
+      <div className={styles.divider}>
+        <span>or sign in with email</span>
+      </div>
+
+      <div className={styles.field}>
+        <label htmlFor="email" className={styles.label}>
+          Email address
+        </label>
+        <div className={`${styles.inputWrap} ${errors.email ? styles.invalid : ''}`}>
+          <Mail size={18} className={styles.inputIcon} />
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@genlab.io"
+            className={styles.input}
+            value={values.email}
+            onChange={handleChange}
+            aria-invalid={Boolean(errors.email)}
+          />
+        </div>
+        {errors.email && <p className={styles.error}>{errors.email}</p>}
+      </div>
+
+      <div className={styles.field}>
+        <div className={styles.labelRow}>
+          <label htmlFor="password" className={styles.label}>
+            Password
+          </label>
+          <button type="button" className={styles.link} onClick={handleForgot} disabled={busy}>
+            {pending === 'reset' ? 'Sending…' : 'Forgot password?'}
+          </button>
+        </div>
+        <div className={`${styles.inputWrap} ${errors.password ? styles.invalid : ''}`}>
+          <Lock size={18} className={styles.inputIcon} />
+          <input
+            id="password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            className={styles.input}
+            value={values.password}
+            onChange={handleChange}
+            aria-invalid={Boolean(errors.password)}
+          />
+          <button
+            type="button"
+            className={styles.toggle}
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+          >
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
+        {errors.password && <p className={styles.error}>{errors.password}</p>}
+      </div>
+
+      <label className={styles.remember}>
+        <input
+          type="checkbox"
+          name="remember"
+          checked={values.remember}
+          onChange={handleChange}
+          className={styles.checkbox}
+        />
+        Keep me signed in
+      </label>
+
+      {formError && <p className={styles.formError}>{formError}</p>}
+      {notice && <p className={styles.notice}>{notice}</p>}
+
+      <button type="submit" className={styles.submit} disabled={busy}>
+        {pending === 'email' ? 'Signing in…' : 'Sign in'}
+        {pending !== 'email' && <ArrowRight size={18} />}
+      </button>
+    </form>
+  )
+}
+
+export default LoginForm
