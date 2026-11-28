@@ -19,19 +19,21 @@ import {
   Users,
 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
+import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
+import { firestoreMessage } from '../../utils/firestoreError.js'
 import {
   DEPARTMENTS,
   EMPLOYEE_STATUSES,
   EMPLOYMENT_TYPES,
   WORK_LOCATIONS,
   statusTone,
-} from '../../data/employees.js'
+} from '../../constants/employees.js'
 import {
   ATTENDANCE_STATUSES,
   ATTENDED,
   SHIFT_START,
   statusMeta,
-} from '../../data/attendance.js'
+} from '../../constants/attendance.js'
 import {
   currentTime,
   formatDate,
@@ -49,6 +51,8 @@ import { FormField, SelectInput, TextInput } from '../../components/common/FormF
 import Modal from '../../components/common/Modal/Modal.jsx'
 import SectionHeader from '../../components/common/SectionHeader/SectionHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import { errorToast } from '../../utils/toast.js'
+import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import styles from './EmployeeDetailPage.module.css'
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
@@ -85,18 +89,28 @@ function validateEdit(values, existingEmails) {
 function EmployeeDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { employees, attendance, updateEmployee, removeEmployee, updateAttendance } = useEmployees()
+  const {
+    employees,
+    loading: employeesLoading,
+    error: employeesError,
+    updateEmployee,
+    removeEmployee,
+    saveAttendance,
+    clearAttendance,
+  } = useEmployees()
+  const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
 
   const employee = useMemo(() => employees.find((emp) => emp.id === id), [employees, id])
 
   const [editOpen, setEditOpen] = useState(false)
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
   const today = toISODate()
-  const todayRecord = attendance[today]?.[id] || {}
+  const todayRecord = attendanceRecords.find((r) => r.date === today) || {}
 
   const peers = useMemo(() => {
     if (!employee) return []
@@ -105,22 +119,17 @@ function EmployeeDetailPage() {
 
   const history = useMemo(() => {
     if (!employee) return []
-    return Object.entries(attendance)
-      .map(([date, dayMap]) => {
-        const record = dayMap?.[employee.id]
-        if (!record?.status) return null
-        const mins = minutesBetween(record.checkIn, record.checkOut)
-        return {
-          date,
-          status: record.status,
-          checkIn: record.checkIn || '',
-          checkOut: record.checkOut || '',
-          minutes: mins,
-        }
-      })
-      .filter(Boolean)
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-  }, [attendance, employee])
+    // Records arrive from Firestore already sorted newest first.
+    return attendanceRecords
+      .filter((record) => record.status)
+      .map((record) => ({
+        date: record.date,
+        status: record.status,
+        checkIn: record.checkIn || '',
+        checkOut: record.checkOut || '',
+        minutes: minutesBetween(record.checkIn, record.checkOut),
+      }))
+  }, [attendanceRecords, employee])
 
   const attendanceStats = useMemo(() => {
     const total = history.length
@@ -154,6 +163,14 @@ function EmployeeDetailPage() {
       ),
     [employees, id],
   )
+
+  if (employeesLoading || employeesError) {
+    return (
+      <div className={styles.page}>
+        <DataStatus loading={employeesLoading} error={employeesError} rows={4} label="Loading employee" />
+      </div>
+    )
+  }
 
   if (!employee) {
     return (
@@ -196,45 +213,58 @@ function EmployeeDetailPage() {
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }))
   }
 
-  const handleEditSubmit = (e) => {
+  const showError = (err) => setToast(errorToast(firestoreMessage(err)))
+
+  const handleEditSubmit = async (e) => {
     e.preventDefault()
+    if (saving) return
     const nextErrors = validateEdit(form, otherEmails)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
 
-    updateEmployee(employee.id, {
-      ...form,
-      name: form.name.trim(),
-      email: form.email.trim().toLowerCase(),
-      phone: form.phone.trim(),
-      role: form.role.trim(),
-    })
-    setEditOpen(false)
-    setToast('Employee profile updated.')
+    setSaving(true)
+    try {
+      await updateEmployee(employee.id, {
+        ...form,
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        phone: form.phone.trim(),
+        role: form.role.trim(),
+      })
+      setEditOpen(false)
+      setToast('Employee profile updated.')
+    } catch (err) {
+      showError(err)
+    }
+    setSaving(false)
   }
 
-  const handleRemove = () => {
-    if (window.confirm(`Remove ${employee.name} (${employee.code}) from employees?`)) {
-      removeEmployee(employee.id)
+  const handleRemove = async () => {
+    if (!window.confirm(`Remove ${employee.name} (${employee.code}) from employees?`)) return
+    try {
+      await removeEmployee(employee.id)
       navigate('/employees')
+    } catch (err) {
+      showError(err)
     }
   }
 
   const handleTodayStatus = (status) => {
     if (todayRecord.status === status) {
-      updateAttendance(today, employee.id, { status: null, checkIn: '', checkOut: '' })
-      setToast("Cleared today's attendance.")
+      clearAttendance(today, employee.id)
+        .then(() => setToast("Cleared today's attendance."))
+        .catch(showError)
       return
     }
-    if (status === 'absent' || status === 'leave') {
-      updateAttendance(today, employee.id, { status, checkIn: '', checkOut: '' })
-    } else {
-      updateAttendance(today, employee.id, {
-        status,
-        checkIn: todayRecord.checkIn || (status === 'late' ? currentTime() : SHIFT_START),
-      })
-    }
-    setToast(`Marked ${employee.name} as ${statusMeta(status)?.label.toLowerCase()} for today.`)
+    const patch =
+      status === 'absent' || status === 'leave'
+        ? { status, checkIn: '', checkOut: '' }
+        : { status, checkIn: todayRecord.checkIn || (status === 'late' ? currentTime() : SHIFT_START) }
+    saveAttendance(today, employee.id, patch)
+      .then(() =>
+        setToast(`Marked ${employee.name} as ${statusMeta(status)?.label.toLowerCase()} for today.`),
+      )
+      .catch(showError)
   }
 
   const infoItems = [
@@ -455,7 +485,9 @@ function EmployeeDetailPage() {
             }
           />
 
-          {history.length === 0 ? (
+          {historyLoading ? (
+            <DataStatus loading rows={3} label="Loading attendance log" />
+          ) : history.length === 0 ? (
             <div className={styles.historyEmpty}>
               <EmptyState
                 icon={CalendarCheck}
@@ -513,8 +545,8 @@ function EmployeeDetailPage() {
               <Button variant="soft" onClick={() => setEditOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" form="edit-employee-form">
-                Save changes
+              <Button type="submit" form="edit-employee-form" disabled={saving}>
+                {saving ? 'Saving…' : 'Save changes'}
               </Button>
             </>
           }

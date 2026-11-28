@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { DEPARTMENTS } from '../../../data/employees.js'
+import { DEPARTMENTS } from '../../../constants/employees.js'
 import { addDays, formatLongDate, toISODate } from '../../../utils/date.js'
 import Button from '../../common/Button/Button.jsx'
 import { SelectInput, TextInput } from '../../common/FormField/FormField.jsx'

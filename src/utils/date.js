@@ -48,3 +48,14 @@ export function formatDuration(minutes) {
   if (minutes == null) return '—'
   return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m`
 }
+
+/** Friendly label for a due date: Overdue · Today · Tomorrow · weekday · date. */
+export function dueLabel(iso) {
+  if (!iso) return { label: 'No due date', overdue: false }
+  const today = toISODate()
+  if (iso < today) return { label: `Overdue · ${formatDate(iso, { day: 'numeric', month: 'short' })}`, overdue: true }
+  if (iso === today) return { label: 'Today', overdue: false }
+  if (iso === addDays(today, 1)) return { label: 'Tomorrow', overdue: false }
+  if (iso <= addDays(today, 6)) return { label: formatDate(iso, { weekday: 'long' }), overdue: false }
+  return { label: formatDate(iso, { day: 'numeric', month: 'short' }), overdue: false }
+}

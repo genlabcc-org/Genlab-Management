@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, Mail, Trash2 } from 'lucide-react'
-import { statusTone } from '../../../data/employees.js'
+import { statusTone } from '../../../constants/employees.js'
 import { formatDate } from '../../../utils/date.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'

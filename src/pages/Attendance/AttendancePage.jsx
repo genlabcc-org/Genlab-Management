@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { CalendarX2, CheckCheck, Download } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
-import { ATTENDED, LATE_AFTER, SHIFT_START, statusMeta } from '../../data/attendance.js'
+import { useAttendanceByDate } from '../../hooks/useAttendance.js'
+import { firestoreMessage } from '../../utils/firestoreError.js'
+import { ATTENDED, LATE_AFTER, SHIFT_START, statusMeta } from '../../constants/attendance.js'
 import {
   currentTime,
   formatDuration,
@@ -13,6 +15,8 @@ import Button from '../../components/common/Button/Button.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import { errorToast } from '../../utils/toast.js'
+import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import AttendanceToolbar from '../../components/attendance/AttendanceToolbar/AttendanceToolbar.jsx'
 import AttendanceSummary from '../../components/attendance/AttendanceSummary/AttendanceSummary.jsx'
 import AttendanceTable from '../../components/attendance/AttendanceTable/AttendanceTable.jsx'
@@ -29,7 +33,14 @@ function rateFor(employees, dayRecords = {}) {
 }
 
 function AttendancePage() {
-  const { employees, attendance, updateAttendance, bulkUpdateAttendance } = useEmployees()
+  const {
+    employees,
+    loading: employeesLoading,
+    error: employeesError,
+    saveAttendance,
+    clearAttendance,
+    saveAttendanceBatch,
+  } = useEmployees()
   const [date, setDate] = useState(toISODate)
   const [query, setQuery] = useState('')
   const [department, setDepartment] = useState('all')
@@ -37,7 +48,17 @@ function AttendancePage() {
   const clearToast = useCallback(() => setToast(''), [])
 
   const isToday = date === toISODate()
-  const records = useMemo(() => attendance[date] || {}, [attendance, date])
+  const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(date)
+  const loading = employeesLoading || recordsLoading
+  const loadError = employeesError || recordsError
+
+  /** Runs a Firestore write and shows an error toast if it fails. */
+  const write = (promise, successMessage) =>
+    promise
+      .then(() => successMessage && setToast(successMessage))
+      .catch((err) => setToast(errorToast(firestoreMessage(err))))
+
+  const updateAttendance = (employeeId, patch) => write(saveAttendance(date, employeeId, patch))
   const eligible = useMemo(() => eligibleOn(employees, date), [employees, date])
 
   const visible = useMemo(() => {
@@ -64,15 +85,15 @@ function AttendancePage() {
 
   const handleStatusChange = (employeeId, status) => {
     if (!status) {
-      updateAttendance(date, employeeId, { status: null, checkIn: '', checkOut: '' })
+      write(clearAttendance(date, employeeId))
       return
     }
     if (status === 'absent' || status === 'leave') {
-      updateAttendance(date, employeeId, { status, checkIn: '', checkOut: '' })
+      updateAttendance(employeeId, { status, checkIn: '', checkOut: '' })
       return
     }
     const existing = records[employeeId]
-    updateAttendance(date, employeeId, {
+    updateAttendance(employeeId, {
       status,
       checkIn: existing?.checkIn || (status === 'late' && isToday ? currentTime() : SHIFT_START),
     })
@@ -85,18 +106,18 @@ function AttendancePage() {
     if (field === 'checkIn' && value && (status === 'present' || status === 'late')) {
       patch.status = value > LATE_AFTER ? 'late' : 'present'
     }
-    updateAttendance(date, employeeId, patch)
+    updateAttendance(employeeId, patch)
   }
 
   const handlePunch = (employeeId, field) => {
     const time = currentTime()
     if (field === 'checkIn') {
-      updateAttendance(date, employeeId, {
+      updateAttendance(employeeId, {
         checkIn: time,
         status: time > LATE_AFTER ? 'late' : 'present',
       })
     } else {
-      updateAttendance(date, employeeId, { checkOut: time })
+      updateAttendance(employeeId, { checkOut: time })
     }
   }
 
@@ -106,18 +127,19 @@ function AttendancePage() {
     const onLeave = unmarkedVisible.filter((emp) => emp.status === 'On leave')
     const toPresent = unmarkedVisible.filter((emp) => emp.status !== 'On leave')
 
-    bulkUpdateAttendance(
-      date,
-      toPresent.map((emp) => emp.id),
-      (existing) => ({ status: 'present', checkIn: existing?.checkIn || SHIFT_START }),
-    )
-    // Employees whose profile says "On leave" are marked as leave, not present.
-    bulkUpdateAttendance(
-      date,
-      onLeave.map((emp) => emp.id),
-      () => ({ status: 'leave', checkIn: '', checkOut: '' }),
-    )
-    setToast(
+    const entries = [
+      ...toPresent.map((emp) => ({
+        employeeId: emp.id,
+        patch: { status: 'present', checkIn: records[emp.id]?.checkIn || SHIFT_START },
+      })),
+      // Employees whose profile says "On leave" are marked as leave, not present.
+      ...onLeave.map((emp) => ({
+        employeeId: emp.id,
+        patch: { status: 'leave', checkIn: '', checkOut: '' },
+      })),
+    ]
+    write(
+      saveAttendanceBatch(date, entries),
       `Marked ${toPresent.length} present` + (onLeave.length ? ` and ${onLeave.length} on leave.` : '.'),
     )
   }
@@ -152,7 +174,7 @@ function AttendancePage() {
             <Button variant="surface" icon={Download} onClick={exportCsv} disabled={!visible.length}>
               Export CSV
             </Button>
-            <Button icon={CheckCheck} onClick={markAllPresent} disabled={!unmarkedVisible.length}>
+            <Button icon={CheckCheck} onClick={markAllPresent} disabled={loading || !unmarkedVisible.length}>
               Mark all present
             </Button>
           </>
@@ -170,7 +192,9 @@ function AttendancePage() {
 
       <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
 
-      {visible.length ? (
+      {loading || loadError ? (
+        <DataStatus loading={loading} error={loadError} rows={5} label="Loading attendance" />
+      ) : visible.length ? (
         <AttendanceTable
           employees={visible}
           records={records}
@@ -183,8 +207,12 @@ function AttendancePage() {
         <div className={styles.emptyWrap}>
           <EmptyState
             icon={CalendarX2}
-            title="No employees to show"
-            description="Nobody matches this search or department for the selected day."
+            title={employees.length ? 'No employees to show' : 'No employees yet'}
+            description={
+              employees.length
+                ? 'Nobody matches this search or department for the selected day.'
+                : 'Add employees first, then mark their attendance here.'
+            }
           />
         </div>
       )}

@@ -7,6 +7,7 @@ import {
   resetPassword,
   subscribeToAuth,
 } from '../services/authService.js'
+import { saveUserProfile } from '../services/db/usersService.js'
 
 const AuthContext = createContext(null)
 
@@ -20,6 +21,8 @@ export function AuthProvider({ children }) {
       subscribeToAuth((nextUser) => {
         setUser(nextUser)
         setInitializing(false)
+        // Keep users/{uid} up to date in Firestore; a failure here must not block sign-in.
+        if (nextUser) saveUserProfile(nextUser).catch(() => {})
       }),
     [],
   )

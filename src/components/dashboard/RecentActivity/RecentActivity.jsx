@@ -1,63 +1,132 @@
-import { Briefcase, Building2, FolderKanban, MoreVertical, Users } from 'lucide-react'
-import { RECENT_CLIENTS, RECENT_PROJECTS, RECENT_TEAM } from '../../../data/dashboardData.js'
+import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { Briefcase, Building2, FolderKanban, Plus, Users } from 'lucide-react'
+import { statusTone } from '../../../constants/employees.js'
+import { projectTone } from '../../../constants/projects.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
-import IconButton from '../../common/IconButton/IconButton.jsx'
+import Button from '../../common/Button/Button.jsx'
 import SectionHeader from '../../common/SectionHeader/SectionHeader.jsx'
 import ActivityColumn from './ActivityColumn.jsx'
 import styles from './RecentActivity.module.css'
 
-function ActivityRow({ avatar, title, subtitle, badge }) {
-  return (
-    <li className={styles.row}>
+const LIMIT = 4
+const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+
+function ActivityRow({ avatar, title, subtitle, badge, to }) {
+  const inner = (
+    <>
       {avatar}
       <div className={styles.rowText}>
         <p className={styles.rowTitle}>{title}</p>
         <p className={styles.rowSub}>{subtitle}</p>
       </div>
       {badge}
-      <IconButton icon={MoreVertical} label="More options" variant="ghost" size={15} />
+    </>
+  )
+  return (
+    <li>
+      {to ? (
+        <Link to={to} className={styles.row}>
+          {inner}
+        </Link>
+      ) : (
+        <div className={styles.row}>{inner}</div>
+      )}
     </li>
   )
 }
 
-function RecentActivity() {
+/** projects / employees / clients: { items, loading, error } — all from Firestore. */
+function RecentActivity({ projects, employees, clients, onAddProject, onAddClient }) {
+  const projectCountByClient = useMemo(() => {
+    const counts = {}
+    projects.items.forEach((p) => {
+      counts[p.clientId] = (counts[p.clientId] || 0) + 1
+    })
+    return counts
+  }, [projects.items])
+
+  const recentEmployees = useMemo(
+    () => [...employees.items].sort(newest).slice(0, LIMIT),
+    [employees.items],
+  )
+
   return (
     <section>
       <SectionHeader title="Recent Activity" />
       <div className={styles.grid}>
-        <ActivityColumn title="Projects" icon={FolderKanban}>
-          {RECENT_PROJECTS.map((p) => (
+        <ActivityColumn
+          title="Projects"
+          icon={FolderKanban}
+          to="/projects"
+          loading={projects.loading}
+          error={projects.error}
+          isEmpty={!projects.items.length}
+          emptyText="No projects yet."
+          emptyAction={
+            <Button size="sm" icon={Plus} onClick={onAddProject}>
+              Add project
+            </Button>
+          }
+        >
+          {projects.items.slice(0, LIMIT).map((p) => (
             <ActivityRow
               key={p.id}
-              avatar={<Avatar name={p.name} icon={FolderKanban} tone={p.tone} />}
+              avatar={<Avatar name={p.name} icon={FolderKanban} tone={projectTone(p.status)} />}
               title={p.name}
-              subtitle={p.client}
-              badge={<Badge tone={p.tone}>{p.status}</Badge>}
+              subtitle={p.clientName || '—'}
+              badge={<Badge tone={projectTone(p.status)}>{p.status}</Badge>}
             />
           ))}
         </ActivityColumn>
 
-        <ActivityColumn title="Team" icon={Users}>
-          {RECENT_TEAM.map((m) => (
+        <ActivityColumn
+          title="Team"
+          icon={Users}
+          to="/employees"
+          loading={employees.loading}
+          isEmpty={!employees.items.length}
+          emptyText="No employees yet."
+          emptyAction={
+            <Link to="/employees?new=1" className={styles.emptyLink}>
+              Add employee
+            </Link>
+          }
+        >
+          {recentEmployees.map((m) => (
             <ActivityRow
               key={m.id}
+              to={`/employees/${m.id}`}
               avatar={<Avatar name={m.name} />}
               title={m.name}
               subtitle={m.role}
-              badge={<Badge tone={m.tone}>{m.status}</Badge>}
+              badge={<Badge tone={statusTone(m.status)}>{m.status}</Badge>}
             />
           ))}
         </ActivityColumn>
 
-        <ActivityColumn title="Clients" icon={Building2}>
-          {RECENT_CLIENTS.map((c) => (
+        <ActivityColumn
+          title="Clients"
+          icon={Building2}
+          to="/clients"
+          loading={clients.loading}
+          error={clients.error}
+          isEmpty={!clients.items.length}
+          emptyText="No clients yet."
+          emptyAction={
+            <Button size="sm" icon={Plus} onClick={onAddClient}>
+              Add client
+            </Button>
+          }
+        >
+          {clients.items.slice(0, LIMIT).map((c) => (
             <ActivityRow
               key={c.id}
-              avatar={<Avatar name={c.name} />}
-              title={c.name}
-              subtitle={c.company}
-              badge={<Badge icon={Briefcase}>Projects: {c.projects}</Badge>}
+              avatar={<Avatar name={c.company} />}
+              title={c.company}
+              subtitle={c.name}
+              badge={<Badge icon={Briefcase}>Projects: {projectCountByClient[c.id] || 0}</Badge>}
             />
           ))}
         </ActivityColumn>

@@ -6,6 +6,9 @@ import Button from '../../components/common/Button/Button.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import { errorToast } from '../../utils/toast.js'
+import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
+import { firestoreMessage } from '../../utils/firestoreError.js'
 import EmployeeStats from '../../components/employees/EmployeeStats/EmployeeStats.jsx'
 import EmployeeToolbar from '../../components/employees/EmployeeToolbar/EmployeeToolbar.jsx'
 import EmployeeTable from '../../components/employees/EmployeeTable/EmployeeTable.jsx'
@@ -24,7 +27,7 @@ function matches(emp, { query, department, status }) {
 }
 
 function EmployeesPage() {
-  const { employees, addEmployee, removeEmployee } = useEmployees()
+  const { employees, loading, error, addEmployee, removeEmployee } = useEmployees()
   const [searchParams, setSearchParams] = useSearchParams()
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const [view, setView] = useState('table')
@@ -41,17 +44,26 @@ function EmployeesPage() {
     [employees],
   )
 
-  const handleAdd = (data) => {
-    const employee = addEmployee(data)
-    closeModal()
-    setFilters(INITIAL_FILTERS)
-    setToast(`${employee.name} was added as ${employee.code}.`)
+  const handleAdd = async (data) => {
+    try {
+      const employee = await addEmployee(data)
+      closeModal()
+      setFilters(INITIAL_FILTERS)
+      setToast(`${employee.name} was added as ${employee.code}.`)
+      return true
+    } catch (err) {
+      setToast(errorToast(firestoreMessage(err)))
+      return false
+    }
   }
 
-  const handleRemove = (emp) => {
-    if (window.confirm(`Remove ${emp.name} (${emp.code}) from employees?`)) {
-      removeEmployee(emp.id)
+  const handleRemove = async (emp) => {
+    if (!window.confirm(`Remove ${emp.name} (${emp.code}) from employees?`)) return
+    try {
+      await removeEmployee(emp.id)
       setToast(`${emp.name} was removed.`)
+    } catch (err) {
+      setToast(errorToast(firestoreMessage(err)))
     }
   }
 
@@ -79,7 +91,9 @@ function EmployeesPage() {
         resultCount={filtered.length}
       />
 
-      {filtered.length === 0 ? (
+      {loading || error ? (
+        <DataStatus loading={loading} error={error} rows={5} label="Loading employees" />
+      ) : filtered.length === 0 ? (
         <div className={styles.emptyWrap}>
           <EmptyState
             icon={Users}

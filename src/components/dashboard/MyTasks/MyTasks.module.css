@@ -168,3 +168,32 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.overdue {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.deleteBtn:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.emptyColumn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 64px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  transition: background var(--transition), color var(--transition);
+}
+
+.emptyColumn:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+}

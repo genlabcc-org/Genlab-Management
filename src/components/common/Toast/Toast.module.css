@@ -21,6 +21,14 @@
   flex-shrink: 0;
 }
 
+.error {
+  background: var(--color-danger);
+}
+
+.error .icon {
+  color: var(--color-white);
+}
+
 .text {
   flex: 1;
 }

@@ -5,7 +5,7 @@ import {
   EMPLOYEE_STATUSES,
   EMPLOYMENT_TYPES,
   WORK_LOCATIONS,
-} from '../../../data/employees.js'
+} from '../../../constants/employees.js'
 import { toISODate } from '../../../utils/date.js'
 import { isValidEmail } from '../../../utils/validators.js'
 import Button from '../../common/Button/Button.jsx'
@@ -47,6 +47,7 @@ function validate(values, existingEmails) {
 function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
   const [values, setValues] = useState(emptyForm)
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -60,20 +61,25 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
     onClose()
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (saving) return
     const nextErrors = validate(values, existingEmails)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
 
     const { firstName, lastName, ...rest } = values
-    onSubmit({
+    setSaving(true)
+    // onSubmit saves to Firestore; it returns false on failure so the form keeps its values.
+    const ok = await onSubmit({
       ...rest,
       name: `${firstName.trim()} ${lastName.trim()}`,
       email: values.email.trim().toLowerCase(),
       phone: values.phone.trim(),
       role: values.role.trim(),
     })
+    setSaving(false)
+    if (ok === false) return
     setValues(emptyForm())
     setErrors({})
   }
@@ -125,8 +131,8 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
           <Button variant="soft" onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" form="add-employee-form" icon={UserPlus}>
-            Add employee
+          <Button type="submit" form="add-employee-form" icon={UserPlus} disabled={saving}>
+            {saving ? 'Saving…' : 'Add employee'}
           </Button>
         </>
       }

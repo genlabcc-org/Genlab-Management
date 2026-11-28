@@ -1,5 +1,5 @@
 import { LogIn, LogOut } from 'lucide-react'
-import { statusMeta } from '../../../data/attendance.js'
+import { statusMeta } from '../../../constants/attendance.js'
 import { formatDuration, minutesBetween } from '../../../utils/date.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'

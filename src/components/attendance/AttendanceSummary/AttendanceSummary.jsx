@@ -1,4 +1,4 @@
-import { ATTENDANCE_STATUSES } from '../../../data/attendance.js'
+import { ATTENDANCE_STATUSES } from '../../../constants/attendance.js'
 import styles from './AttendanceSummary.module.css'
 
 function AttendanceSummary({ counts, total, rate }) {

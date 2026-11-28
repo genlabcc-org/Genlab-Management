@@ -1,100 +1,45 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { SEED_EMPLOYEES } from '../data/employees.js'
-import { generateSeedAttendance } from '../data/attendance.js'
+import { createContext, useContext, useMemo } from 'react'
+import { useAuth } from './AuthContext.jsx'
+import { useSubscription } from '../hooks/useSubscription.js'
+import {
+  createEmployee,
+  deleteEmployee,
+  subscribeEmployees,
+  updateEmployee,
+} from '../services/db/employeesService.js'
+import {
+  clearAttendance,
+  saveAttendance,
+  saveAttendanceBatch,
+} from '../services/db/attendanceService.js'
 
 /**
- * Employees + attendance store.
- * Frontend-only for now: state is kept in memory and mirrored to localStorage.
- * Swap the setters for API calls when the backend is ready.
+ * Employees live in Firestore (`employees` collection) and stay in sync in real time.
+ * Attendance is read per page with the hooks in hooks/useAttendance.js;
+ * the write helpers are exposed here so pages have one place to call.
  */
-const EMPLOYEES_KEY = 'genlab.employees'
-const ATTENDANCE_KEY = 'genlab.attendance'
-
 const EmployeesContext = createContext(null)
 
-function load(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback()
-  } catch {
-    return fallback()
-  }
-}
+const byCode = (a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })
 
-function save(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* storage unavailable — keep in memory */
-  }
-}
-
-function nextCode(employees) {
-  const max = employees.reduce((acc, emp) => {
-    const n = Number(String(emp.code).replace(/\D/g, ''))
-    return Number.isFinite(n) && n > acc ? n : acc
-  }, 0)
-  return `GL-${String(max + 1).padStart(3, '0')}`
+const ACTIONS = {
+  addEmployee: createEmployee,
+  updateEmployee,
+  removeEmployee: deleteEmployee,
+  saveAttendance,
+  clearAttendance,
+  saveAttendanceBatch,
 }
 
 export function EmployeesProvider({ children }) {
-  const [employees, setEmployees] = useState(() => load(EMPLOYEES_KEY, () => SEED_EMPLOYEES))
-  const [attendance, setAttendance] = useState(() =>
-    load(ATTENDANCE_KEY, () => generateSeedAttendance(SEED_EMPLOYEES)),
-  )
-
-  useEffect(() => save(EMPLOYEES_KEY, employees), [employees])
-  useEffect(() => save(ATTENDANCE_KEY, attendance), [attendance])
-
-  const addEmployee = useCallback(
-    (data) => {
-      const employee = { ...data, id: crypto.randomUUID(), code: nextCode(employees) }
-      setEmployees((prev) => [employee, ...prev])
-      return employee
-    },
-    [employees],
-  )
-
-  const updateEmployee = useCallback((id, patch) => {
-    setEmployees((prev) => prev.map((emp) => (emp.id === id ? { ...emp, ...patch } : emp)))
-  }, [])
-
-  const removeEmployee = useCallback((id) => {
-    setEmployees((prev) => prev.filter((emp) => emp.id !== id))
-  }, [])
-
-  const updateAttendance = useCallback((date, employeeId, patch) => {
-    setAttendance((prev) => ({
-      ...prev,
-      [date]: {
-        ...prev[date],
-        [employeeId]: { ...prev[date]?.[employeeId], ...patch },
-      },
-    }))
-  }, [])
-
-  const bulkUpdateAttendance = useCallback((date, employeeIds, buildPatch) => {
-    setAttendance((prev) => {
-      const day = { ...prev[date] }
-      employeeIds.forEach((id) => {
-        day[id] = { ...day[id], ...buildPatch(day[id]) }
-      })
-      return { ...prev, [date]: day }
-    })
-  }, [])
+  const { isAuthenticated } = useAuth()
+  // Only listen while someone is signed in — Firestore rules reject anonymous reads.
+  const { data, loading, error } = useSubscription(isAuthenticated ? subscribeEmployees : null)
 
   const value = useMemo(
-    () => ({
-      employees,
-      attendance,
-      addEmployee,
-      updateEmployee,
-      removeEmployee,
-      updateAttendance,
-      bulkUpdateAttendance,
-    }),
-    [employees, attendance, addEmployee, updateEmployee, removeEmployee, updateAttendance, bulkUpdateAttendance],
+    () => ({ employees: [...data].sort(byCode), loading, error, ...ACTIONS }),
+    [data, loading, error],
   )
 
   return <EmployeesContext.Provider value={value}>{children}</EmployeesContext.Provider>

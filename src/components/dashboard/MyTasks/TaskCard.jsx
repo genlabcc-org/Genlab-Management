@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { Check, Clock, MoreVertical } from 'lucide-react'
+import { Check, Clock, Trash2 } from 'lucide-react'
+import { dueLabel } from '../../../utils/date.js'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './MyTasks.module.css'
 
-function TaskCard({ title, note, due }) {
-  const [done, setDone] = useState(false)
+function TaskCard({ task, onToggle, onDelete }) {
+  const { title, note, dueDate, done } = task
+  const due = dueLabel(dueDate)
 
   return (
     <li className={`${styles.task} ${done ? styles.done : ''}`}>
@@ -12,19 +13,29 @@ function TaskCard({ title, note, due }) {
         <button
           type="button"
           className={styles.check}
-          onClick={() => setDone((prev) => !prev)}
+          onClick={() => onToggle(task)}
           aria-label={done ? 'Mark as not done' : 'Mark as done'}
+          aria-pressed={done}
         >
           {done && <Check size={12} strokeWidth={3} />}
         </button>
         <p className={styles.taskTitle}>{title}</p>
-        <IconButton icon={MoreVertical} label="Task options" variant="ghost" size={15} />
+        <IconButton
+          icon={Trash2}
+          label="Delete task"
+          variant="ghost"
+          size={15}
+          className={styles.deleteBtn}
+          onClick={() => onDelete(task)}
+        />
       </div>
-      <p className={styles.taskNote}>{note}</p>
-      <span className={styles.due}>
-        <Clock size={12} />
-        {due}
-      </span>
+      {note && <p className={styles.taskNote}>{note}</p>}
+      {dueDate && (
+        <span className={`${styles.due} ${due.overdue && !done ? styles.overdue : ''}`}>
+          <Clock size={12} />
+          {due.label}
+        </span>
+      )}
     </li>
   )
 }

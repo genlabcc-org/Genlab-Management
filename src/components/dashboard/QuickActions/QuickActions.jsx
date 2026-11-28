@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { QUICK_ACTIONS } from '../../../data/dashboardData.js'
+import { QUICK_ACTIONS } from '../../../constants/dashboardData.js'
 import styles from './QuickActions.module.css'
 
 function QuickActions({ onAction }) {

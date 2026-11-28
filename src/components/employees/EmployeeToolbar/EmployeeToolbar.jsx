@@ -1,5 +1,5 @@
 import { LayoutGrid, List } from 'lucide-react'
-import { DEPARTMENTS, EMPLOYEE_STATUSES } from '../../../data/employees.js'
+import { DEPARTMENTS, EMPLOYEE_STATUSES } from '../../../constants/employees.js'
 import { SelectInput } from '../../common/FormField/FormField.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import SearchInput from '../../common/SearchInput/SearchInput.jsx'

@@ -1,10 +1,15 @@
 import styles from './SectionHeader.module.css'
 
-function SectionHeader({ title, actions }) {
+/** `actions` and `action` are interchangeable (both render on the right). */
+function SectionHeader({ title, subtitle, actions, action }) {
+  const right = actions ?? action
   return (
     <div className={styles.header}>
-      <h2 className={styles.title}>{title}</h2>
-      {actions && <div className={styles.actions}>{actions}</div>}
+      <div>
+        <h2 className={styles.title}>{title}</h2>
+        {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
+      </div>
+      {right && <div className={styles.actions}>{right}</div>}
     </div>
   )
 }

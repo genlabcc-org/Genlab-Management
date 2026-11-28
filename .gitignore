@@ -25,3 +25,8 @@ dist-ssr
 
 # Environment
 .env
+
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firestore-debug.log
