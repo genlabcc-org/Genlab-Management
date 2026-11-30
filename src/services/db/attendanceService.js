@@ -1,5 +1,6 @@
-import { deleteDoc, query, setDoc, where, writeBatch } from 'firebase/firestore'
-import { COLLECTIONS, colRef, db, docRef, listen, updatedStamp } from './firestore.js'
+import { deleteDoc, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore'
+import { mergeDevicePunches } from '../../utils/devicePunches.js'
+import { COLLECTIONS, colRef, db, docRef, fromDoc, listen, updatedStamp } from './firestore.js'
 
 /** One document per employee per day: attendance/{date}_{employeeId}. */
 const attendanceId = (date, employeeId) => `${date}_${employeeId}`
@@ -14,6 +15,10 @@ export function subscribeAttendanceByEmployee(employeeId, onData, onError) {
     onData,
     onError,
   )
+}
+
+export function subscribeAllAttendance(onData, onError) {
+  return listen(colRef(COLLECTIONS.attendance), onData, onError)
 }
 
 /**
@@ -43,4 +48,35 @@ export function saveAttendanceBatch(date, entries) {
     )
   })
   return batch.commit()
+}
+
+/**
+ * Merges device scans into attendance (see mergeDevicePunches for the rules).
+ * Each record is read and written in one transaction, so a manual edit made at the
+ * same moment is never overwritten. Rejects if a save fails. Returns changed records.
+ */
+export async function saveDevicePunches(groups) {
+  const CHUNK_SIZE = 100
+  let changed = 0
+  for (let i = 0; i < groups.length; i += CHUNK_SIZE) {
+    const chunk = groups.slice(i, i + CHUNK_SIZE)
+    changed += await runTransaction(db, async (tx) => {
+      const refs = chunk.map((g) => docRef(COLLECTIONS.attendance, attendanceId(g.date, g.employeeId)))
+      const snaps = await Promise.all(refs.map((ref) => tx.get(ref)))
+      let count = 0
+      chunk.forEach((group, index) => {
+        const existing = snaps[index].exists() ? fromDoc(snaps[index]) : null
+        const patch = mergeDevicePunches(existing, group)
+        if (!patch) return
+        count += 1
+        tx.set(
+          refs[index],
+          { ...patch, date: group.date, employeeId: group.employeeId, ...updatedStamp() },
+          { merge: true },
+        )
+      })
+      return count
+    })
+  }
+  return changed
 }

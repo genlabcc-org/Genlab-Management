@@ -59,7 +59,14 @@ function AttendanceRow({ employee, record, isToday, onStatusChange, onTimeChange
       <td>{timeCell('checkOut')}</td>
       <td className={styles.hours}>{formatDuration(worked)}</td>
       <td>
-        {meta ? <Badge tone={meta.tone}>{meta.label}</Badge> : <Badge>Not marked</Badge>}
+        {meta ? (
+          <Badge tone={meta.tone}>
+            {meta.label}
+            {record?.verifyMode ? ` · ${record.verifyMode}` : ''}
+          </Badge>
+        ) : (
+          <Badge>Not marked</Badge>
+        )}
       </td>
     </tr>
   )

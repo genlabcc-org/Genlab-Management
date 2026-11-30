@@ -38,7 +38,7 @@ function EmployeeTable({ employees, onRemove }) {
                   className={styles.person}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <Avatar name={emp.name} />
+                  <Avatar name={emp.name} src={emp.photoURL} />
                   <div className={styles.personText}>
                     <p className={styles.name}>{emp.name}</p>
                     <p className={styles.sub}>{emp.role}</p>

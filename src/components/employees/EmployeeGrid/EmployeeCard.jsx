@@ -20,7 +20,7 @@ function EmployeeCard({ employee, onRemove }) {
     <article className={styles.card}>
       <header className={styles.head}>
         <Link to={`/employees/${employee.id}`} className={styles.headLink}>
-          <Avatar name={employee.name} size="lg" />
+          <Avatar name={employee.name} size="lg" src={employee.photoURL} />
           <div className={styles.headText}>
             <p className={styles.name}>{employee.name}</p>
             <p className={styles.role}>{employee.role}</p>

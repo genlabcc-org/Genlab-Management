@@ -30,3 +30,181 @@
 .legend strong {
   color: var(--color-ink);
 }
+
+/* Recorded attendance dates strip */
+.datesBar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+
+.datesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.datesTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.historyToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  transition: background var(--transition), color var(--transition);
+}
+
+.historyToggle:hover {
+  background: var(--color-surface-hover);
+}
+
+.historyToggleActive {
+  background: var(--color-ink);
+  color: var(--color-primary);
+}
+
+.dateChips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+
+.dateChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition);
+}
+
+.dateChip:hover {
+  background: var(--color-surface-hover);
+}
+
+.dateChipActive {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.chipDate {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.chipCount {
+  color: var(--color-text-muted);
+}
+
+.dateChipActive .chipCount {
+  color: var(--color-ink);
+}
+
+/* All dates history table */
+.historyWrap {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.historyTable {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  font-size: var(--font-size-sm);
+}
+
+.historyTable th {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.historyTable td {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-alt);
+  white-space: nowrap;
+}
+
+.historyTable td:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+
+.historyTable td:last-child {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.dateJumpBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.historyDateMain {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.historyDateSub {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.historyPerson {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.historyName {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.historySub,
+.historyMuted {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.historyMono {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+
+.timeForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -6,20 +6,34 @@ import {
   Building2,
   CalendarCheck,
   CalendarDays,
+  Camera,
   Clock,
   Hash,
   Mail,
   MapPin,
   Pencil,
   Phone,
+  RefreshCw,
+  ScanFace,
   Trash2,
   TrendingUp,
+  Upload,
   UserCheck,
   UserX,
   Users,
 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
+import {
+  canReachDevice,
+  captureFaceFromHikvisionTerminal,
+  deleteEmployeeFromHikvision,
+  getEmployeePersonId,
+  loadDeviceConfig,
+  pullEmployeeHistoryFromHikvision,
+  pushSingleEmployeeToHikvision,
+  uploadEmployeeFaceToHikvision,
+} from '../../services/hikvisionService.js'
 import { firestoreMessage } from '../../utils/firestoreError.js'
 import {
   DEPARTMENTS,
@@ -31,7 +45,7 @@ import {
 import {
   ATTENDANCE_STATUSES,
   ATTENDED,
-  SHIFT_START,
+  LATE_AFTER,
   statusMeta,
 } from '../../constants/attendance.js'
 import {
@@ -97,6 +111,7 @@ function EmployeeDetailPage() {
     removeEmployee,
     saveAttendance,
     clearAttendance,
+    ingestDevicePunches,
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
 
@@ -106,11 +121,81 @@ function EmployeeDetailPage() {
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const [syncingTerminal, setSyncingTerminal] = useState(false)
+  const [syncingHistory, setSyncingHistory] = useState(false)
+  const [autoSyncedForId, setAutoSyncedForId] = useState(null)
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const [capturedFace, setCapturedFace] = useState('')
+  const [timePrompt, setTimePrompt] = useState(null)
+  const [timeError, setTimeError] = useState('')
   const [toast, setToast] = useState('')
+  const faceInputRef = useRef(null)
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
   const clearToast = useCallback(() => setToast(''), [])
+
+  const stopWebcam = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+    }
+  }, [])
+
+  const closeCaptureModal = useCallback(() => {
+    stopWebcam()
+    setCaptureOpen(false)
+    setCapturedFace('')
+  }, [stopWebcam])
+
+  useEffect(() => () => stopWebcam(), [stopWebcam])
 
   const today = toISODate()
   const todayRecord = attendanceRecords.find((r) => r.date === today) || {}
+
+  const handleSyncEmployeeHistory = useCallback(
+    async (silent = false) => {
+      if (!employee) return
+      const cfg = loadDeviceConfig()
+      if (!cfg.ip || !cfg.password) {
+        if (!silent) {
+          setToast(
+            errorToast(
+              'Configure your Hikvision terminal password in Attendance → Biometric device first.',
+            ),
+          )
+        }
+        return
+      }
+      setSyncingHistory(true)
+      try {
+        const punches = await pullEmployeeHistoryFromHikvision(cfg, employee)
+        if (punches.length > 0) {
+          const tagged = punches.map((p) => ({ ...p, employeeId: employee.id }))
+          const { updatedRecords } = await ingestDevicePunches(tagged)
+          if (!silent) {
+            setToast(
+              `Synced ${punches.length} punch${punches.length === 1 ? '' : 'es'} (${updatedRecords} day${updatedRecords === 1 ? '' : 's'}) from DS-K1T320EFWX.`,
+            )
+          }
+        } else if (!silent) {
+          setToast(`No attendance punches found on DS-K1T320EFWX for ${employee.name} (#${getEmployeePersonId(employee)}).`)
+        }
+      } catch {
+        if (!silent) {
+          setToast('Showing saved attendance log from Firebase DB.')
+        }
+      }
+      setSyncingHistory(false)
+    },
+    [employee, ingestDevicePunches],
+  )
+
+  useEffect(() => {
+    if (!employee || historyLoading || autoSyncedForId === employee.id) return
+    if (!canReachDevice(loadDeviceConfig())) return
+    setAutoSyncedForId(employee.id)
+    handleSyncEmployeeHistory(true)
+  }, [employee, historyLoading, autoSyncedForId, handleSyncEmployeeHistory])
 
   const peers = useMemo(() => {
     if (!employee) return []
@@ -125,6 +210,7 @@ function EmployeeDetailPage() {
       .map((record) => ({
         date: record.date,
         status: record.status,
+        verifyMode: record.verifyMode || '',
         checkIn: record.checkIn || '',
         checkOut: record.checkOut || '',
         minutes: minutesBetween(record.checkIn, record.checkOut),
@@ -202,6 +288,7 @@ function EmployeeDetailPage() {
       location: employee.location || 'Office',
       joinDate: employee.joinDate || today,
       status: employee.status || 'Active',
+      devicePersonId: getEmployeePersonId(employee),
     })
     setErrors({})
     setEditOpen(true)
@@ -222,6 +309,11 @@ function EmployeeDetailPage() {
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
 
+    const devicePersonId = String(form.devicePersonId || '').trim()
+    // Name and Person ID also live on the device, so a change is queued for it.
+    const deviceDetailsChanged =
+      form.name.trim() !== employee.name || devicePersonId !== getEmployeePersonId(employee)
+
     setSaving(true)
     try {
       await updateEmployee(employee.id, {
@@ -230,6 +322,8 @@ function EmployeeDetailPage() {
         email: form.email.trim().toLowerCase(),
         phone: form.phone.trim(),
         role: form.role.trim(),
+        devicePersonId,
+        ...(deviceDetailsChanged ? { deviceSyncPending: true } : {}),
       })
       setEditOpen(false)
       setToast('Employee profile updated.')
@@ -243,10 +337,159 @@ function EmployeeDetailPage() {
     if (!window.confirm(`Remove ${employee.name} (${employee.code}) from employees?`)) return
     try {
       await removeEmployee(employee.id)
+      const cfg = loadDeviceConfig()
+      if (canReachDevice(cfg)) {
+        deleteEmployeeFromHikvision(cfg, employee).catch(() => {})
+      }
       navigate('/employees')
     } catch (err) {
       showError(err)
     }
+  }
+
+  const handlePushToTerminal = async () => {
+    const cfg = loadDeviceConfig()
+    if (!cfg.ip || !cfg.password) {
+      setToast(errorToast('Configure your Hikvision terminal password in Attendance → Biometric device first.'))
+      return
+    }
+    setSyncingTerminal(true)
+    try {
+      const { employeeNo } = await pushSingleEmployeeToHikvision(cfg, employee)
+      setToast(`Registered ${employee.name} on DS-K1T320EFWX terminal as Person ID #${employeeNo}.`)
+    } catch (err) {
+      setToast(errorToast(err.message || 'Failed to push employee to terminal.'))
+    }
+    setSyncingTerminal(false)
+  }
+
+  const handleFaceUpload = (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const cfg = loadDeviceConfig()
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = async () => {
+        const maxDim = 600
+        let { width, height } = img
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width)
+            width = maxDim
+          } else {
+            width = Math.round((width * maxDim) / height)
+            height = maxDim
+          }
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height)
+        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85)
+
+        setSyncingTerminal(true)
+        try {
+          if (!canReachDevice(cfg)) {
+            await updateEmployee(employee.id, {
+              numOfFace: 1,
+              photoURL: jpegDataUrl,
+              deviceSyncPending: true,
+              pendingFaceBase64: jpegDataUrl,
+            })
+            setToast(`Saved the photo of ${employee.name}. It is waiting to be sent to the device.`)
+            setSyncingTerminal(false)
+            return
+          }
+          const { employeeNo } = await uploadEmployeeFaceToHikvision(cfg, employee, jpegDataUrl)
+          await updateEmployee(employee.id, { numOfFace: 1, photoURL: jpegDataUrl })
+          setToast(`Uploaded face photo for ${employee.name} (#${employeeNo}) to DS-K1T320EFWX!`)
+        } catch (err) {
+          setToast(errorToast(err.message || 'Failed to upload face to terminal.'))
+        }
+        setSyncingTerminal(false)
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const openWebcamCapture = async () => {
+    setCapturedFace('')
+    setCaptureOpen(true)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
+        audio: false,
+      })
+      streamRef.current = stream
+      requestAnimationFrame(() => {
+        if (videoRef.current) videoRef.current.srcObject = stream
+      })
+    } catch {
+      setToast(errorToast('Could not access camera. Allow camera permission or use terminal capture.'))
+    }
+  }
+
+  const snapWebcamPhoto = () => {
+    const video = videoRef.current
+    if (!video || !video.videoWidth) return
+    const size = Math.min(video.videoWidth, video.videoHeight)
+    const sx = Math.floor((video.videoWidth - size) / 2)
+    const sy = Math.floor((video.videoHeight - size) / 2)
+    const canvas = document.createElement('canvas')
+    canvas.width = 600
+    canvas.height = 600
+    canvas.getContext('2d').drawImage(video, sx, sy, size, size, 0, 0, 600, 600)
+    setCapturedFace(canvas.toDataURL('image/jpeg', 0.88))
+    stopWebcam()
+  }
+
+  const snapFromTerminalCamera = async () => {
+    const cfg = loadDeviceConfig()
+    if (!cfg.ip || !cfg.password) {
+      setToast(errorToast('Configure your Hikvision terminal password in Attendance → Biometric device first.'))
+      return
+    }
+    setSyncingTerminal(true)
+    try {
+      const base64 = await captureFaceFromHikvisionTerminal(cfg)
+      if (base64) {
+        stopWebcam()
+        setCapturedFace(base64)
+      }
+    } catch (err) {
+      setToast(errorToast(err.message || 'Could not capture from terminal camera.'))
+    }
+    setSyncingTerminal(false)
+  }
+
+  const saveCapturedFaceToDevice = async () => {
+    if (!capturedFace) return
+    const cfg = loadDeviceConfig()
+    setSyncingTerminal(true)
+    try {
+      await updateEmployee(employee.id, {
+        photoURL: capturedFace,
+        numOfFace: 1,
+        // Stays queued until the device confirms it.
+        deviceSyncPending: true,
+        pendingFaceBase64: capturedFace,
+      })
+      if (canReachDevice(cfg)) {
+        const { employeeNo } = await uploadEmployeeFaceToHikvision(cfg, employee, capturedFace)
+        await updateEmployee(employee.id, { deviceSyncPending: false, pendingFaceBase64: '' })
+        setToast(`Captured face photo enrolled on DS-K1T320EFWX for ${employee.name} (#${employeeNo})!`)
+      } else {
+        setToast(`Saved face photo for ${employee.name} and queued for DS-K1T320EFWX sync.`)
+      }
+      closeCaptureModal()
+    } catch (err) {
+      setToast(errorToast(err.message || 'Failed to upload captured face to terminal.'))
+    }
+    setSyncingTerminal(false)
   }
 
   const handleTodayStatus = (status) => {
@@ -256,19 +499,63 @@ function EmployeeDetailPage() {
         .catch(showError)
       return
     }
-    const patch =
-      status === 'absent' || status === 'leave'
-        ? { status, checkIn: '', checkOut: '' }
-        : { status, checkIn: todayRecord.checkIn || (status === 'late' ? currentTime() : SHIFT_START) }
-    saveAttendance(today, employee.id, patch)
-      .then(() =>
-        setToast(`Marked ${employee.name} as ${statusMeta(status)?.label.toLowerCase()} for today.`),
-      )
+    if (status === 'absent' || status === 'leave') {
+      saveAttendance(today, employee.id, { status, checkIn: '', checkOut: '', source: 'manual' })
+        .then(() =>
+          setToast(`Marked ${employee.name} as ${statusMeta(status)?.label.toLowerCase()} for today.`),
+        )
+        .catch(showError)
+      return
+    }
+    setTimeError('')
+    setTimePrompt({
+      status,
+      checkIn: todayRecord.checkIn || '',
+      checkOut: todayRecord.checkOut || '',
+    })
+  }
+
+  const handleTimePromptSubmit = (e) => {
+    e.preventDefault()
+    if (!timePrompt) return
+    const checkIn = String(timePrompt.checkIn || '').trim()
+    const checkOut = String(timePrompt.checkOut || '').trim()
+    if (!checkIn) {
+      setTimeError('Please enter a check-in time.')
+      return
+    }
+    const resolvedStatus =
+      timePrompt.status === 'half-day'
+        ? 'half-day'
+        : checkIn > LATE_AFTER
+          ? 'late'
+          : 'present'
+    saveAttendance(today, employee.id, {
+      status: resolvedStatus,
+      checkIn,
+      checkOut,
+      ...(checkOut !== (todayRecord.checkOut || '') ? { checkOutSource: 'manual' } : {}),
+      source: 'manual',
+    })
+      .then(() => {
+        setToast(
+          `Marked ${employee.name} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${checkIn}${
+            checkOut ? ` – ${checkOut}` : ''
+          }).`,
+        )
+        setTimePrompt(null)
+        setTimeError('')
+      })
       .catch(showError)
   }
 
   const infoItems = [
     { icon: Hash, label: 'Employee ID', value: employee.code },
+    {
+      icon: ScanFace,
+      label: 'Biometric Person ID',
+      value: `#${getEmployeePersonId(employee)} (DS-K1T320EFWX)`,
+    },
     { icon: Mail, label: 'Work email', value: employee.email, href: `mailto:${employee.email}` },
     {
       icon: Phone,
@@ -327,6 +614,37 @@ function EmployeeDetailPage() {
         </Link>
 
         <div className={styles.topActions}>
+          <Button
+            variant="surface"
+            icon={ScanFace}
+            onClick={handlePushToTerminal}
+            disabled={syncingTerminal}
+          >
+            {syncingTerminal ? 'Syncing…' : 'Push to terminal'}
+          </Button>
+          <Button
+            variant="surface"
+            icon={Camera}
+            onClick={openWebcamCapture}
+            disabled={syncingTerminal}
+          >
+            Capture face
+          </Button>
+          <Button
+            variant="surface"
+            icon={Upload}
+            onClick={() => faceInputRef.current?.click()}
+            disabled={syncingTerminal}
+          >
+            Upload face
+          </Button>
+          <input
+            ref={faceInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={handleFaceUpload}
+          />
           <Button variant="surface" icon={Pencil} onClick={openEdit}>
             Edit profile
           </Button>
@@ -338,7 +656,7 @@ function EmployeeDetailPage() {
 
       <section className={styles.heroCard}>
         <div className={styles.heroMain}>
-          <Avatar name={employee.name} size="xl" />
+          <Avatar name={employee.name} size="xl" src={employee.photoURL} />
           <div className={styles.heroInfo}>
             <div className={styles.nameRow}>
               <h1 className={styles.name}>{employee.name}</h1>
@@ -477,11 +795,22 @@ function EmployeeDetailPage() {
         <section className={styles.card}>
           <SectionHeader
             title="Attendance log"
-            subtitle="Recent daily check-ins and status history"
+            subtitle="All daily check-ins, check-outs and biometric history"
             action={
-              <Link to="/attendance" className={styles.textLink}>
-                Open attendance →
-              </Link>
+              <div className={styles.topActions}>
+                <Button
+                  variant="soft"
+                  size="sm"
+                  icon={RefreshCw}
+                  onClick={() => handleSyncEmployeeHistory(false)}
+                  disabled={syncingHistory}
+                >
+                  {syncingHistory ? 'Syncing…' : 'Sync history'}
+                </Button>
+                <Link to="/attendance" className={styles.textLink}>
+                  Open attendance →
+                </Link>
+              </div>
             }
           />
 
@@ -492,7 +821,18 @@ function EmployeeDetailPage() {
               <EmptyState
                 icon={CalendarCheck}
                 title="No attendance records yet"
-                description="Mark today's status above or visit the Attendance page to log hours."
+                description="Click 'Sync history' above to pull punches from DS-K1T320EFWX or mark today's status."
+                action={
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon={RefreshCw}
+                    onClick={() => handleSyncEmployeeHistory(false)}
+                    disabled={syncingHistory}
+                  >
+                    {syncingHistory ? 'Syncing…' : 'Pull from terminal'}
+                  </Button>
+                }
               />
             </div>
           ) : (
@@ -519,7 +859,14 @@ function EmployeeDetailPage() {
                           </p>
                         </td>
                         <td>
-                          {meta ? <Badge tone={meta.tone}>{meta.label}</Badge> : '—'}
+                          {meta ? (
+                            <Badge tone={meta.tone}>
+                              {meta.label}
+                              {row.verifyMode ? ` · ${row.verifyMode}` : ''}
+                            </Badge>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className={styles.mono}>{row.checkIn || '—'}</td>
                         <td className={styles.mono}>{row.checkOut || '—'}</td>
@@ -646,7 +993,143 @@ function EmployeeDetailPage() {
                   options={EMPLOYEE_STATUSES.map((s) => s.value)}
                 />
               </FormField>
+
+              <FormField
+                label="Terminal Person ID"
+                htmlFor="edit-devicePersonId"
+                hint="Hikvision DS-K1T320EFWX Employee No"
+              >
+                <TextInput
+                  id="edit-devicePersonId"
+                  name="devicePersonId"
+                  value={form.devicePersonId || ''}
+                  onChange={handleFormChange}
+                  placeholder="e.g. 1"
+                />
+              </FormField>
             </div>
+          </form>
+        </Modal>
+      )}
+
+      <Modal
+        open={captureOpen}
+        onClose={closeCaptureModal}
+        title={`Capture face for ${employee.name}`}
+        subtitle={`Enrolls directly on Hikvision DS-K1T320EFWX (#${getEmployeePersonId(employee)})`}
+        width={460}
+        footer={
+          <>
+            <Button variant="soft" onClick={closeCaptureModal}>
+              Cancel
+            </Button>
+            {capturedFace ? (
+              <>
+                <Button variant="soft" icon={Camera} onClick={openWebcamCapture}>
+                  Retake
+                </Button>
+                <Button
+                  icon={ScanFace}
+                  onClick={saveCapturedFaceToDevice}
+                  disabled={syncingTerminal}
+                >
+                  {syncingTerminal ? 'Enrolling…' : 'Send face to device'}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="soft"
+                  icon={ScanFace}
+                  onClick={snapFromTerminalCamera}
+                  disabled={syncingTerminal}
+                >
+                  {syncingTerminal ? 'Capturing…' : 'Snap on terminal'}
+                </Button>
+                <Button icon={Camera} onClick={snapWebcamPhoto}>
+                  Take photo
+                </Button>
+              </>
+            )}
+          </>
+        }
+      >
+        <div className={styles.captureModalBody}>
+          {capturedFace ? (
+            <img src={capturedFace} alt="Captured face" className={styles.capturedPreviewImg} />
+          ) : (
+            <div className={styles.captureVideoBox}>
+              <video ref={videoRef} autoPlay playsInline muted className={styles.captureVideo} />
+              <div className={styles.captureGuide} />
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {timePrompt && (
+        <Modal
+          open={Boolean(timePrompt)}
+          onClose={() => setTimePrompt(null)}
+          title={`Enter time for ${employee.name}`}
+          subtitle={`${formatDate(today)} · Status: ${statusMeta(timePrompt.status)?.label || 'Present'}`}
+          width={420}
+          footer={
+            <>
+              <Button variant="soft" onClick={() => setTimePrompt(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="soft"
+                onClick={() =>
+                  setTimePrompt((prev) => ({ ...prev, checkIn: currentTime() }))
+                }
+              >
+                Use current time
+              </Button>
+              <Button type="submit" form="emp-manual-time-form">
+                Update attendance
+              </Button>
+            </>
+          }
+        >
+          <form
+            id="emp-manual-time-form"
+            onSubmit={handleTimePromptSubmit}
+            className={styles.form}
+          >
+            <FormField
+              label="Check-in time"
+              htmlFor="emp-manual-checkin"
+              error={timeError}
+              required
+            >
+              <TextInput
+                id="emp-manual-checkin"
+                type="time"
+                value={timePrompt.checkIn}
+                onChange={(e) => {
+                  setTimePrompt((prev) => ({ ...prev, checkIn: e.target.value }))
+                  if (timeError) setTimeError('')
+                }}
+                invalid={Boolean(timeError)}
+                autoFocus
+              />
+            </FormField>
+
+            <FormField
+              label="Check-out time (optional)"
+              htmlFor="emp-manual-checkout"
+              hint="Leave empty if still checked in"
+            >
+              <TextInput
+                id="emp-manual-checkout"
+                type="time"
+                value={timePrompt.checkOut}
+                onChange={(e) =>
+                  setTimePrompt((prev) => ({ ...prev, checkOut: e.target.value }))
+                }
+              />
+            </FormField>
           </form>
         </Modal>
       )}
