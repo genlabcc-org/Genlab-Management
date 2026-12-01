@@ -525,10 +525,7 @@ function AttendancePage() {
       )}
 
       
-      <p className={styles.legend}>
-        <strong>P</strong> Present · <strong>L</strong> Late (after {formatTime12h(LATE_AFTER)}) · <strong>H</strong> Half
-        day · <strong>LV</strong> On leave · <strong>A</strong> Absent — click a selected status again to clear it.
-      </p>
+    
 
       <BiometricDeviceModal
         open={deviceOpen}
