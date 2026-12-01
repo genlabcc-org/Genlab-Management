@@ -9,6 +9,7 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import { firestoreMessage } from '../../utils/firestoreError.js'
+import { formatTime12h } from '../../utils/date.js'
 import {
   canReachDevice,
   deleteEmployeeFromHikvision,
@@ -115,7 +116,7 @@ function EmployeesPage() {
   useEffect(() => {
     if (!lastLivePunch) return
     setToast(
-      `Live ${lastLivePunch.verifyMode} scan: ${lastLivePunch.employeeName} (${lastLivePunch.employeeCode}) at ${lastLivePunch.time}.`,
+      `Live ${lastLivePunch.verifyMode} scan: ${lastLivePunch.employeeName} (${lastLivePunch.employeeCode}) at ${formatTime12h(lastLivePunch.time)}.`,
     )
   }, [lastLivePunch])
 

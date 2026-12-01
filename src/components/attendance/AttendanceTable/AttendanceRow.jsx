@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { LogIn, LogOut } from 'lucide-react'
 import { statusMeta } from '../../../constants/attendance.js'
-import { formatDuration, minutesBetween } from '../../../utils/date.js'
+import { formatDuration, formatTime12h, minutesBetween } from '../../../utils/date.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
 import Button from '../../common/Button/Button.jsx'
@@ -8,13 +9,17 @@ import StatusPicker from './StatusPicker.jsx'
 import styles from './AttendanceTable.module.css'
 
 function AttendanceRow({ employee, record, isToday, onStatusChange, onTimeChange, onPunch }) {
+  const [editingField, setEditingField] = useState(null)
   const status = record?.status
   const meta = statusMeta(status)
   const timesDisabled = !status || status === 'absent' || status === 'leave'
   const worked = minutesBetween(record?.checkIn, record?.checkOut)
 
   const timeCell = (field) => {
-    if (isToday && !timesDisabled && !record?.[field] && (field === 'checkIn' || record?.checkIn)) {
+    if (timesDisabled) {
+      return <span className={styles.timeEmpty}>—</span>
+    }
+    if (isToday && !record?.[field] && (field === 'checkIn' || record?.checkIn)) {
       return (
         <Button
           variant="soft"
@@ -26,15 +31,31 @@ function AttendanceRow({ employee, record, isToday, onStatusChange, onTimeChange
         </Button>
       )
     }
+    if (editingField === field) {
+      return (
+        <input
+          type="time"
+          className={styles.time}
+          value={record?.[field] || ''}
+          onChange={(e) => onTimeChange(employee.id, field, e.target.value)}
+          onBlur={() => setEditingField(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') setEditingField(null)
+          }}
+          autoFocus
+          aria-label={`${field === 'checkIn' ? 'Check-in' : 'Check-out'} time for ${employee.name}`}
+        />
+      )
+    }
     return (
-      <input
-        type="time"
+      <button
+        type="button"
         className={styles.time}
-        value={record?.[field] || ''}
-        disabled={timesDisabled}
-        onChange={(e) => onTimeChange(employee.id, field, e.target.value)}
-        aria-label={`${field === 'checkIn' ? 'Check-in' : 'Check-out'} time for ${employee.name}`}
-      />
+        onClick={() => setEditingField(field)}
+        title={`Click to edit ${field === 'checkIn' ? 'check-in' : 'check-out'} time`}
+      >
+        {formatTime12h(record?.[field])}
+      </button>
     )
   }
 
@@ -42,7 +63,7 @@ function AttendanceRow({ employee, record, isToday, onStatusChange, onTimeChange
     <tr>
       <td>
         <div className={styles.person}>
-          <Avatar name={employee.name} size="sm" />
+          <Avatar name={employee.name} size="sm" src={employee.photoURL} />
           <div>
             <p className={styles.name}>{employee.name}</p>
             <p className={styles.sub}>

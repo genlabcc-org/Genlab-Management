@@ -52,6 +52,7 @@ import {
   currentTime,
   formatDate,
   formatDuration,
+  formatTime12h,
   fromISODate,
   minutesBetween,
   toISODate,
@@ -547,8 +548,8 @@ function EmployeeDetailPage() {
     })
       .then(() => {
         setToast(
-          `Marked ${employee.name} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${checkIn}${
-            checkOut ? ` – ${checkOut}` : ''
+          `Marked ${employee.name} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${formatTime12h(checkIn)}${
+            checkOut ? ` – ${formatTime12h(checkOut)}` : ''
           }).`,
         )
         setTimePrompt(null)
@@ -893,8 +894,8 @@ function EmployeeDetailPage() {
                             '—'
                           )}
                         </td>
-                        <td className={styles.mono}>{row.checkIn || '—'}</td>
-                        <td className={styles.mono}>{row.checkOut || '—'}</td>
+                        <td className={styles.mono}>{formatTime12h(row.checkIn)}</td>
+                        <td className={styles.mono}>{formatTime12h(row.checkOut)}</td>
                         <td className={styles.mono}>{formatDuration(row.minutes)}</td>
                       </tr>
                     )

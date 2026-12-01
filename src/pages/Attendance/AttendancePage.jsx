@@ -17,6 +17,7 @@ import {
   currentTime,
   formatDate,
   formatDuration,
+  formatTime12h,
   minutesBetween,
   toISODate,
 } from '../../utils/date.js'
@@ -102,7 +103,7 @@ function AttendancePage() {
     if (lastLivePunch) {
       if (followLive) setDate(lastLivePunch.date)
       setToast(
-        `Live ${lastLivePunch.verifyMode} scan: ${lastLivePunch.employeeName} (${lastLivePunch.employeeCode}) at ${lastLivePunch.time}.`,
+        `Live ${lastLivePunch.verifyMode} scan: ${lastLivePunch.employeeName} (${lastLivePunch.employeeCode}) at ${formatTime12h(lastLivePunch.time)}.`,
       )
     }
   }
@@ -334,7 +335,7 @@ function AttendancePage() {
       ]
       write(
         saveAttendanceBatch(date, entries),
-        `Marked ${toPresent.length} ${statusMeta(resolvedStatus)?.label.toLowerCase()} at ${checkIn}` +
+        `Marked ${toPresent.length} ${statusMeta(resolvedStatus)?.label.toLowerCase()} at ${formatTime12h(checkIn)}` +
           (onLeave.length ? ` and ${onLeave.length} on leave.` : '.'),
       )
     } else {
@@ -348,8 +349,8 @@ function AttendancePage() {
         source: 'manual',
       })
       setToast(
-        `Updated ${timePrompt.employeeName} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${checkIn}${
-          checkOut ? ` – ${checkOut}` : ''
+        `Updated ${timePrompt.employeeName} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${formatTime12h(checkIn)}${
+          checkOut ? ` – ${formatTime12h(checkOut)}` : ''
         }).`,
       )
     }
@@ -369,8 +370,8 @@ function AttendancePage() {
           emp.department,
           emp.role,
           statusMeta(r.status)?.label || 'Not marked',
-          r.checkIn || '',
-          r.checkOut || '',
+          r.checkIn ? formatTime12h(r.checkIn) : '',
+          r.checkOut ? formatTime12h(r.checkOut) : '',
           formatDuration(minutesBetween(r.checkIn, r.checkOut)),
         ]
       }),
@@ -472,8 +473,8 @@ function AttendancePage() {
                         </Link>
                       </td>
                       <td className={styles.historyMuted}>{emp.department}</td>
-                      <td className={styles.historyMono}>{rec.checkIn || '—'}</td>
-                      <td className={styles.historyMono}>{rec.checkOut || '—'}</td>
+                      <td className={styles.historyMono}>{formatTime12h(rec.checkIn)}</td>
+                      <td className={styles.historyMono}>{formatTime12h(rec.checkOut)}</td>
                       <td className={styles.historyMono}>{formatDuration(worked)}</td>
                       <td>
                         {meta ? (
@@ -524,6 +525,11 @@ function AttendancePage() {
       )}
 
       
+      <p className={styles.legend}>
+        <strong>P</strong> Present · <strong>L</strong> Late (after {formatTime12h(LATE_AFTER)}) · <strong>H</strong> Half
+        day · <strong>LV</strong> On leave · <strong>A</strong> Absent — click a selected status again to clear it.
+      </p>
+
       <BiometricDeviceModal
         open={deviceOpen}
         onClose={() => setDeviceOpen(false)}

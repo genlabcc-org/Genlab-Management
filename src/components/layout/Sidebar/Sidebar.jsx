@@ -50,7 +50,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         }`}
       >
         <div className={styles.top}>
-          <Logo showText={!collapsed} />
+          <Logo showText={!collapsed} stacked />
           <IconButton
             icon={ChevronLeft}
             label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}

@@ -35,6 +35,18 @@ export function currentTime() {
   return `${pad(now.getHours())}:${pad(now.getMinutes())}`
 }
 
+/** Formats 'HH:MM' (24-hr) → '9:15 AM' / '2:05 PM' (12-hr). Empty returns '—'. */
+export function formatTime12h(hhmm) {
+  if (!hhmm || !/^\d{1,2}:\d{2}/.test(hhmm)) return '—'
+  const [hRaw, mRaw] = String(hhmm).split(':')
+  const h = Number(hRaw)
+  const m = String(mRaw).slice(0, 2).padStart(2, '0')
+  if (!Number.isFinite(h)) return '—'
+  const period = h >= 12 ? 'PM' : 'AM'
+  const hour12 = h % 12 || 12
+  return `${hour12}:${m} ${period}`
+}
+
 /** Minutes between two 'HH:MM' strings, or null if incomplete/invalid. */
 export function minutesBetween(start, end) {
   if (!start || !end) return null
