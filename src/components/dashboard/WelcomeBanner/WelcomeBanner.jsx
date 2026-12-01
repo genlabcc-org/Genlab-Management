@@ -1,4 +1,4 @@
-import { AlarmClock, PartyPopper } from 'lucide-react'
+import { AlarmClock } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { dueLabel } from '../../../utils/date.js'
 import QuickActions from '../QuickActions/QuickActions.jsx'
@@ -32,16 +32,11 @@ function WelcomeBanner({ tasks = [], onAction }) {
       </div>
 
       <div className={styles.bottom}>
-        {nextTask ? (
+        {nextTask && (
           <p className={styles.reminder}>
             <AlarmClock size={16} />
             Next up: <span className={styles.reminderLink}>{nextTask.title}</span> ·{' '}
             {dueLabel(nextTask.dueDate).label}
-          </p>
-        ) : (
-          <p className={styles.reminder}>
-            <PartyPopper size={16} />
-            You&apos;re all caught up.
           </p>
         )}
         <QuickActions onAction={onAction} />

@@ -15,13 +15,15 @@ export function subscribeEmployees(onData, onError) {
 export async function createEmployee(data) {
   const counterRef = docRef(COLLECTIONS.counters, 'employees')
   const employeeRef = docRef(COLLECTIONS.employees, crypto.randomUUID())
+  const customCode = String(data.code || '').trim()
 
   const code = await runTransaction(db, async (tx) => {
     const counter = await tx.get(counterRef)
     const next = counter.exists() ? counter.data().next : 1
+    const finalCode = customCode || formatCode(next)
     tx.set(counterRef, { next: next + 1 })
-    tx.set(employeeRef, { ...data, code: formatCode(next), ...createdStamp() })
-    return formatCode(next)
+    tx.set(employeeRef, { ...data, code: finalCode, ...createdStamp() })
+    return finalCode
   })
 
   return { ...data, id: employeeRef.id, code }

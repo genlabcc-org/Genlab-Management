@@ -28,7 +28,19 @@ const historyEnd = () => `${new Date().getFullYear() + 1}-12-31`
  * fingerprint (39), wrong card password (3), no permission (6), outside valid period (7),
  * expired (8) and unknown card (9). Unlisted codes are kept so no real scan is dropped.
  */
-const FAILED_MINORS = new Set([3, 6, 7, 8, 9, 39, 76])
+/**
+ * Only these access-control minor codes mean the person was SUCCESSFULLY authenticated.
+ * Everything else (face/fingerprint/card failures, anti-spoofing failures, door events,
+ * remote logins…) is ignored so a rejected scan never creates an attendance record.
+ *   1  (0x01) Card pass                 2  (0x02) Card + password pass
+ *   38 (0x26) Fingerprint pass          40 (0x28) Card + fingerprint pass
+ *   43 (0x2b) Card + FP + password pass 46 (0x2e) Fingerprint + password pass
+ *   75 (0x4b) Face authentication pass
+ * If your device uses another combined mode, add its pass code here
+ * (the bridge logs ignored codes to the terminal so you can see them).
+ */
+const SUCCESS_MINORS = new Set([1, 2, 38, 40, 43, 46, 75])
+const loggedIgnoredMinors = new Set()
 
 const webhookQueue = []
 const MAX_WEBHOOK_QUEUE = 500
@@ -252,7 +264,15 @@ function normalizeEvent(ev) {
   const name = ev.name || ''
   if (!empNo && !name) return null
   const minor = Number(ev.minor ?? ev.subEventType)
-  if (FAILED_MINORS.has(minor)) return null
+  if (!SUCCESS_MINORS.has(minor)) {
+    if (Number.isFinite(minor) && !loggedIgnoredMinors.has(minor)) {
+      loggedIgnoredMinors.add(minor)
+      console.log(
+        `[Hikvision Bridge] Ignoring non-successful event minor=${minor} (e.g. ${name || empNo}) — not counted as attendance`,
+      )
+    }
+    return null
+  }
 
   const rawTime = ev.time || ev.dateTime || ''
   // Example Hikvision ISO timestamp: "2026-11-30T09:04:18+05:30"

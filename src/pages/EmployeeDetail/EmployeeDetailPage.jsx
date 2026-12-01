@@ -281,9 +281,13 @@ function EmployeeDetailPage() {
     setForm({
       name: employee.name || '',
       email: employee.email || '',
+      personalEmail: employee.personalEmail || '',
       phone: employee.phone || '',
       department: employee.department || '',
       role: employee.role || '',
+      reportingTo: employee.reportingTo || '',
+      dob: employee.dob || '',
+      shiftTiming: employee.shiftTiming || '',
       type: employee.type || 'Full-time',
       location: employee.location || 'Office',
       joinDate: employee.joinDate || today,
@@ -320,8 +324,12 @@ function EmployeeDetailPage() {
         ...form,
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
+        personalEmail: String(form.personalEmail || '').trim().toLowerCase(),
         phone: form.phone.trim(),
         role: form.role.trim(),
+        reportingTo: String(form.reportingTo || '').trim(),
+        dob: form.dob || '',
+        shiftTiming: String(form.shiftTiming || '').trim(),
         devicePersonId,
         ...(deviceDetailsChanged ? { deviceSyncPending: true } : {}),
       })
@@ -556,20 +564,37 @@ function EmployeeDetailPage() {
       label: 'Biometric Person ID',
       value: `#${getEmployeePersonId(employee)} (DS-K1T320EFWX)`,
     },
-    { icon: Mail, label: 'Work email', value: employee.email, href: `mailto:${employee.email}` },
+    { icon: Mail, label: 'Org. email', value: employee.email, href: `mailto:${employee.email}` },
+    ...(employee.personalEmail
+      ? [
+          {
+            icon: Mail,
+            label: 'Personal email',
+            value: employee.personalEmail,
+            href: `mailto:${employee.personalEmail}`,
+          },
+        ]
+      : []),
     {
       icon: Phone,
-      label: 'Phone',
+      label: 'Contact number',
       value: employee.phone || 'Not provided',
       href: employee.phone ? `tel:${employee.phone}` : undefined,
     },
     { icon: Building2, label: 'Department', value: employee.department },
-    { icon: Briefcase, label: 'Job title', value: employee.role },
+    { icon: Briefcase, label: 'Designation', value: employee.role },
+    ...(employee.reportingTo
+      ? [{ icon: UserCheck, label: 'Reporting to', value: employee.reportingTo }]
+      : []),
+    ...(employee.shiftTiming
+      ? [{ icon: Clock, label: 'Shift timing', value: employee.shiftTiming }]
+      : []),
     { icon: Users, label: 'Employment type', value: employee.type },
     { icon: MapPin, label: 'Work location', value: employee.location },
+    ...(employee.dob ? [{ icon: CalendarDays, label: 'DOB', value: formatDate(employee.dob) }] : []),
     {
       icon: CalendarDays,
-      label: 'Joined date',
+      label: 'Start date',
       value: `${formatDate(employee.joinDate)} (${formatTenure(employee.joinDate)})`,
     },
   ]

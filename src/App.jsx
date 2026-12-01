@@ -5,6 +5,7 @@ import LoginPage from './pages/Login/LoginPage.jsx'
 import DashboardPage from './pages/Dashboard/DashboardPage.jsx'
 import EmployeesPage from './pages/Employees/EmployeesPage.jsx'
 import EmployeeDetailPage from './pages/EmployeeDetail/EmployeeDetailPage.jsx'
+import EmployeeOnboardingPage from './pages/Onboarding/EmployeeOnboardingPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
 import ComingSoonPage from './pages/ComingSoon/ComingSoonPage.jsx'
 import DashboardLayout from './layouts/DashboardLayout/DashboardLayout.jsx'
@@ -22,6 +23,7 @@ function App() {
           <Route path="/employees" element={<EmployeesPage />} />
           <Route path="/employees/:id" element={<EmployeeDetailPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
+          <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Route>
