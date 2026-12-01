@@ -29,9 +29,12 @@
 
 .control::placeholder {
   color: var(--color-text-subtle);
+  opacity: 0.5;
 }
 
-.control:focus {
+.control:focus,
+.control:focus-visible {
+  outline: none;
   background: var(--color-primary-soft);
 }
 

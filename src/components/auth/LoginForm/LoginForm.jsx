@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { isValidEmail } from '../../../utils/validators.js'
 import GoogleButton from '../GoogleButton/GoogleButton.jsx'
 import styles from './LoginForm.module.css'
+
+const LOGIN_TABS = [
+  { id: 'employee', label: 'Employee login', icon: User },
+  { id: 'admin', label: 'Admin login', icon: ShieldCheck },
+]
 
 function validate({ email, password }) {
   const errors = {}
@@ -20,6 +25,7 @@ function LoginForm() {
   const navigate = useNavigate()
   const location = useLocation()
 
+  const [roleTab, setRoleTab] = useState('employee') // 'employee' | 'admin'
   const [values, setValues] = useState({ email: '', password: '', remember: true })
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
@@ -27,7 +33,23 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false)
   const [pending, setPending] = useState(null) // 'email' | 'google' | 'reset' | null
 
-  const goToApp = () => navigate(location.state?.from?.pathname || '/', { replace: true })
+  const isEmployee = roleTab === 'employee'
+
+  const goToApp = () => {
+    try {
+      localStorage.setItem('genlab.auth.role', roleTab)
+    } catch {
+      /* ignore */
+    }
+    navigate(location.state?.from?.pathname || '/', { replace: true })
+  }
+
+  const handleTabChange = (nextTab) => {
+    setRoleTab(nextTab)
+    setErrors({})
+    setFormError('')
+    setNotice('')
+  }
 
   const handleChange = (event) => {
     const { name, value, type, checked } = event.target
@@ -88,20 +110,35 @@ function LoginForm() {
 
   return (
     <form className={styles.form} onSubmit={handleSubmit} noValidate>
-      <header className={styles.header}>
-        <h2 className={styles.title}>Welcome back</h2>
-        <p className={styles.subtitle}>Sign in with your work account to continue.</p>
-      </header>
-
-      <GoogleButton onClick={handleGoogle} loading={pending === 'google'} disabled={busy} />
-
-      <div className={styles.divider}>
-        <span>or sign in with email</span>
+      <div className={styles.tabs} role="tablist" aria-label="Login type">
+        {LOGIN_TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={roleTab === id}
+            className={`${styles.tab} ${roleTab === id ? styles.tabActive : ''}`}
+            onClick={() => handleTabChange(id)}
+            disabled={busy}
+          >
+            <Icon size={15} />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
+
+      <header className={styles.header}>
+        <h2 className={styles.title}>{isEmployee ? 'Employee login' : 'Welcome back'}</h2>
+        <p className={styles.subtitle}>
+          {isEmployee
+            ? 'Sign in with your organizational email to continue.'
+            : 'Sign in with your admin account to continue.'}
+        </p>
+      </header>
 
       <div className={styles.field}>
         <label htmlFor="email" className={styles.label}>
-          Email address
+          {isEmployee ? 'Organizational email' : 'Email address'}
         </label>
         <div className={`${styles.inputWrap} ${errors.email ? styles.invalid : ''}`}>
           <Mail size={18} className={styles.inputIcon} />
@@ -110,7 +147,7 @@ function LoginForm() {
             name="email"
             type="email"
             autoComplete="email"
-            placeholder="you@genlab.io"
+            placeholder={isEmployee ? 'employee@genlab.io' : 'you@genlab.io'}
             className={styles.input}
             value={values.email}
             onChange={handleChange}
@@ -121,14 +158,9 @@ function LoginForm() {
       </div>
 
       <div className={styles.field}>
-        <div className={styles.labelRow}>
-          <label htmlFor="password" className={styles.label}>
-            Password
-          </label>
-          <button type="button" className={styles.link} onClick={handleForgot} disabled={busy}>
-            {pending === 'reset' ? 'Sending…' : 'Forgot password?'}
-          </button>
-        </div>
+        <label htmlFor="password" className={styles.label}>
+          Password
+        </label>
         <div className={`${styles.inputWrap} ${errors.password ? styles.invalid : ''}`}>
           <Lock size={18} className={styles.inputIcon} />
           <input
@@ -154,16 +186,21 @@ function LoginForm() {
         {errors.password && <p className={styles.error}>{errors.password}</p>}
       </div>
 
-      <label className={styles.remember}>
-        <input
-          type="checkbox"
-          name="remember"
-          checked={values.remember}
-          onChange={handleChange}
-          className={styles.checkbox}
-        />
-        Keep me signed in
-      </label>
+      <div className={styles.optionsRow}>
+        <label className={styles.remember}>
+          <input
+            type="checkbox"
+            name="remember"
+            checked={values.remember}
+            onChange={handleChange}
+            className={styles.checkbox}
+          />
+          Keep me signed in
+        </label>
+        <button type="button" className={styles.link} onClick={handleForgot} disabled={busy}>
+          {pending === 'reset' ? 'Sending…' : 'Forgot password?'}
+        </button>
+      </div>
 
       {formError && <p className={styles.formError}>{formError}</p>}
       {notice && <p className={styles.notice}>{notice}</p>}
@@ -172,6 +209,12 @@ function LoginForm() {
         {pending === 'email' ? 'Signing in…' : 'Sign in'}
         {pending !== 'email' && <ArrowRight size={18} />}
       </button>
+
+      <div className={styles.divider}>
+        <span>or</span>
+      </div>
+
+      <GoogleButton onClick={handleGoogle} loading={pending === 'google'} disabled={busy} />
     </form>
   )
 }

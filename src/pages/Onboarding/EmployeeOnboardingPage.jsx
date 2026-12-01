@@ -439,7 +439,6 @@ function EmployeeOnboardingPage() {
                 label="Employee ID"
                 htmlFor="ob-employeeId"
                 error={errors.employeeId}
-                hint="Leave blank to auto-generate (e.g. GL-019)"
               >
                 <TextInput
                   id="ob-employeeId"
@@ -539,12 +538,12 @@ function EmployeeOnboardingPage() {
                 />
               </FormField>
 
-              <FormField label="Reporting to" htmlFor="ob-reportingTo" hint="Manager or team lead">
+              <FormField label="Reporting to" htmlFor="ob-reportingTo">
                 <TextInput
                   id="ob-reportingTo"
                   name="reportingTo"
                   list="reporting-to-list"
-                  placeholder="e.g. Sarah Liu"
+                  placeholder="Manager or team lead"
                   value={values.reportingTo}
                   onChange={handleChange}
                 />

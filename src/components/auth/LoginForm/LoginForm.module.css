@@ -6,8 +6,40 @@
   max-width: 380px;
 }
 
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  height: 42px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: rgba(20, 20, 20, 0.08);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 100%;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink-soft);
+  transition: background var(--transition), color var(--transition);
+}
+
+.tab:hover:not(.tabActive) {
+  color: var(--color-ink);
+}
+
+.tabActive {
+  background: var(--color-ink);
+  color: var(--color-primary);
+}
+
 .header {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 
 .title {
@@ -41,11 +73,18 @@
 }
 
 .link {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-ink-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.optionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .link:hover {
@@ -56,10 +95,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 48px;
+  height: 42px;
   padding: 0 var(--space-4);
   background: var(--color-white);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   transition: background var(--transition);
 }
 
@@ -83,8 +122,14 @@
   font-size: var(--font-size-md);
 }
 
+.input:focus,
+.input:focus-visible {
+  outline: none;
+}
+
 .input::placeholder {
   color: var(--color-text-subtle);
+  opacity: 0.5;
 }
 
 .toggle {
@@ -162,11 +207,11 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: 50px;
+  height: 42px;
   border-radius: var(--radius-full);
   background: var(--color-ink);
   color: var(--color-primary);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   transition: background var(--transition);
 }

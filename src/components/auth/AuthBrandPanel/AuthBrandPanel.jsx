@@ -1,25 +1,27 @@
-import { FolderKanban, Users, Timer } from 'lucide-react'
+import { CalendarCheck, FolderKanban, Users } from 'lucide-react'
 import Logo from '../../common/Logo/Logo.jsx'
 import styles from './AuthBrandPanel.module.css'
 
 const HIGHLIGHTS = [
-  { icon: FolderKanban, label: 'Projects & sprints in one place' },
-  { icon: Users, label: 'Teams, clients and contacts' },
-  { icon: Timer, label: 'Tasks, timelines and reports' },
+  { icon: Users, label: 'Employee directory & onboarding' },
+  { icon: CalendarCheck, label: 'Biometric & daily attendance tracking' },
+  { icon: FolderKanban, label: 'Project & client operations' },
 ]
 
 function AuthBrandPanel() {
   return (
     <aside className={styles.panel}>
-      <Logo />
+      <div className={styles.brandTop}>
+        <Logo />
+        <p className={styles.mobileTagline}>Workforce &amp; operations management</p>
+      </div>
 
       <div className={styles.content}>
         <h1 className={styles.title}>
-          Run your software company from one calm workspace.
+          Workforce &amp; operations management, unified.
         </h1>
         <p className={styles.subtitle}>
-          Plan projects, track delivery and keep every client in sync — all inside GenLab
-          Management.
+          Manage employees, real-time attendance, projects, and client operations from a single platform.
         </p>
 
         <ul className={styles.list}>

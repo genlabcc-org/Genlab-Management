@@ -21,11 +21,20 @@
 }
 
 @media (max-width: 900px) {
+  .page {
+    padding: 0;
+    background: var(--color-primary);
+  }
+
   .box {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    min-height: 100dvh;
+    border-radius: 0;
   }
 
   .formSide {
-    padding: 0 var(--space-6) var(--space-10);
+    align-items: start;
+    padding: var(--space-5) var(--space-5) var(--space-10);
   }
 }
