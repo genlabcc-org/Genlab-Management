@@ -417,48 +417,6 @@ function AttendancePage() {
         onDepartmentChange={setDepartment}
       />
 
-      {dateList.length > 0 && (
-        <section className={styles.datesBar} aria-label="Recorded attendance dates">
-          <div className={styles.datesHeader}>
-            <span className={styles.datesTitle}>
-              <CalendarDays size={15} />
-              Recorded attendance dates ({dateList.length})
-            </span>
-            <button
-              type="button"
-              className={`${styles.historyToggle} ${viewMode === 'history' ? styles.historyToggleActive : ''}`}
-              onClick={() => setViewMode((prev) => (prev === 'history' ? 'daily' : 'history'))}
-            >
-              <History size={14} />
-              <span>
-                {viewMode === 'history'
-                  ? 'Back to daily sheet'
-                  : `View all dates history (${allRecords.length})`}
-              </span>
-            </button>
-          </div>
-
-          <div className={styles.dateChips}>
-            {dateList.map((d) => {
-              const active = viewMode === 'daily' && d.date === date
-              return (
-                <button
-                  key={d.date}
-                  type="button"
-                  className={`${styles.dateChip} ${active ? styles.dateChipActive : ''}`}
-                  onClick={() => {
-                    selectDate(d.date)
-                    setViewMode('daily')
-                  }}
-                >
-                  <span className={styles.chipDate}>{formatDate(d.date)}</span>
-                  <span className={styles.chipCount}>{d.attended} attended</span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
 
       <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
 
@@ -565,11 +523,7 @@ function AttendancePage() {
         </div>
       )}
 
-      <p className={styles.legend}>
-        <strong>P</strong> Present · <strong>L</strong> Late (after {LATE_AFTER}) · <strong>H</strong> Half
-        day · <strong>LV</strong> On leave · <strong>A</strong> Absent — click a selected status again to clear it.
-      </p>
-
+      
       <BiometricDeviceModal
         open={deviceOpen}
         onClose={() => setDeviceOpen(false)}
