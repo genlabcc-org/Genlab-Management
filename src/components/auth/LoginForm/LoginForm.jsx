@@ -41,7 +41,9 @@ function LoginForm() {
     } catch {
       /* ignore */
     }
-    navigate(location.state?.from?.pathname || '/', { replace: true })
+    const destination =
+      roleTab === 'employee' ? '/employee-dashboard' : location.state?.from?.pathname || '/'
+    navigate(destination, { replace: true })
   }
 
   const handleTabChange = (nextTab) => {

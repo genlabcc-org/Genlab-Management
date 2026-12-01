@@ -17,6 +17,14 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const { pathname } = useLocation()
   const [openGroups, setOpenGroups] = useState({ projects: true })
   const [confirmLogout, setConfirmLogout] = useState(false)
+  let employeeLogin = false
+  try {
+    employeeLogin = localStorage.getItem('genlab.auth.role') === 'employee'
+  } catch {
+    // Keep the full navigation visible when browser storage is unavailable.
+  }
+  const navItems = employeeLogin ? NAV_ITEMS.filter((item) => item.id === 'home') : NAV_ITEMS
+  const footerItems = employeeLogin ? [] : NAV_FOOTER
 
   const groupHasActive = (item) => item.children?.some((child) => child.path === pathname)
 
@@ -54,7 +62,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
 
         <nav className={styles.nav}>
           <ul className={styles.list}>
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon
 
               if (!item.children) {
@@ -112,7 +120,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         </nav>
 
         <ul className={styles.footer}>
-          {NAV_FOOTER.map(({ id, label, icon: Icon, path }) => (
+          {footerItems.map(({ id, label, icon: Icon, path }) => (
             <li key={id}>
               <NavLink
                 to={path}
