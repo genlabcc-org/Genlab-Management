@@ -29,4 +29,12 @@
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-3);
   }
+
+  .employeeMobile {
+    padding-bottom: 92px;
+  }
+
+  .desktopOnlySidebar {
+    display: none;
+  }
 }

@@ -9,6 +9,7 @@ import {
   Camera,
   Clock,
   Hash,
+  LogOut,
   Mail,
   MapPin,
   Pencil,
@@ -22,6 +23,7 @@ import {
   UserX,
   Users,
 } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import {
@@ -101,9 +103,19 @@ function validateEdit(values, existingEmails) {
   return errors
 }
 
+function readAuthRole() {
+  try {
+    return localStorage.getItem('genlab.auth.role') || 'admin'
+  } catch {
+    return 'admin'
+  }
+}
+
 function EmployeeDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { logout } = useAuth()
+  const isEmployeeRole = readAuthRole() === 'employee'
   const {
     employees,
     loading: employeesLoading,
@@ -119,6 +131,7 @@ function EmployeeDetailPage() {
   const employee = useMemo(() => employees.find((emp) => emp.id === id), [employees, id])
 
   const [editOpen, setEditOpen] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -634,49 +647,57 @@ function EmployeeDetailPage() {
   return (
     <div className={styles.page}>
       <div className={styles.topBar}>
-        <Link to="/employees" className={styles.backLink}>
+        <Link to={isEmployeeRole ? '/employee-dashboard' : '/employees'} className={styles.backLink}>
           <ArrowLeft size={16} />
-          <span>Back to employees</span>
+          <span>{isEmployeeRole ? 'Back to dashboard' : 'Back to employees'}</span>
         </Link>
 
         <div className={styles.topActions}>
-          <Button
-            variant="surface"
-            icon={ScanFace}
-            onClick={handlePushToTerminal}
-            disabled={syncingTerminal}
-          >
-            {syncingTerminal ? 'Syncing…' : 'Push to terminal'}
-          </Button>
-          <Button
-            variant="surface"
-            icon={Camera}
-            onClick={openWebcamCapture}
-            disabled={syncingTerminal}
-          >
-            Capture face
-          </Button>
-          <Button
-            variant="surface"
-            icon={Upload}
-            onClick={() => faceInputRef.current?.click()}
-            disabled={syncingTerminal}
-          >
-            Upload face
-          </Button>
-          <input
-            ref={faceInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            hidden
-            onChange={handleFaceUpload}
-          />
-          <Button variant="surface" icon={Pencil} onClick={openEdit}>
-            Edit profile
-          </Button>
-          <Button variant="danger" icon={Trash2} onClick={handleRemove}>
-            Remove
-          </Button>
+          {isEmployeeRole ? (
+            <Button variant="danger" icon={LogOut} onClick={() => setConfirmLogout(true)}>
+              Log out
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="surface"
+                icon={ScanFace}
+                onClick={handlePushToTerminal}
+                disabled={syncingTerminal}
+              >
+                {syncingTerminal ? 'Syncing…' : 'Push to terminal'}
+              </Button>
+              <Button
+                variant="surface"
+                icon={Camera}
+                onClick={openWebcamCapture}
+                disabled={syncingTerminal}
+              >
+                Capture face
+              </Button>
+              <Button
+                variant="surface"
+                icon={Upload}
+                onClick={() => faceInputRef.current?.click()}
+                disabled={syncingTerminal}
+              >
+                Upload face
+              </Button>
+              <input
+                ref={faceInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={handleFaceUpload}
+              />
+              <Button variant="surface" icon={Pencil} onClick={openEdit}>
+                Edit profile
+              </Button>
+              <Button variant="danger" icon={Trash2} onClick={handleRemove}>
+                Remove
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -723,52 +744,58 @@ function EmployeeDetailPage() {
             )}
           </div>
 
-          <div className={styles.todayBox}>
-            <span className={styles.todayLabel}>Today&apos;s attendance</span>
-            <div className={styles.statusButtons}>
-              {ATTENDANCE_STATUSES.map((s) => {
-                const active = todayRecord.status === s.id
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => handleTodayStatus(s.id)}
-                    className={`${styles.statusBtn} ${active ? styles[`tone_${s.tone}`] : ''}`}
-                    title={s.label}
-                  >
-                    {s.short}
-                  </button>
-                )
-              })}
+          {!isEmployeeRole && (
+            <div className={styles.todayBox}>
+              <span className={styles.todayLabel}>Today&apos;s attendance</span>
+              <div className={styles.statusButtons}>
+                {ATTENDANCE_STATUSES.map((s) => {
+                  const active = todayRecord.status === s.id
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => handleTodayStatus(s.id)}
+                      className={`${styles.statusBtn} ${active ? styles[`tone_${s.tone}`] : ''}`}
+                      title={s.label}
+                    >
+                      {s.short}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
-      <section className={styles.kpiGrid} aria-label="Employee attendance summary">
-        {kpis.map(({ id: kpiId, label, value, sub, icon: Icon }) => (
-          <article key={kpiId} className={styles.kpiCard}>
-            <span className={styles.kpiIcon}>
-              <Icon size={18} strokeWidth={2.2} />
-            </span>
-            <div>
-              <p className={styles.kpiValue}>{value}</p>
-              <p className={styles.kpiLabel}>{label}</p>
-              <p className={styles.kpiSub}>{sub}</p>
-            </div>
-          </article>
-        ))}
-      </section>
+      {!isEmployeeRole && (
+        <section className={styles.kpiGrid} aria-label="Employee attendance summary">
+          {kpis.map(({ id: kpiId, label, value, sub, icon: Icon }) => (
+            <article key={kpiId} className={styles.kpiCard}>
+              <span className={styles.kpiIcon}>
+                <Icon size={18} strokeWidth={2.2} />
+              </span>
+              <div>
+                <p className={styles.kpiValue}>{value}</p>
+                <p className={styles.kpiLabel}>{label}</p>
+                <p className={styles.kpiSub}>{sub}</p>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
 
-      <div className={styles.contentGrid}>
+      <div className={`${styles.contentGrid} ${isEmployeeRole ? styles.contentGridSingle : ''}`}>
         <div className={styles.leftCol}>
           <section className={styles.card}>
             <SectionHeader
               title="Employee details"
               action={
-                <Button variant="soft" size="sm" icon={Pencil} onClick={openEdit}>
-                  Edit
-                </Button>
+                !isEmployeeRole && (
+                  <Button variant="soft" size="sm" icon={Pencil} onClick={openEdit}>
+                    Edit
+                  </Button>
+                )
               }
             />
             <dl className={styles.infoList}>
@@ -818,37 +845,13 @@ function EmployeeDetailPage() {
           </section>
         </div>
 
-        <section className={styles.card}>
-          <SectionHeader
-            title="Attendance log"
-            subtitle="All daily check-ins, check-outs and biometric history"
-            action={
-              <div className={styles.topActions}>
-                <Button
-                  variant="soft"
-                  size="sm"
-                  icon={RefreshCw}
-                  onClick={() => handleSyncEmployeeHistory(false)}
-                  disabled={syncingHistory}
-                >
-                  {syncingHistory ? 'Syncing…' : 'Sync history'}
-                </Button>
-                <Link to="/attendance" className={styles.textLink}>
-                  Open attendance →
-                </Link>
-              </div>
-            }
-          />
-
-          {historyLoading ? (
-            <DataStatus loading rows={3} label="Loading attendance log" />
-          ) : history.length === 0 ? (
-            <div className={styles.historyEmpty}>
-              <EmptyState
-                icon={CalendarCheck}
-                title="No attendance records yet"
-                description="Click 'Sync history' above to pull punches from DS-K1T320EFWX or mark today's status."
-                action={
+        {!isEmployeeRole && (
+          <section className={styles.card}>
+            <SectionHeader
+              title="Attendance log"
+              subtitle="All daily check-ins, check-outs and biometric history"
+              action={
+                <div className={styles.topActions}>
                   <Button
                     variant="soft"
                     size="sm"
@@ -856,55 +859,81 @@ function EmployeeDetailPage() {
                     onClick={() => handleSyncEmployeeHistory(false)}
                     disabled={syncingHistory}
                   >
-                    {syncingHistory ? 'Syncing…' : 'Pull from terminal'}
+                    {syncingHistory ? 'Syncing…' : 'Sync history'}
                   </Button>
-                }
-              />
-            </div>
-          ) : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Status</th>
-                    <th>Check in</th>
-                    <th>Check out</th>
-                    <th>Worked</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((row) => {
-                    const meta = statusMeta(row.status)
-                    return (
-                      <tr key={row.date}>
-                        <td>
-                          <p className={styles.dateMain}>{formatDate(row.date)}</p>
-                          <p className={styles.dateSub}>
-                            {formatDate(row.date, { weekday: 'long' })}
-                          </p>
-                        </td>
-                        <td>
-                          {meta ? (
-                            <Badge tone={meta.tone}>
-                              {meta.label}
-                              {row.verifyMode ? ` · ${row.verifyMode}` : ''}
-                            </Badge>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                        <td className={styles.mono}>{formatTime12h(row.checkIn)}</td>
-                        <td className={styles.mono}>{formatTime12h(row.checkOut)}</td>
-                        <td className={styles.mono}>{formatDuration(row.minutes)}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                  <Link to="/attendance" className={styles.textLink}>
+                    Open attendance →
+                  </Link>
+                </div>
+              }
+            />
+
+            {historyLoading ? (
+              <DataStatus loading rows={3} label="Loading attendance log" />
+            ) : history.length === 0 ? (
+              <div className={styles.historyEmpty}>
+                <EmptyState
+                  icon={CalendarCheck}
+                  title="No attendance records yet"
+                  description="Click 'Sync history' above to pull punches from DS-K1T320EFWX or mark today's status."
+                  action={
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      icon={RefreshCw}
+                      onClick={() => handleSyncEmployeeHistory(false)}
+                      disabled={syncingHistory}
+                    >
+                      {syncingHistory ? 'Syncing…' : 'Pull from terminal'}
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Status</th>
+                      <th>Check in</th>
+                      <th>Check out</th>
+                      <th>Worked</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((row) => {
+                      const meta = statusMeta(row.status)
+                      return (
+                        <tr key={row.date}>
+                          <td>
+                            <p className={styles.dateMain}>{formatDate(row.date)}</p>
+                            <p className={styles.dateSub}>
+                              {formatDate(row.date, { weekday: 'long' })}
+                            </p>
+                          </td>
+                          <td>
+                            {meta ? (
+                              <Badge tone={meta.tone}>
+                                {meta.label}
+                                {row.verifyMode ? ` · ${row.verifyMode}` : ''}
+                              </Badge>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className={styles.mono}>{formatTime12h(row.checkIn)}</td>
+                          <td className={styles.mono}>{formatTime12h(row.checkOut)}</td>
+                          <td className={styles.mono}>{formatDuration(row.minutes)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {form && (
@@ -1159,6 +1188,24 @@ function EmployeeDetailPage() {
           </form>
         </Modal>
       )}
+
+      <Modal
+        open={confirmLogout}
+        onClose={() => setConfirmLogout(false)}
+        title="Log out"
+        subtitle="Are you sure you want to log out of GenLab Management?"
+        width={420}
+        footer={
+          <>
+            <Button variant="soft" onClick={() => setConfirmLogout(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" icon={LogOut} onClick={logout}>
+              Log out
+            </Button>
+          </>
+        }
+      />
 
       <Toast message={toast} onClose={clearToast} />
     </div>

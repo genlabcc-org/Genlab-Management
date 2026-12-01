@@ -20,7 +20,7 @@ import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import { statusMeta } from '../../constants/attendance.js'
-import { formatDate, toISODate } from '../../utils/date.js'
+import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
 import styles from './EmployeeDashboardPage.module.css'
 
 const DASHBOARD_ITEMS = [
@@ -200,14 +200,14 @@ function EmployeeDashboardPage() {
                     <span className={styles.timeIcon}><LogIn size={18} /></span>
                     <div className={styles.timeLabel}>
                       <span>Login time</span>
-                      <strong>{selectedAttendance?.checkIn || '—'}</strong>
+                      <strong>{formatTime12h(selectedAttendance?.checkIn)}</strong>
                     </div>
                   </div>
                   <div className={styles.timeRow}>
                     <span className={styles.timeIcon}><LogOut size={18} /></span>
                     <div className={styles.timeLabel}>
                       <span>Logout time</span>
-                      <strong>{selectedAttendance?.checkOut || '—'}</strong>
+                      <strong>{formatTime12h(selectedAttendance?.checkOut)}</strong>
                     </div>
                   </div>
                   <div className={styles.dayType}>
@@ -234,17 +234,6 @@ function EmployeeDashboardPage() {
             subtitle="Your profile and employee services."
           />
           <div className={styles.dashboard}>
-            <section className={styles.activity} aria-label="Recent activities">
-              <span className={styles.activityIcon}>
-                <MessageSquareText size={20} />
-              </span>
-              <span className={styles.activityText}>
-                <strong>Recent Activities</strong>
-                <small>Recent activity details will appear here.</small>
-              </span>
-              <ChevronRight className={styles.activityArrow} size={20} />
-            </section>
-
             <section className={styles.tileGrid} aria-label="Employee services">
               {DASHBOARD_ITEMS.map(({ label, icon: Icon, action }) => (
                 <button

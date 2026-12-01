@@ -14,7 +14,7 @@ function useNow() {
   return now
 }
 
-function Topbar({ onOpenMenu }) {
+function Topbar({ onOpenMenu, showMenuBtn = true }) {
   const { user } = useAuth()
   const now = useNow()
 
@@ -25,7 +25,9 @@ function Topbar({ onOpenMenu }) {
 
   return (
     <header className={styles.topbar}>
-      <IconButton icon={Menu} label="Open menu" className={styles.menuBtn} onClick={onOpenMenu} />
+      {showMenuBtn && (
+        <IconButton icon={Menu} label="Open menu" className={styles.menuBtn} onClick={onOpenMenu} />
+      )}
       <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
 
       <label className={styles.search}>
