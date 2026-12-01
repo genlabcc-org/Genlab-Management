@@ -19,6 +19,7 @@ import Badge from '../../components/common/Badge/Badge.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
 import { statusMeta } from '../../constants/attendance.js'
 import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
 import styles from './EmployeeDashboardPage.module.css'
@@ -27,7 +28,7 @@ const DASHBOARD_ITEMS = [
   { label: 'Payslips', icon: BriefcaseBusiness },
   { label: 'Attendance', icon: CalendarCheck, action: 'calendar' },
   { label: 'HR Requests', icon: MessageSquareText },
-  { label: 'Leaves', icon: CalendarDays },
+  { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
 ]
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -56,6 +57,7 @@ function EmployeeDashboardPage() {
   const clearToast = useCallback(() => setToast(''), [])
   const employeeName = nameFromEmail(user?.email) || user?.name || 'Employee'
   const showCalendar = pathname === '/employee-dashboard/attendance'
+  const showLeaves = pathname === '/employee-dashboard/leaves'
   const showUnderProgress = () => setToast('Under progress')
   const employee = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
@@ -100,6 +102,14 @@ function EmployeeDashboardPage() {
     setSelectedDate(today)
     setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1))
     navigate('/employee-dashboard/attendance')
+  }
+
+  const openLeavesForm = () => {
+    navigate('/employee-dashboard/leaves')
+  }
+
+  const handleLeaveSave = (data) => {
+    setToast(`${data.leaveType} request saved.`)
   }
 
   return (
@@ -227,6 +237,28 @@ function EmployeeDashboardPage() {
             </aside>
           </div>
         </>
+      ) : showLeaves ? (
+        <>
+          <PageHeader
+            title="Leaves"
+            subtitle={`Submit a leave request for ${employeeName}.`}
+            actions={
+              <Button
+                variant="surface"
+                icon={ChevronLeft}
+                onClick={() => navigate('/employee-dashboard')}
+              >
+                Dashboard
+              </Button>
+            }
+          />
+          <div className={styles.leavesLayout}>
+            <CreateLeaveForm
+              onCancel={() => navigate('/employee-dashboard')}
+              onSave={handleLeaveSave}
+            />
+          </div>
+        </>
       ) : (
         <>
           <PageHeader
@@ -243,7 +275,9 @@ function EmployeeDashboardPage() {
                   onClick={
                     action === 'calendar'
                       ? openAttendanceCalendar
-                      : showUnderProgress
+                      : action === 'leaves'
+                        ? openLeavesForm
+                        : showUnderProgress
                   }
                 >
                   <span className={styles.tileIcon}>

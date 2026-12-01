@@ -17,6 +17,12 @@
   gap: var(--space-3);
 }
 
+.leavesLayout {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+}
+
 .activity {
   display: flex;
   align-items: center;

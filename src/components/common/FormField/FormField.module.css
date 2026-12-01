@@ -38,6 +38,14 @@
   background: var(--color-primary-soft);
 }
 
+.textarea {
+  height: auto;
+  min-height: 112px;
+  padding: var(--space-3) var(--space-4);
+  line-height: var(--line-height);
+  resize: vertical;
+}
+
 .select {
   appearance: none;
   padding-right: var(--space-8);

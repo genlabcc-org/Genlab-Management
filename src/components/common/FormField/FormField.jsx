@@ -29,6 +29,17 @@ export function TextInput({ invalid, className = '', ...rest }) {
   )
 }
 
+export function TextareaInput({ invalid, className = '', rows = 4, ...rest }) {
+  return (
+    <textarea
+      rows={rows}
+      className={`${styles.control} ${styles.textarea} ${invalid ? styles.invalid : ''} ${className}`}
+      aria-invalid={invalid || undefined}
+      {...rest}
+    />
+  )
+}
+
 export function SelectInput({ invalid, options, placeholder, className = '', ...rest }) {
   return (
     <select

@@ -27,6 +27,7 @@ function App() {
           />
           <Route path="/employee-dashboard" element={<EmployeeDashboardPage />} />
           <Route path="/employee-dashboard/attendance" element={<EmployeeDashboardPage />} />
+          <Route path="/employee-dashboard/leaves" element={<EmployeeDashboardPage />} />
           <Route path="/employees" element={<EmployeesPage />} />
           <Route path="/employees/:id" element={<EmployeeDetailPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
