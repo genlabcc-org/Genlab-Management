@@ -26,8 +26,14 @@
   font-size: var(--font-size-sm);
 }
 
+.input:focus,
+.input:focus-visible {
+  outline: none;
+}
+
 .input::placeholder {
   color: var(--color-text-subtle);
+  opacity: 0.5;
 }
 
 .clear {

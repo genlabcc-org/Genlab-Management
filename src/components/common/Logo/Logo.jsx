@@ -1,6 +1,6 @@
 import styles from './Logo.module.css'
 
-function Logo({ showText = true, variant = 'dark' }) {
+function Logo({ showText = true, showSub = true, stacked = false, variant = 'dark' }) {
   return (
     <div className={`${styles.logo} ${styles[variant]}`}>
       <img
@@ -10,11 +10,17 @@ function Logo({ showText = true, variant = 'dark' }) {
         height={30}
         className={styles.markImg}
       />
-      {showText && (
-        <span className={styles.text}>
-          GenLab <span className={styles.sub}>Management</span>
-        </span>
-      )}
+      {showText &&
+        (stacked ? (
+          <span className={styles.textStacked}>
+            <span className={styles.text}>GenLab</span>
+            {showSub && <span className={styles.subStacked}>Management</span>}
+          </span>
+        ) : (
+          <span className={styles.text}>
+            GenLab{showSub && <> <span className={styles.sub}>Management</span></>}
+          </span>
+        ))}
     </div>
   )
 }

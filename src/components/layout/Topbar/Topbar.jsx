@@ -19,7 +19,9 @@ function Topbar({ onOpenMenu }) {
   const now = useNow()
 
   const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-  const time = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
+  const time = now
+    .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    .toLowerCase()
 
   return (
     <header className={styles.topbar}>

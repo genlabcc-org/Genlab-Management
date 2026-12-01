@@ -23,7 +23,7 @@ import {
   sendTestCloudWebhookPunch,
   testHikvisionConnection,
 } from '../../../services/hikvisionService.js'
-import { currentTime } from '../../../utils/date.js'
+import { currentTime, formatTime12h } from '../../../utils/date.js'
 import Badge from '../../common/Badge/Badge.jsx'
 import Button from '../../common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../common/FormField/FormField.jsx'
@@ -96,7 +96,7 @@ function BiometricDeviceModal({
         await onIngestPunches([res.punch])
       }
       onNotify?.(
-        `Cloud punch received for ${emp.name} (${testMode} at ${testTime}) and saved to Firebase Firestore!`,
+        `Cloud punch received for ${emp.name} (${testMode} at ${formatTime12h(testTime)}) and saved to Firebase Firestore!`,
       )
     } catch (err) {
       setError(err.message)
@@ -310,9 +310,10 @@ function BiometricDeviceModal({
               Model: <strong>{config.deviceInfo?.model || 'DS-K1T320EFWX'}</strong>
               {config.deviceInfo?.serialNumber ? ` · SN: ${config.deviceInfo.serialNumber}` : ''}
               {config.lastSyncAt
-                ? ` · Last synced ${new Date(config.lastSyncAt).toLocaleTimeString([], {
-                    hour: '2-digit',
+                ? ` · Last synced ${new Date(config.lastSyncAt).toLocaleTimeString('en-US', {
+                    hour: 'numeric',
                     minute: '2-digit',
+                    hour12: true,
                   })}`
                 : ''}
             </p>
@@ -566,7 +567,7 @@ function BiometricDeviceModal({
                                 )}
                               </td>
                               <td className={styles.mono}>
-                                {p.date} · {p.time}
+                                {p.date} · {formatTime12h(p.time)}
                               </td>
                               <td>
                                 <Badge tone="info">{p.verifyMode || 'Face'}</Badge>
