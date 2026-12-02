@@ -1,82 +1,110 @@
-import { deleteDoc, query, runTransaction, setDoc, where, writeBatch } from 'firebase/firestore'
 import { mergeDevicePunches } from '../../utils/devicePunches.js'
-import { COLLECTIONS, colRef, db, docRef, fromDoc, listen, updatedStamp } from './firestore.js'
+import { supabase } from '../supabase.js'
+import {
+  TABLES,
+  assertOk,
+  mergeRow,
+  notifyTable,
+  subscribeTable,
+  updatedStamp,
+} from './supabaseDb.js'
 
-/** One document per employee per day: attendance/{date}_{employeeId}. */
+/** One row per employee per day: id = '{date}_{employeeId}'. */
 const attendanceId = (date, employeeId) => `${date}_${employeeId}`
 
 export function subscribeAttendanceByDate(date, onData, onError) {
-  return listen(query(colRef(COLLECTIONS.attendance), where('date', '==', date)), onData, onError)
+  return subscribeTable(TABLES.attendance, {
+    filter: { column: 'date', value: date },
+    onData,
+    onError,
+  })
 }
 
 export function subscribeAttendanceByEmployee(employeeId, onData, onError) {
-  return listen(
-    query(colRef(COLLECTIONS.attendance), where('employeeId', '==', employeeId)),
+  return subscribeTable(TABLES.attendance, {
+    filter: { column: 'employee_id', value: employeeId },
     onData,
     onError,
-  )
+  })
 }
 
 export function subscribeAllAttendance(onData, onError) {
-  return listen(colRef(COLLECTIONS.attendance), onData, onError)
+  return subscribeTable(TABLES.attendance, { onData, onError })
 }
 
 /**
  * Creates or merges one day's record. Only the fields in `patch` change,
  * so saving a check-out time never wipes the stored check-in.
  */
-export function saveAttendance(date, employeeId, patch) {
-  return setDoc(
-    docRef(COLLECTIONS.attendance, attendanceId(date, employeeId)),
-    { ...patch, date, employeeId, ...updatedStamp() },
-    { merge: true },
+export async function saveAttendance(date, employeeId, patch) {
+  await mergeRow(
+    TABLES.attendance,
+    attendanceId(date, employeeId),
+    (current) => ({ ...(current || {}), ...patch, date, employeeId, ...updatedStamp() }),
+    { insertColumns: { date, employee_id: employeeId } },
   )
+  notifyTable(TABLES.attendance)
 }
 
-export function clearAttendance(date, employeeId) {
-  return deleteDoc(docRef(COLLECTIONS.attendance, attendanceId(date, employeeId)))
+export async function clearAttendance(date, employeeId) {
+  const id = attendanceId(date, employeeId)
+  assertOk(await supabase.from(TABLES.attendance).delete().eq('id', id))
+  notifyTable(TABLES.attendance)
 }
 
-/** Saves many records for one day in a single batch. entries: [{ employeeId, patch }] */
-export function saveAttendanceBatch(date, entries) {
-  const batch = writeBatch(db)
-  entries.forEach(({ employeeId, patch }) => {
-    batch.set(
-      docRef(COLLECTIONS.attendance, attendanceId(date, employeeId)),
-      { ...patch, date, employeeId, ...updatedStamp() },
-      { merge: true },
-    )
+/** Runs `task` over `items` with at most `limit` running at once. */
+async function forEachLimited(items, limit, task) {
+  let index = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      const item = items[index]
+      index += 1
+      await task(item)
+    }
   })
-  return batch.commit()
+  await Promise.all(workers)
+}
+
+/** Saves records for one day. entries: [{ employeeId, patch }] */
+export async function saveAttendanceBatch(date, entries) {
+  if (!entries?.length) return
+  await forEachLimited(entries, 6, ({ employeeId, patch }) =>
+    mergeRow(
+      TABLES.attendance,
+      attendanceId(date, employeeId),
+      (current) => ({ ...(current || {}), ...patch, date, employeeId, ...updatedStamp() }),
+      { insertColumns: { date, employee_id: employeeId } },
+    ),
+  )
+  notifyTable(TABLES.attendance)
 }
 
 /**
  * Merges device scans into attendance (see mergeDevicePunches for the rules).
- * Each record is read and written in one transaction, so a manual edit made at the
- * same moment is never overwritten. Rejects if a save fails. Returns changed records.
+ * Each record is re-checked right before writing, so a manual edit made at the same
+ * moment is never overwritten. Rejects if a save fails. Returns count of changed records.
  */
 export async function saveDevicePunches(groups) {
-  const CHUNK_SIZE = 100
   let changed = 0
-  for (let i = 0; i < groups.length; i += CHUNK_SIZE) {
-    const chunk = groups.slice(i, i + CHUNK_SIZE)
-    changed += await runTransaction(db, async (tx) => {
-      const refs = chunk.map((g) => docRef(COLLECTIONS.attendance, attendanceId(g.date, g.employeeId)))
-      const snaps = await Promise.all(refs.map((ref) => tx.get(ref)))
-      let count = 0
-      chunk.forEach((group, index) => {
-        const existing = snaps[index].exists() ? fromDoc(snaps[index]) : null
-        const patch = mergeDevicePunches(existing, group)
-        if (!patch) return
-        count += 1
-        tx.set(
-          refs[index],
-          { ...patch, date: group.date, employeeId: group.employeeId, ...updatedStamp() },
-          { merge: true },
-        )
-      })
-      return count
-    })
-  }
+  await forEachLimited(groups, 6, async (group) => {
+    const result = await mergeRow(
+      TABLES.attendance,
+      attendanceId(group.date, group.employeeId),
+      (current) => {
+        const patch = mergeDevicePunches(current ? { ...current } : null, group)
+        if (!patch) return null
+        return {
+          ...(current || {}),
+          ...patch,
+          date: group.date,
+          employeeId: group.employeeId,
+          ...updatedStamp(),
+        }
+      },
+      { insertColumns: { date: group.date, employee_id: group.employeeId } },
+    )
+    if (result.changed) changed += 1
+  })
+  if (changed > 0) notifyTable(TABLES.attendance)
   return changed
 }

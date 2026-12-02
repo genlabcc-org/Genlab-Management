@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, RotateCcw } from 'lucide-react'
 import { createClient } from '../../services/db/clientsService.js'
-import { firestoreMessage } from '../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../utils/dbError.js'
 import { isValidEmail } from '../../utils/validators.js'
 import Button from '../../components/common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
@@ -88,7 +88,7 @@ function ClientOnboardingPage() {
       setToast(`${created.clientName || created.company} onboarded successfully.`)
       handleReset()
     } catch (err) {
-      setToast({ text: firestoreMessage(err), tone: 'error' })
+      setToast({ text: dbErrorMessage(err), tone: 'error' })
     }
     setSaving(false)
   }

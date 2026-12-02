@@ -8,7 +8,7 @@ import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
-import { firestoreMessage } from '../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../utils/dbError.js'
 import { formatTime12h } from '../../utils/date.js'
 import {
   canReachDevice,
@@ -62,11 +62,11 @@ function EmployeesPage() {
   const handleSyncFromTerminal = useCallback(
     async (silent = false) => {
       const cfg = loadDeviceConfig()
-      if (!cfg.ip || !cfg.password) {
+      if (!canReachDevice(cfg)) {
         if (!silent) {
           setToast(
             errorToast(
-              'Configure your Hikvision terminal password in Attendance → Biometric device first.',
+              'Configure your Hikvision terminal in Attendance → Biometric device first.',
             ),
           )
         }
@@ -122,7 +122,14 @@ function EmployeesPage() {
 
   const handleAdd = async (data, biometricOptions = {}) => {
     try {
-      const assignedPersonId = data.devicePersonId || getNextPersonId()
+      const assignedPersonId = String(data.devicePersonId || '').trim() || getNextPersonId()
+      const holder = employees.find(
+        (e) => String(e.devicePersonId || '').trim().toLowerCase() === assignedPersonId.toLowerCase(),
+      )
+      if (holder) {
+        setToast(errorToast(`Person ID ${assignedPersonId} is already used by ${holder.name}. Choose another.`))
+        return false
+      }
       const employee = await addEmployee({
         ...data,
         devicePersonId: assignedPersonId,
@@ -148,6 +155,7 @@ function EmployeesPage() {
             devicePersonId: employeeNo,
             deviceSyncPending: false,
             pendingFaceBase64: '',
+            deviceName: employee.name,
           })
           setToast(
             `${employee.name} (${employee.code}) saved in DB & registered on DS-K1T320EFWX as #${employeeNo}${
@@ -155,7 +163,19 @@ function EmployeesPage() {
             }.`,
           )
           return true
-        } catch {
+        } catch (devErr) {
+          if (devErr.conflict) {
+            await updateEmployee(employee.id, {
+              deviceSyncPending: false,
+              deviceConflict: { nameOnDevice: devErr.nameOnDevice },
+            }).catch(() => {})
+            setToast(
+              errorToast(
+                `${employee.name} was saved, but Person ID ${devErr.employeeNo} already belongs to "${devErr.nameOnDevice}" on the device, so it was not changed. Pick another Person ID on their profile.`,
+              ),
+            )
+            return true
+          }
           setToast(
             `${employee.name} (${employee.code}) saved in DB & waiting to be registered on the device.`,
           )
@@ -170,7 +190,7 @@ function EmployeesPage() {
       )
       return true
     } catch (err) {
-      setToast(errorToast(firestoreMessage(err)))
+      setToast(errorToast(dbErrorMessage(err)))
       return false
     }
   }
@@ -181,11 +201,26 @@ function EmployeesPage() {
       await removeEmployee(emp.id)
       const deviceConfig = loadDeviceConfig()
       if (canReachDevice(deviceConfig)) {
-        deleteEmployeeFromHikvision(deviceConfig, emp).catch(() => {})
+        try {
+          const res = await deleteEmployeeFromHikvision(deviceConfig, emp)
+          if (res?.result?.skipped) {
+            setToast(`${emp.name} was removed from DB (not found on biometric device).`)
+          } else {
+            setToast(`${emp.name} was removed from DB & biometric device.`)
+          }
+          return
+        } catch (devErr) {
+          setToast(
+            errorToast(
+              `${emp.name} was removed from DB, but device delete failed: ${devErr.message}`,
+            ),
+          )
+          return
+        }
       }
       setToast(`${emp.name} was removed.`)
     } catch (err) {
-      setToast(errorToast(firestoreMessage(err)))
+      setToast(errorToast(dbErrorMessage(err)))
     }
   }
 

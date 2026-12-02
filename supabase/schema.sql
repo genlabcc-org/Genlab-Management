@@ -1,0 +1,138 @@
+-- GenLab Management — Supabase Schema
+-- Run this once in Supabase Dashboard → SQL Editor → Run.
+-- Firebase is used strictly for Authentication; all application data is stored here.
+
+-- 1. Signed-in user profiles
+create table if not exists public.users (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- 2. Employees
+create table if not exists public.employees (
+  id text primary key,
+  code text,
+  email text,
+  device_person_id text,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists employees_email_idx on public.employees (email);
+create index if not exists employees_device_person_id_idx on public.employees (device_person_id);
+-- One employee per device Person ID (stops duplicate imports from several tabs or devices)
+create unique index if not exists employees_device_person_id_unique
+  on public.employees (lower(device_person_id))
+  where device_person_id is not null and device_person_id <> '';
+
+-- 3. Sequential code counters (e.g. GL-001, GL-002 ...)
+create table if not exists public.counters (
+  id text primary key,
+  next integer not null default 1
+);
+insert into public.counters (id, next)
+values ('employees', 1)
+on conflict (id) do nothing;
+
+-- Atomic counter helper so concurrent employee creations never collide
+create or replace function public.next_employee_counter()
+returns integer
+language plpgsql
+security definer
+as $$
+declare
+  current_next integer;
+begin
+  insert into public.counters (id, next)
+  values ('employees', 2)
+  on conflict (id) do update
+    set next = public.counters.next + 1
+  returning next - 1 into current_next;
+  return current_next;
+end;
+$$;
+
+-- 4. Attendance (one row per employee per day: id = '{date}_{employeeId}')
+create table if not exists public.attendance (
+  id text primary key,
+  date text not null,
+  employee_id text not null,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create index if not exists attendance_date_idx on public.attendance (date);
+create index if not exists attendance_employee_id_idx on public.attendance (employee_id);
+
+-- 5. Projects
+create table if not exists public.projects (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 6. Clients
+create table if not exists public.clients (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 7. Personal Tasks (scoped per Firebase Auth uid)
+create table if not exists public.tasks (
+  id text primary key,
+  owner_uid text not null,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists tasks_owner_uid_idx on public.tasks (owner_uid);
+
+-- Row Level Security: allow app access via publishable key (Firebase Auth gates the app UI)
+alter table public.users enable row level security;
+alter table public.employees enable row level security;
+alter table public.counters enable row level security;
+alter table public.attendance enable row level security;
+alter table public.projects enable row level security;
+alter table public.clients enable row level security;
+alter table public.tasks enable row level security;
+
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array['users','employees','counters','attendance','projects','clients','tasks']
+  loop
+    execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
+    execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
+  end loop;
+end $$;
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table
+  public.users,
+  public.employees,
+  public.counters,
+  public.attendance,
+  public.projects,
+  public.clients,
+  public.tasks
+to anon, authenticated;
+grant execute on function public.next_employee_counter() to anon, authenticated;
+
+-- Enable Supabase Realtime for live UI updates across tabs and devices
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array['users','employees','attendance','projects','clients','tasks']
+  loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    exception when duplicate_object then
+      null;
+    end;
+  end loop;
+end $$;

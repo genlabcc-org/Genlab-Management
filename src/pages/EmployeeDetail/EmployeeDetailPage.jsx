@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowLeft,
   Briefcase,
   Building2,
@@ -36,7 +37,7 @@ import {
   pushSingleEmployeeToHikvision,
   uploadEmployeeFaceToHikvision,
 } from '../../services/hikvisionService.js'
-import { firestoreMessage } from '../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   DEPARTMENTS,
   EMPLOYEE_STATUSES,
@@ -170,7 +171,7 @@ function EmployeeDetailPage() {
     async (silent = false) => {
       if (!employee) return
       const cfg = loadDeviceConfig()
-      if (!cfg.ip || !cfg.password) {
+      if (!canReachDevice(cfg)) {
         if (!silent) {
           setToast(
             errorToast(
@@ -318,7 +319,7 @@ function EmployeeDetailPage() {
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }))
   }
 
-  const showError = (err) => setToast(errorToast(firestoreMessage(err)))
+  const showError = (err) => setToast(errorToast(dbErrorMessage(err)))
 
   const handleEditSubmit = async (e) => {
     e.preventDefault()
@@ -328,27 +329,82 @@ function EmployeeDetailPage() {
     if (Object.keys(nextErrors).length) return
 
     const devicePersonId = String(form.devicePersonId || '').trim()
-    // Name and Person ID also live on the device, so a change is queued for it.
+    const holder = devicePersonId
+      ? employees.find(
+          (e) =>
+            e.id !== employee.id &&
+            String(e.devicePersonId || '').trim().toLowerCase() === devicePersonId.toLowerCase(),
+        )
+      : null
+    if (holder) {
+      setErrors((prev) => ({ ...prev, devicePersonId: `Already used by ${holder.name}.` }))
+      return
+    }
+    const personIdChanged = devicePersonId !== getEmployeePersonId(employee)
+    const nextName = form.name.trim()
+    const nextEmail = form.email.trim().toLowerCase()
+    const nextPhone = form.phone.trim()
+    // Name, phone, email, and Person ID also live on the biometric device.
     const deviceDetailsChanged =
-      form.name.trim() !== employee.name || devicePersonId !== getEmployeePersonId(employee)
+      nextName !== employee.name ||
+      nextPhone !== (employee.phone || '') ||
+      nextEmail !== (employee.email || '').toLowerCase() ||
+      devicePersonId !== getEmployeePersonId(employee)
 
     setSaving(true)
     try {
-      await updateEmployee(employee.id, {
+      const updatedPatch = {
         ...form,
-        name: form.name.trim(),
-        email: form.email.trim().toLowerCase(),
+        name: nextName,
+        email: nextEmail,
         personalEmail: String(form.personalEmail || '').trim().toLowerCase(),
-        phone: form.phone.trim(),
+        phone: nextPhone,
         role: form.role.trim(),
         reportingTo: String(form.reportingTo || '').trim(),
         dob: form.dob || '',
         shiftTiming: String(form.shiftTiming || '').trim(),
         devicePersonId,
-        ...(deviceDetailsChanged ? { deviceSyncPending: true } : {}),
-      })
+        // A new Person ID is a different device record: forget the old name and any conflict.
+        ...(personIdChanged ? { deviceName: '', deviceConflict: null } : {}),
+        ...(deviceDetailsChanged && devicePersonId ? { deviceSyncPending: true } : {}),
+      }
+      await updateEmployee(employee.id, updatedPatch)
       setEditOpen(false)
-      setToast('Employee profile updated.')
+
+      const cfg = loadDeviceConfig()
+      if (deviceDetailsChanged && devicePersonId && canReachDevice(cfg)) {
+        try {
+          const pushed = await pushSingleEmployeeToHikvision(cfg, { ...employee, ...updatedPatch })
+          await updateEmployee(employee.id, {
+            deviceSyncPending: false,
+            deviceName: nextName,
+            deviceConflict: null,
+          })
+          setToast(
+            personIdChanged && employee.devicePersonId
+              ? `Profile updated and synced as Person ID #${devicePersonId}. The old ID #${employee.devicePersonId} is still on the device; remove it there if nobody uses it.`
+              : pushed.accessLevelError
+                ? `Profile saved, but Hik-Connect could not add this person to the door access level, so the device may not update: ${pushed.accessLevelError}`
+                : 'Profile updated. The device shows the change within a minute or two.',
+          )
+        } catch (devErr) {
+          if (devErr.conflict) {
+            await updateEmployee(employee.id, {
+              deviceSyncPending: false,
+              deviceConflict: { nameOnDevice: devErr.nameOnDevice },
+            }).catch(() => {})
+          }
+          setToast(
+            errorToast(
+              devErr.conflict
+                ? `Profile saved. On the device, Person ID #${devicePersonId} belongs to "${devErr.nameOnDevice}", so it was not renamed.`
+                : `Profile saved in DB, but device sync failed: ${devErr.message || 'will retry on next sync'}.`,
+            ),
+          )
+        }
+      } else {
+        setToast('Employee profile updated.')
+      }
     } catch (err) {
       showError(err)
     }
@@ -361,7 +417,7 @@ function EmployeeDetailPage() {
       await removeEmployee(employee.id)
       const cfg = loadDeviceConfig()
       if (canReachDevice(cfg)) {
-        deleteEmployeeFromHikvision(cfg, employee).catch(() => {})
+        await deleteEmployeeFromHikvision(cfg, employee).catch(() => {})
       }
       navigate('/employees')
     } catch (err) {
@@ -369,17 +425,95 @@ function EmployeeDetailPage() {
     }
   }
 
+  const linkedId = String(employee.devicePersonId || '').trim().toLowerCase()
+  const duplicateHolder = linkedId
+    ? employees.find(
+        (e) => e.id !== employee.id && String(e.devicePersonId || '').trim().toLowerCase() === linkedId,
+      )
+    : null
+
+  /** Conflict fix 1: this employee is not that device person — remove the link. */
+  const handleUnlinkDevice = async () => {
+    try {
+      await updateEmployee(employee.id, {
+        devicePersonId: '',
+        deviceName: '',
+        deviceConflict: null,
+        deviceSyncPending: false,
+      })
+      setToast(`${employee.name} is no longer linked to device Person ID #${getEmployeePersonId(employee)}.`)
+    } catch (err) {
+      showError(err)
+    }
+  }
+
+  /** Conflict fix 2: the user confirmed the device record should get this employee's name. */
+  const handleOverwriteDeviceName = async () => {
+    const onDevice = employee.deviceConflict?.nameOnDevice
+    if (
+      !window.confirm(
+        `Rename device Person ID #${getEmployeePersonId(employee)} from "${onDevice}" to "${employee.name}"? Only do this if they are the same person.`,
+      )
+    ) {
+      return
+    }
+    const cfg = loadDeviceConfig()
+    if (!canReachDevice(cfg)) {
+      setToast(errorToast('The device cannot be reached from here right now.'))
+      return
+    }
+    setSyncingTerminal(true)
+    try {
+      await pushSingleEmployeeToHikvision(cfg, employee, { force: true })
+      await updateEmployee(employee.id, {
+        deviceName: employee.name,
+        deviceConflict: null,
+        deviceSyncPending: false,
+      })
+      setToast(`Device Person ID #${getEmployeePersonId(employee)} is now "${employee.name}".`)
+    } catch (err) {
+      setToast(errorToast(err.message || 'Could not update the device.'))
+    }
+    setSyncingTerminal(false)
+  }
+
+  /** Conflict fix 3: the device name is the right one — use it in the app. */
+  const handleUseDeviceName = async () => {
+    const onDevice = employee.deviceConflict?.nameOnDevice
+    if (!onDevice || !window.confirm(`Rename this employee from "${employee.name}" to "${onDevice}"?`)) return
+    try {
+      await updateEmployee(employee.id, { name: onDevice, deviceName: onDevice, deviceConflict: null })
+      setToast(`Renamed to "${onDevice}" to match the device.`)
+    } catch (err) {
+      showError(err)
+    }
+  }
+
   const handlePushToTerminal = async () => {
     const cfg = loadDeviceConfig()
-    if (!cfg.ip || !cfg.password) {
+    if (!canReachDevice(cfg)) {
       setToast(errorToast('Configure your Hikvision terminal password in Attendance → Biometric device first.'))
       return
     }
     setSyncingTerminal(true)
     try {
-      const { employeeNo } = await pushSingleEmployeeToHikvision(cfg, employee)
-      setToast(`Registered ${employee.name} on DS-K1T320EFWX terminal as Person ID #${employeeNo}.`)
+      const { employeeNo, accessLevelError } = await pushSingleEmployeeToHikvision(cfg, employee)
+      await updateEmployee(employee.id, {
+        deviceSyncPending: false,
+        deviceName: employee.name,
+        deviceConflict: null,
+      })
+      setToast(
+        accessLevelError
+          ? `${employee.name} (#${employeeNo}) is saved in Hik-Connect, but could not be added to the door access level: ${accessLevelError}`
+          : `Registered ${employee.name} on DS-K1T320EFWX terminal as Person ID #${employeeNo}.`,
+      )
     } catch (err) {
+      if (err.conflict) {
+        await updateEmployee(employee.id, { deviceConflict: { nameOnDevice: err.nameOnDevice } }).catch(
+          () => {},
+        )
+      }
       setToast(errorToast(err.message || 'Failed to push employee to terminal.'))
     }
     setSyncingTerminal(false)
@@ -471,7 +605,7 @@ function EmployeeDetailPage() {
 
   const snapFromTerminalCamera = async () => {
     const cfg = loadDeviceConfig()
-    if (!cfg.ip || !cfg.password) {
+    if (!canReachDevice(cfg)) {
       setToast(errorToast('Configure your Hikvision terminal password in Attendance → Biometric device first.'))
       return
     }
@@ -576,7 +710,9 @@ function EmployeeDetailPage() {
     {
       icon: ScanFace,
       label: 'Biometric Person ID',
-      value: `#${getEmployeePersonId(employee)} (DS-K1T320EFWX)`,
+      value: getEmployeePersonId(employee)
+        ? `#${getEmployeePersonId(employee)} (DS-K1T320EFWX)`
+        : 'Not linked to the device',
     },
     { icon: Mail, label: 'Org. email', value: employee.email, href: `mailto:${employee.email}` },
     ...(employee.personalEmail
@@ -700,6 +836,41 @@ function EmployeeDetailPage() {
           )}
         </div>
       </div>
+
+      {(employee.deviceConflict || duplicateHolder) && (
+        <section className={styles.conflictBanner} role="alert">
+          <AlertTriangle size={18} />
+          <div className={styles.conflictText}>
+            {duplicateHolder ? (
+              <p>
+                <strong>{duplicateHolder.name}</strong> also uses device Person ID #
+                {getEmployeePersonId(employee)}. Two employees cannot share one ID: give one of
+                them a different Person ID.
+              </p>
+            ) : (
+              <p>
+                On the device, Person ID #{getEmployeePersonId(employee)} is named{' '}
+                <strong>{employee.deviceConflict.nameOnDevice}</strong>, not{' '}
+                <strong>{employee.name}</strong>. Nothing is synced for this employee until you
+                choose:
+              </p>
+            )}
+            {!duplicateHolder && (
+              <div className={styles.conflictActions}>
+                <Button size="sm" variant="soft" onClick={handleUnlinkDevice}>
+                  Different people: unlink
+                </Button>
+                <Button size="sm" variant="soft" onClick={handleUseDeviceName}>
+                  Use device name
+                </Button>
+                <Button size="sm" variant="soft" onClick={handleOverwriteDeviceName} disabled={syncingTerminal}>
+                  Rename on device
+                </Button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className={styles.heroCard}>
         <div className={styles.heroMain}>
@@ -831,7 +1002,7 @@ function EmployeeDetailPage() {
                 {peers.map((peer) => (
                   <li key={peer.id}>
                     <Link to={`/employees/${peer.id}`} className={styles.peerItem}>
-                      <Avatar name={peer.name} size="sm" />
+                      <Avatar name={peer.name} size="sm" src={peer.photoURL} />
                       <div className={styles.peerText}>
                         <p className={styles.peerName}>{peer.name}</p>
                         <p className={styles.peerRole}>{peer.role}</p>
@@ -1052,7 +1223,8 @@ function EmployeeDetailPage() {
               <FormField
                 label="Terminal Person ID"
                 htmlFor="edit-devicePersonId"
-                hint="Hikvision DS-K1T320EFWX Employee No"
+                hint="Must match this person's Employee No on the device"
+                error={errors.devicePersonId}
               >
                 <TextInput
                   id="edit-devicePersonId"

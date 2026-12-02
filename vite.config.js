@@ -17,6 +17,7 @@ function hikvisionBridgePlugin() {
 
 // https://vite.dev/config/ — Hikvision ISAPI bridge (live 5s scan sync)
 export default defineConfig({
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   server: {
     host: true,
   },

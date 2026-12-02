@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  CalendarDays,
   CalendarX2,
   CheckCheck,
   Download,
-  History,
   RefreshCw,
   ScanFace,
 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
-import { firestoreMessage } from '../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../utils/dbError.js'
 import { ATTENDED, LATE_AFTER, statusMeta } from '../../constants/attendance.js'
 import {
   currentTime,
@@ -23,8 +21,8 @@ import {
 } from '../../utils/date.js'
 import { downloadCsv } from '../../utils/csv.js'
 import {
+  canReachDevice,
   getEmployeePersonId,
-  isBridgeAvailable,
   loadDeviceConfig,
   pullAllHikvisionData,
   saveDeviceConfig,
@@ -88,7 +86,7 @@ function AttendancePage() {
 
   const isToday = date === toISODate()
   const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(date)
-  const { allRecords, dateList } = useAllAttendance()
+  const { allRecords } = useAllAttendance()
   const loading = employeesLoading || recordsLoading
   const loadError = employeesError || recordsError
 
@@ -161,7 +159,7 @@ function AttendancePage() {
 
   // Auto-pull all existing users & attendance history once when the verified terminal config is present
   useEffect(() => {
-    if (autoImportedOnce || employeesLoading || !isBridgeAvailable(deviceConfig) || !deviceConfig.ip || !deviceConfig.password) return
+    if (autoImportedOnce || employeesLoading || !canReachDevice(deviceConfig)) return
     setAutoImportedOnce(true)
     handleFullDeviceImport(deviceConfig)
       .then(({ dump, summary }) => {
@@ -175,11 +173,7 @@ function AttendancePage() {
   }, [autoImportedOnce, employeesLoading, deviceConfig, handleFullDeviceImport])
 
   const handleQuickDeviceSync = async () => {
-    if (!isBridgeAvailable(deviceConfig)) {
-      setToast('Attendance updates by itself here. Importing from the terminal needs the office network.')
-      return
-    }
-    if (!deviceConfig.password) {
+    if (!canReachDevice(deviceConfig)) {
       setDeviceOpen(true)
       return
     }
@@ -211,7 +205,7 @@ function AttendancePage() {
   const write = (promise, successMessage) =>
     promise
       .then(() => successMessage && setToast(successMessage))
-      .catch((err) => setToast(errorToast(firestoreMessage(err))))
+      .catch((err) => setToast(errorToast(dbErrorMessage(err))))
 
   const updateAttendance = (employeeId, patch) => write(saveAttendance(date, employeeId, patch))
   const eligible = useMemo(() => eligibleOn(employees, date), [employees, date])
@@ -463,7 +457,7 @@ function AttendancePage() {
                       </td>
                       <td>
                         <Link to={`/employees/${emp.id}`} className={styles.historyPerson}>
-                          <Avatar name={emp.name} size="sm" />
+                          <Avatar name={emp.name} size="sm" src={emp.photoURL} />
                           <div>
                             <p className={styles.historyName}>{emp.name}</p>
                             <p className={styles.historySub}>

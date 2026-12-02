@@ -92,11 +92,11 @@ function BiometricDeviceModal({
         time: testTime || currentTime(),
         verifyMode: testMode,
       })
-      if (!res.syncedToFirestore && res.punch) {
+      if (!res.syncedToSupabase && res.punch) {
         await onIngestPunches([res.punch])
       }
       onNotify?.(
-        `Cloud punch received for ${emp.name} (${testMode} at ${formatTime12h(testTime)}) and saved to Firebase Firestore!`,
+        `Cloud punch received for ${emp.name} (${testMode} at ${formatTime12h(testTime)}) and saved to Supabase!`,
       )
     } catch (err) {
       setError(err.message)
@@ -226,10 +226,28 @@ function BiometricDeviceModal({
     setBusy(true)
     setError('')
     try {
-      const activeEmployees = employees.filter((e) => e.status !== 'Inactive')
-      const results = await pushEmployeesToHikvision(config, activeEmployees)
+      // Only linked employees with no open conflict; the device rejects anything unsafe.
+      const candidates = employees.filter(
+        (e) => e.status !== 'Inactive' && getEmployeePersonId(e) && !e.deviceConflict,
+      )
+      const results = await pushEmployeesToHikvision(config, candidates)
+      for (const result of results) {
+        const emp = candidates.find((e) => getEmployeePersonId(e) === result.employeeNo)
+        if (!emp) continue
+        if (result.ok) {
+          await onUpdateEmployee(emp.id, { deviceName: emp.name, deviceSyncPending: false, deviceConflict: null })
+        } else if (result.conflict) {
+          await onUpdateEmployee(emp.id, { deviceConflict: { nameOnDevice: result.nameOnDevice } })
+        }
+      }
       const okCount = results.filter((r) => r.ok).length
-      onNotify?.(`Pushed ${okCount} of ${results.length} employees to DS-K1T320EFWX terminal.`)
+      const conflictCount = results.filter((r) => r.conflict).length
+      const skipped = employees.filter((e) => e.status !== 'Inactive').length - candidates.length
+      onNotify?.(
+        `Synced ${okCount} of ${results.length} employees.` +
+          (conflictCount ? ` ${conflictCount} left unchanged because the ID belongs to someone else on the device.` : '') +
+          (skipped ? ` ${skipped} skipped (no Person ID or an open conflict).` : ''),
+      )
       await handleFetchDeviceUsers()
     } catch (err) {
       setError(err.message)
@@ -240,8 +258,16 @@ function BiometricDeviceModal({
   const handleSavePersonId = async (emp) => {
     const nextId = editingIds[emp.id]
     if (nextId === undefined) return
+    const trimmed = nextId.trim()
+    const holder = employees.find(
+      (e) => e.id !== emp.id && trimmed && getEmployeePersonId(e).toLowerCase() === trimmed.toLowerCase(),
+    )
+    if (holder) {
+      setError(`Person ID ${trimmed} is already used by ${holder.name}.`)
+      return
+    }
     try {
-      await onUpdateEmployee(emp.id, { devicePersonId: nextId.trim() })
+      await onUpdateEmployee(emp.id, { devicePersonId: trimmed, deviceName: '', deviceConflict: null })
       setEditingIds((prev) => {
         const copy = { ...prev }
         delete copy[emp.id]
@@ -356,7 +382,7 @@ function BiometricDeviceModal({
                 Configure your office <strong>Hikvision DS-K1T320EFWX</strong> terminal once to push
                 events to the Cloud Webhook below. Every time an employee scans their face or
                 fingerprint at the office, the terminal sends the punch over the internet straight
-                into <strong>Firebase Firestore</strong> — no office PC required.
+                into <strong>Supabase</strong> — no office PC required.
               </p>
             </div>
 

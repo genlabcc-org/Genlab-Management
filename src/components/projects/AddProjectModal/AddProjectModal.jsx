@@ -3,7 +3,7 @@ import { PROJECT_STATUSES } from '../../../constants/projects.js'
 import { createProject } from '../../../services/db/projectsService.js'
 import { useClients } from '../../../hooks/useCollections.js'
 import { useFormState } from '../../../hooks/useFormState.js'
-import { firestoreMessage } from '../../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../../utils/dbError.js'
 import Button from '../../common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../common/FormField/FormField.jsx'
 import Modal from '../../common/Modal/Modal.jsx'
@@ -37,7 +37,7 @@ function AddProjectModal({ open, onClose, onSaved, onAddClient }) {
           status: v.status,
           dueDate: v.dueDate || '',
         }),
-      firestoreMessage,
+      dbErrorMessage,
     )
     if (ok) {
       onSaved?.(`Project “${values.name.trim()}” created.`)

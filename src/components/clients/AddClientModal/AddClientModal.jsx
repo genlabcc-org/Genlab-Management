@@ -1,7 +1,7 @@
 import { Building2 } from 'lucide-react'
 import { createClient } from '../../../services/db/clientsService.js'
 import { useFormState } from '../../../hooks/useFormState.js'
-import { firestoreMessage } from '../../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../../utils/dbError.js'
 import { isValidEmail } from '../../../utils/validators.js'
 import Button from '../../common/Button/Button.jsx'
 import { FormField, TextInput } from '../../common/FormField/FormField.jsx'
@@ -33,7 +33,7 @@ function AddClientModal({ open, onClose, onSaved }) {
           email: v.email.trim().toLowerCase(),
           phone: v.phone.trim(),
         }),
-      firestoreMessage,
+      dbErrorMessage,
     )
     if (ok) {
       onSaved?.(`${values.company.trim()} was added as a client.`)

@@ -1,22 +1,48 @@
-import { addDoc, deleteDoc, query, updateDoc, where } from 'firebase/firestore'
 import { auth } from '../firebase.js'
-import { COLLECTIONS, colRef, createdStamp, docRef, listen, updatedStamp } from './firestore.js'
+import { supabase } from '../supabase.js'
+import {
+  TABLES,
+  assertOk,
+  createdStamp,
+  notifyTable,
+  patchRow,
+  subscribeTable,
+} from './supabaseDb.js'
 
 /** Tasks are personal: each user only sees the tasks they own. */
 export function subscribeMyTasks(uid, onData, onError) {
-  return listen(query(colRef(COLLECTIONS.tasks), where('ownerUid', '==', uid)), onData, onError)
+  return subscribeTable(TABLES.tasks, {
+    filter: { column: 'owner_uid', value: uid },
+    onData,
+    onError,
+  })
 }
 
 export async function createTask(data) {
-  const task = { ...data, done: false, ownerUid: auth.currentUser.uid }
-  const ref = await addDoc(colRef(COLLECTIONS.tasks), { ...task, ...createdStamp() })
-  return { ...task, id: ref.id }
+  const id = crypto.randomUUID()
+  const ownerUid = auth.currentUser?.uid || ''
+  const nowIso = new Date().toISOString()
+  const task = { ...data, done: false, ownerUid, ...createdStamp() }
+
+  assertOk(
+    await supabase.from(TABLES.tasks).insert({
+      id,
+      owner_uid: ownerUid,
+      data: task,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }),
+  )
+
+  notifyTable(TABLES.tasks)
+  return { ...task, id }
 }
 
-export function updateTask(id, patch) {
-  return updateDoc(docRef(COLLECTIONS.tasks, id), { ...patch, ...updatedStamp() })
+export async function updateTask(id, patch) {
+  await patchRow(TABLES.tasks, id, patch)
 }
 
-export function deleteTask(id) {
-  return deleteDoc(docRef(COLLECTIONS.tasks, id))
+export async function deleteTask(id) {
+  assertOk(await supabase.from(TABLES.tasks).delete().eq('id', id))
+  notifyTable(TABLES.tasks)
 }

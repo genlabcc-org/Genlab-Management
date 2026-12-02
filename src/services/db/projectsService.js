@@ -1,19 +1,40 @@
-import { addDoc, deleteDoc, updateDoc } from 'firebase/firestore'
-import { COLLECTIONS, colRef, createdStamp, docRef, listen, updatedStamp } from './firestore.js'
+import { supabase } from '../supabase.js'
+import {
+  TABLES,
+  assertOk,
+  createdStamp,
+  notifyTable,
+  patchRow,
+  subscribeTable,
+} from './supabaseDb.js'
 
 export function subscribeProjects(onData, onError) {
-  return listen(colRef(COLLECTIONS.projects), onData, onError)
+  return subscribeTable(TABLES.projects, { onData, onError })
 }
 
 export async function createProject(data) {
-  const ref = await addDoc(colRef(COLLECTIONS.projects), { ...data, ...createdStamp() })
-  return { ...data, id: ref.id }
+  const id = crypto.randomUUID()
+  const nowIso = new Date().toISOString()
+  const payload = { ...data, ...createdStamp() }
+
+  assertOk(
+    await supabase.from(TABLES.projects).insert({
+      id,
+      data: payload,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }),
+  )
+
+  notifyTable(TABLES.projects)
+  return { ...payload, id }
 }
 
-export function updateProject(id, patch) {
-  return updateDoc(docRef(COLLECTIONS.projects, id), { ...patch, ...updatedStamp() })
+export async function updateProject(id, patch) {
+  await patchRow(TABLES.projects, id, patch)
 }
 
-export function deleteProject(id) {
-  return deleteDoc(docRef(COLLECTIONS.projects, id))
+export async function deleteProject(id) {
+  assertOk(await supabase.from(TABLES.projects).delete().eq('id', id))
+  notifyTable(TABLES.projects)
 }

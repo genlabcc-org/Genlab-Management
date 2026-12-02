@@ -12,6 +12,7 @@
     "check:hikcloud": "node scripts/check-hikvision-cloud.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "firebase": "^13.4.0",
     "lucide-react": "^1.83.0",
     "react": "^19.3.1",

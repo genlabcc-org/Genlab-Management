@@ -98,7 +98,7 @@ function RecentActivity({ projects, employees, clients, onAddProject, onAddClien
             <ActivityRow
               key={m.id}
               to={`/employees/${m.id}`}
-              avatar={<Avatar name={m.name} />}
+              avatar={<Avatar name={m.name} src={m.photoURL} />}
               title={m.name}
               subtitle={m.role}
               badge={<Badge tone={statusTone(m.status)}>{m.status}</Badge>}

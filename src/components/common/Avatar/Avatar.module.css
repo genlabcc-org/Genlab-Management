@@ -17,6 +17,15 @@
   overflow: hidden;
 }
 
+.viewable {
+  cursor: zoom-in;
+}
+
+.viewable:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
 .sm {
   width: 30px;
   height: 30px;

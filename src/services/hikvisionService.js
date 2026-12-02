@@ -1,7 +1,10 @@
+import { matchPunchToEmployee, personIdOf } from '../utils/personIdentity.js'
 const DEVICE_CONFIG_KEY = 'genlab.hikvision.config'
 
 export const DEFAULT_DEVICE_CONFIG = {
-  ip: '192.168.1.64',
+  connectionMode: 'hik-cloud', // 'hik-cloud' | 'lan'
+  cloudApiDomain: 'https://iind.hikcentralconnect.com',
+  ip: '192.168.29.204',
   port: '80',
   protocol: 'http',
   username: 'admin',
@@ -12,6 +15,12 @@ export const DEFAULT_DEVICE_CONFIG = {
   autoSync: true,
   deviceInfo: null,
   lastSyncAt: null,
+}
+
+/** In Hik-Connect Cloud mode, credentials live on the server (.env) so no LAN IP/password is needed in browser. */
+export function isDeviceConfigured(config) {
+  if (!config || config.connectionMode !== 'lan') return true
+  return Boolean(config.ip && config.password)
 }
 
 export function loadDeviceConfig() {
@@ -32,75 +41,14 @@ export function saveDeviceConfig(config) {
 }
 
 /**
- * Extracts the default numeric Person ID for a GenLab employee.
- * e.g. emp.devicePersonId || 'GL-001' -> '1'
+ * The employee's device Person ID, or '' when not linked. Never derived from the
+ * employee code: guessing "GL-003" → "3" pushed names onto other people's device IDs.
  */
 export function getEmployeePersonId(emp) {
-  if (!emp) return ''
-  if (emp.devicePersonId && String(emp.devicePersonId).trim()) {
-    return String(emp.devicePersonId).trim()
-  }
-  const digits = String(emp.code || '').replace(/\D/g, '')
-  return digits ? String(Number(digits)) : String(emp.id || '')
+  return personIdOf(emp)
 }
 
-/**
- * Matches a Hikvision AcsEvent punch ({ employeeNo, name }) to a GenLab employee.
- * Prioritizes explicit `emp.devicePersonId` so two different device IDs never collide with `GL-00X` codes.
- */
-export function matchPunchToEmployee(punch, employees = []) {
-  const rawNo = String(punch.employeeNo || '').trim()
-  const rawNoLower = rawNo.toLowerCase()
-  const rawDigits = rawNo.replace(/\D/g, '')
-  const rawNumber = rawDigits ? Number(rawDigits) : null
-  const rawNameLower = String(punch.name || '').trim().toLowerCase()
-
-  if (rawNo) {
-    // 1. Exact match on explicit devicePersonId
-    const byExplicitId = employees.find(
-      (emp) =>
-        emp.devicePersonId &&
-        String(emp.devicePersonId).trim().toLowerCase() === rawNoLower,
-    )
-    if (byExplicitId) return byExplicitId
-
-    // 2. Numeric match on explicit devicePersonId (e.g. "001" == "1")
-    if (rawNumber != null && Number.isFinite(rawNumber)) {
-      const byExplicitNum = employees.find((emp) => {
-        if (!emp.devicePersonId) return false
-        const d = String(emp.devicePersonId).replace(/\D/g, '')
-        return d && Number(d) === rawNumber
-      })
-      if (byExplicitNum) return byExplicitNum
-    }
-
-    // 3. Fallback to employee code (GL-001) ONLY for employees that don't have a different devicePersonId set
-    const byCode = employees.find((emp) => {
-      if (emp.devicePersonId && String(emp.devicePersonId).trim()) return false
-      const codeLower = String(emp.code || '').toLowerCase()
-      if (codeLower === rawNoLower || codeLower.replace('-', '') === rawNoLower) return true
-      if (rawNumber != null && Number.isFinite(rawNumber)) {
-        const codeDigits = codeLower.replace(/\D/g, '')
-        return Boolean(codeDigits && Number(codeDigits) === rawNumber)
-      }
-      return false
-    })
-    if (byCode) return byCode
-  }
-
-  // 4. Fallback: case-insensitive name match (only if employee doesn't have a conflicting devicePersonId)
-  if (rawNameLower) {
-    const byName = employees.find((emp) => {
-      if (rawNo && emp.devicePersonId && String(emp.devicePersonId).trim().toLowerCase() !== rawNoLower) {
-        return false
-      }
-      return emp.name?.trim().toLowerCase() === rawNameLower
-    })
-    if (byName) return byName
-  }
-
-  return null
-}
+export { matchPunchToEmployee }
 
 function getLocalTzOffset() {
   const offsetMin = -new Date().getTimezoneOffset()
@@ -117,17 +65,20 @@ function apiUrl(config, endpoint) {
 }
 
 /**
- * The office bridge is optional. It exists on the dev server, on localhost, or at an
- * explicit bridge URL; a deployed site has none, and device details are never sent there.
+ * In Hik-Connect Cloud mode (default), `/api/hikvision/*` talks directly to
+ * https://iind.hikcentralconnect.com from both dev and deployed cloud servers.
+ * In LAN mode, it requires the local office bridge.
  */
 export function isBridgeAvailable(config) {
+  if (!config || config.connectionMode !== 'lan') return true
   if ((config?.bridgeUrl || '').trim()) return true
   if (import.meta.env.DEV) return true
   return typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
 }
 
-/** True when this browser can talk to the device right now (office bridge + credentials). */
+/** True when this browser can talk to the device / Hik-Connect Cloud right now. */
 export function canReachDevice(config) {
+  if (!config || config.connectionMode !== 'lan') return true
   return Boolean(isBridgeAvailable(config) && config?.ip && config?.password)
 }
 
@@ -201,51 +152,68 @@ export async function listHikvisionUsers(config) {
   return data.users || []
 }
 
-export async function pushEmployeesToHikvision(config, employees) {
-  const payload = employees.map((emp) => ({
-    employeeNo: getEmployeePersonId(emp),
-    name: emp.name,
-    cardNo: emp.cardNo || '',
-    password: emp.devicePin || '',
-  }))
-  const data = await postBridge(config, 'push-users', {
-    config,
-    employees: payload,
-  })
+function requirePersonId(employee) {
+  const id = getEmployeePersonId(employee)
+  if (!id) throw new Error(`${employee?.name || 'This employee'} has no device Person ID yet.`)
+  return id
+}
+
+/**
+ * Creates or updates employees on the device (by exact Person ID only).
+ * `expectedName` is the name last synced, so the device can tell a rename from a
+ * different person. Pass { force: true } only after a user confirmed an overwrite.
+ */
+export async function pushEmployeesToHikvision(config, employees, { force = false } = {}) {
+  const payload = employees
+    .filter((emp) => getEmployeePersonId(emp))
+    .map((emp) => ({
+      employeeNo: getEmployeePersonId(emp),
+      name: emp.name,
+      expectedName: emp.deviceName || '',
+      force,
+      phone: emp.phone || '',
+      email: emp.email || '',
+      cardNo: emp.cardNo || '',
+      password: emp.devicePin || '',
+    }))
+  if (!payload.length) return []
+  const data = await postBridge(config, 'push-users', { config, employees: payload })
   return data.results || []
 }
 
-export async function pushSingleEmployeeToHikvision(config, employee, { faceBase64 } = {}) {
-  const employeeNo = getEmployeePersonId(employee)
-  const results = await pushEmployeesToHikvision(config, [employee])
-  const userResult = results[0]
+/** Error raised when the Person ID already belongs to someone else on the device. */
+export class DeviceConflictError extends Error {
+  constructor(result) {
+    super(result.error)
+    this.conflict = true
+    this.nameOnDevice = result.nameOnDevice
+    this.employeeNo = result.employeeNo
+  }
+}
+
+/** Registers or updates one employee; returns { employeeNo, faceUploaded, deviceName }. */
+export async function pushSingleEmployeeToHikvision(config, employee, { faceBase64, force = false } = {}) {
+  const employeeNo = requirePersonId(employee)
+  const [userResult] = await pushEmployeesToHikvision(config, [employee], { force })
   if (!userResult?.ok) {
-    throw new Error(
-      `Terminal rejected user creation for #${employeeNo} (${employee.name}). Check connection settings.`,
-    )
+    if (userResult?.conflict) throw new DeviceConflictError(userResult)
+    throw new Error(userResult?.error || `The device did not accept ${employee.name} (#${employeeNo}).`)
   }
 
   let faceUploaded = false
   if (faceBase64) {
-    await postBridge(config, 'upload-face', {
-      config,
-      employeeNo,
-      faceBase64,
-    })
+    await postBridge(config, 'upload-face', { config, employeeNo, faceBase64 })
     faceUploaded = true
   }
-
-  return { employeeNo, faceUploaded }
+  // accessLevelError (cloud mode): saved in Hik-Connect, but it could not be put in the access
+  // level that sends people to the device, so the device may not update.
+  return { employeeNo, faceUploaded, deviceName: userResult.name, accessLevelError: userResult.accessLevelError || '' }
 }
 
+/** Sends a face photo for an employee already on the device. Never renames anyone. */
 export async function uploadEmployeeFaceToHikvision(config, employee, faceBase64) {
-  const employeeNo = getEmployeePersonId(employee)
-  await pushEmployeesToHikvision(config, [employee])
-  await postBridge(config, 'upload-face', {
-    config,
-    employeeNo,
-    faceBase64,
-  })
+  const employeeNo = requirePersonId(employee)
+  await postBridge(config, 'upload-face', { config, employeeNo, faceBase64 })
   return { employeeNo }
 }
 
@@ -254,12 +222,11 @@ export async function captureFaceFromHikvisionTerminal(config) {
   return data.result?.faceBase64 || ''
 }
 
+/** Removes the person with this employee's exact Person ID from the device. */
 export async function deleteEmployeeFromHikvision(config, employee) {
   const employeeNo = getEmployeePersonId(employee)
-  return postBridge(config, 'delete-user', {
-    config,
-    employeeNo,
-  })
+  if (!employeeNo) return { result: { skipped: true, reason: 'Not linked to the device.' } }
+  return postBridge(config, 'delete-user', { config, employeeNo })
 }
 
 export async function pollWebhookPunches(config) {
@@ -275,7 +242,7 @@ export async function pollWebhookPunches(config) {
 }
 
 export async function pollLatestDevicePunches(config) {
-  if (!config?.ip || !config?.password) {
+  if (!isDeviceConfigured(config)) {
     return pollWebhookPunches(config)
   }
   try {

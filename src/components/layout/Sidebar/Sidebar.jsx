@@ -1,7 +1,17 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChevronDown, ChevronLeft, LogOut, X } from 'lucide-react'
+import {
+  CalendarCheck,
+  ChevronDown,
+  ChevronLeft,
+  FolderKanban,
+  Home,
+  LogOut,
+  User,
+  X,
+} from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
+import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
 import Button from '../../common/Button/Button.jsx'
 import Logo from '../../common/Logo/Logo.jsx'
@@ -13,7 +23,8 @@ const itemClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active :
 const subItemClass = ({ isActive }) => `${styles.subItem} ${isActive ? styles.subActive : ''}`
 
 function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
+  const { employees } = useEmployees()
   const { pathname } = useLocation()
   const [openGroups, setOpenGroups] = useState({ projects: true })
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -23,7 +34,26 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   } catch {
     // Keep the full navigation visible when browser storage is unavailable.
   }
-  const navItems = employeeLogin ? NAV_ITEMS.filter((item) => item.id === 'home') : NAV_ITEMS
+
+  const profilePath = useMemo(() => {
+    const email = String(user?.email || '').trim().toLowerCase()
+    const me = email ? employees.find((e) => String(e.email || '').toLowerCase() === email) : null
+    return me ? `/employees/${me.id}` : '/employees'
+  }, [user?.email, employees])
+
+  const navItems = employeeLogin
+    ? [
+        { id: 'home', label: 'Home', icon: Home, path: '/employee-dashboard' },
+        {
+          id: 'attendance',
+          label: 'Attendance',
+          icon: CalendarCheck,
+          path: '/employee-dashboard/attendance',
+        },
+        { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects' },
+        { id: 'profile', label: 'Profile', icon: User, path: profilePath },
+      ]
+    : NAV_ITEMS
   const footerItems = employeeLogin ? [] : NAV_FOOTER
 
   const groupHasActive = (item) => item.children?.some((child) => child.path === pathname)

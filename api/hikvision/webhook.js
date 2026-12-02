@@ -1,9 +1,9 @@
 import { parseHikvisionWebhookPayload } from '../../server/hikvisionBridge.js'
-import { writePunchToFirestore } from '../../server/hikvisionCloudSync.js'
+import { writePunchToSupabase } from '../../server/hikvisionCloudSync.js'
 
 /**
  * Cloud receiver for scans pushed by the Hikvision terminal (HTTP Listening).
- * No bridge or office PC is involved: device → this function → Firestore.
+ * No bridge or office PC is involved: device → this function → Supabase.
  *
  * Uses web-standard handlers so the raw body can be read whatever its content type
  * (the device sends JSON, or multipart/form-data when a photo is attached).
@@ -33,8 +33,8 @@ export async function POST(request) {
   // Heartbeats and events that are not a successful scan: accept so the device stays connected.
   if (!punch) return json({ ok: true, heartbeat: true })
 
-  const { retryable, ...result } = await writePunchToFirestore(punch)
-  if (!result.syncedToFirestore) {
+  const { retryable, ...result } = await writePunchToSupabase(punch)
+  if (!result.syncedToSupabase) {
     console.error('[hikvision webhook] scan not saved:', result.reason)
     // An error status lets the device send the scan again instead of it being lost.
     if (retryable) return json({ ok: false, error: result.reason }, 503)

@@ -2,7 +2,17 @@ import crypto from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
 import { fileURLToPath } from 'node:url'
-import { setRuntimeAuthToken, writePunchToFirestore } from './hikvisionCloudSync.js'
+import { compareWithDeviceUser, sameName } from '../src/utils/personIdentity.js'
+import { writePunchToSupabase } from './hikvisionCloudSync.js'
+import {
+  hccDeletePerson,
+  hccFetchAttendanceEvents,
+  hccListPersons,
+  hccPingDevice,
+  hccPushUsers,
+  hccUploadFace,
+  shouldUseHcc,
+} from './hikCentralConnect.js'
 
 /**
  * Hikvision MinMoe (DS-K1T320EFWX) ISAPI Bridge
@@ -497,6 +507,62 @@ export async function fetchAttendanceEvents({
   return deduplicatePunches(result.punches)
 }
 
+const MAX_FACE_BYTES = 250 * 1024
+
+/**
+ * Downloads the enrolled face picture for one Person ID from the terminal's face library
+ * and returns it as a data URL ('' when there is none or it cannot be read).
+ */
+export async function fetchDeviceFace(config, employeeNo) {
+  try {
+    const res = await isapiRequest({
+      ...config,
+      method: 'POST',
+      path: '/ISAPI/Intelligent/FDLib/FDSearch?format=json',
+      body: JSON.stringify({
+        searchResultPosition: 0,
+        maxResults: 1,
+        faceLibType: 'blackFD',
+        FDID: '1',
+        FPID: String(employeeNo).trim(),
+      }),
+      timeout: 8000,
+    })
+    if (res.statusCode < 200 || res.statusCode >= 300) return ''
+    const match = (JSON.parse(res.body)?.MatchList || []).find(
+      (m) => String(m.FPID ?? '').trim() === String(employeeNo).trim(),
+    )
+    if (!match?.faceURL) return ''
+
+    // faceURL points at the terminal itself; fetch its path with the same login.
+    const facePath = (() => {
+      try {
+        const u = new URL(match.faceURL)
+        return `${u.pathname}${u.search}`
+      } catch {
+        return String(match.faceURL)
+      }
+    })()
+    const pic = await isapiRequest({ ...config, method: 'GET', path: facePath, timeout: 10000 })
+    if (pic.statusCode < 200 || pic.statusCode >= 300) return ''
+    const jpeg = extractJpegFromBuffer(pic.rawBuffer)
+    if (!jpeg || jpeg.length > MAX_FACE_BYTES) return ''
+    return `data:image/jpeg;base64,${jpeg.toString('base64')}`
+  } catch {
+    return ''
+  }
+}
+
+/** Adds `photoURL` to device users that have a face enrolled (one at a time: the terminal is slow). */
+export async function attachDeviceFaces(config, users) {
+  for (const user of users) {
+    if (user.employeeNo && user.numOfFace > 0 && !user.photoURL) {
+      user.photoURL = await fetchDeviceFace(config, user.employeeNo)
+    }
+  }
+  return users
+}
+
 export async function fetchDeviceUsers(config) {
   const searchID = `genlab-users-${Date.now()}`
   // DS-K1T320EFWX returns up to 10 user records per page; paginate until all totalMatches are fetched.
@@ -562,13 +628,72 @@ export async function fetchDeviceUsers(config) {
   return [...userMap.values()]
 }
 
+/** The device user with exactly this Person ID, or null. */
+export async function fetchDeviceUser(config, employeeNo) {
+  const res = await isapiRequest({
+    ...config,
+    method: 'POST',
+    path: '/ISAPI/AccessControl/UserInfo/Search?format=json',
+    body: JSON.stringify({
+      UserInfoSearchCond: {
+        searchID: `genlab-one-${Date.now()}`,
+        searchResultPosition: 0,
+        maxResults: 1,
+        EmployeeNoList: [{ employeeNo: String(employeeNo).trim() }],
+      },
+    }),
+    timeout: 8000,
+  })
+  if (res.statusCode === 401) throw new Error('Authentication failed (401).')
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw new Error(`Could not look up Person ID ${employeeNo} (HTTP ${res.statusCode}).`)
+  }
+  const list = JSON.parse(res.body)?.UserInfoSearch?.UserInfo
+  const users = Array.isArray(list) ? list : list ? [list] : []
+  const user = users.find((u) => String(u.employeeNo).trim() === String(employeeNo).trim())
+  return user ? { employeeNo: String(user.employeeNo).trim(), name: String(user.name || '').trim() } : null
+}
+
+/**
+ * Creates or updates people on the terminal, identified ONLY by exact Person ID.
+ * An existing person is updated only when it is clearly the same person (same name, or the
+ * name we last synced); otherwise it is reported as a conflict and left untouched,
+ * unless `force` is set because a user confirmed it.
+ * Each employee: { employeeNo, name, expectedName?, force?, cardNo?, password? }
+ */
 export async function pushUsersToDevice(config, employees = []) {
   const results = []
 
   for (const emp of employees) {
     const employeeNo = String(emp.employeeNo || '').trim()
-    const name = String(emp.name || '').trim()
-    if (!employeeNo || !name) continue
+    const name = String(emp.name || '').trim().replace(/\s+/g, ' ')
+    if (!employeeNo || !name) {
+      results.push({ employeeNo, name, ok: false, error: 'A Person ID and a name are both required.' })
+      continue
+    }
+
+    let existing
+    try {
+      existing = await fetchDeviceUser(config, employeeNo)
+    } catch (err) {
+      results.push({ employeeNo, name, ok: false, error: err.message })
+      continue
+    }
+
+    if (existing && !emp.force) {
+      const relation = compareWithDeviceUser({ name, deviceName: emp.expectedName }, existing)
+      if (relation === 'conflict') {
+        results.push({
+          employeeNo,
+          name,
+          ok: false,
+          conflict: true,
+          nameOnDevice: existing.name,
+          error: `Person ID ${employeeNo} already belongs to "${existing.name}" on the device. Nothing was changed.`,
+        })
+        continue
+      }
+    }
 
     const userInfo = {
       employeeNo,
@@ -583,63 +708,49 @@ export async function pushUsersToDevice(config, employees = []) {
       doorRight: '1',
       RightPlan: [{ doorNo: 1, planTemplateNo: '1' }],
     }
-    if (emp.password) {
-      userInfo.password = String(emp.password).trim()
-    }
-
+    if (emp.password) userInfo.password = String(emp.password).trim()
     const userPayload = JSON.stringify({ UserInfo: userInfo })
 
-    // 1. Try SetUp (upsert)
-    let res = await isapiRequest({
-      ...config,
-      method: 'PUT',
-      path: '/ISAPI/AccessControl/UserInfo/SetUp?format=json',
-      body: userPayload,
-    })
-
-    // 2. Fallback to Record (create new)
-    if (res.statusCode < 200 || res.statusCode >= 300) {
+    let res = null
+    let action = 'unchanged'
+    if (!existing) {
+      // Create only: if the ID was taken in the meantime the device refuses instead of overwriting.
       res = await isapiRequest({
         ...config,
         method: 'POST',
         path: '/ISAPI/AccessControl/UserInfo/Record?format=json',
         body: userPayload,
       })
-    }
-
-    // 3. Fallback to Modify (update existing)
-    if (res.statusCode < 200 || res.statusCode >= 300) {
+      action = 'created'
+    } else if (!sameName(existing.name, name) || emp.password) {
       res = await isapiRequest({
         ...config,
         method: 'PUT',
         path: '/ISAPI/AccessControl/UserInfo/Modify?format=json',
         body: userPayload,
       })
+      action = 'updated'
     }
+    const ok = !res || (res.statusCode >= 200 && res.statusCode < 300)
 
-    // If a cardNo was supplied, also bind the card on the terminal
-    if (emp.cardNo && res.statusCode >= 200 && res.statusCode < 300) {
-      const cardPayload = JSON.stringify({
-        CardInfo: {
-          employeeNo,
-          cardNo: String(emp.cardNo).trim(),
-          cardType: 'normalCard',
-        },
-      })
+    if (emp.cardNo && ok) {
       await isapiRequest({
         ...config,
         method: 'PUT',
         path: '/ISAPI/AccessControl/CardInfo/SetUp?format=json',
-        body: cardPayload,
+        body: JSON.stringify({
+          CardInfo: { employeeNo, cardNo: String(emp.cardNo).trim(), cardType: 'normalCard' },
+        }),
       }).catch(() => {})
     }
 
     results.push({
       employeeNo,
       name,
-      ok: res.statusCode >= 200 && res.statusCode < 300,
-      statusCode: res.statusCode,
-      response: res.body,
+      action,
+      ok,
+      statusCode: res?.statusCode ?? 200,
+      ...(ok ? {} : { error: `Device refused (HTTP ${res.statusCode}): ${String(res.body).slice(0, 160)}` }),
     })
   }
 
@@ -969,9 +1080,9 @@ export function createHikvisionMiddleware() {
         const punch = parseHikvisionWebhookPayload(raw)
         let cloudResult = null
         if (punch) {
-          cloudResult = await writePunchToFirestore(punch).catch(() => null)
-          // Only queue for browser if not already written directly to Firestore
-          if (!cloudResult?.syncedToFirestore) {
+          cloudResult = await writePunchToSupabase(punch).catch(() => null)
+          // Only queue for browser if not already written directly to Supabase
+          if (!cloudResult?.syncedToSupabase) {
             webhookQueue.push(punch)
             if (webhookQueue.length > MAX_WEBHOOK_QUEUE) webhookQueue.shift()
           }
@@ -985,9 +1096,6 @@ export function createHikvisionMiddleware() {
       }
 
       if (url.pathname === '/api/hikvision/auth-token' && req.method === 'POST') {
-        const raw = await readBody(req)
-        const body = raw ? JSON.parse(raw) : {}
-        setRuntimeAuthToken(body.idToken)
         return sendJson(res, 200, { ok: true })
       }
 
@@ -1001,18 +1109,57 @@ export function createHikvisionMiddleware() {
 
       if (url.pathname === '/api/hikvision/latest-punches' && req.method === 'POST') {
         const cfg = body.config || body
-        const punches = await fetchLatestLivePunches(cfg, body.tzOffset || '+05:30')
+        const tzOffset = body.tzOffset || '+05:30'
+        if (shouldUseHcc(cfg)) {
+          const today = new Date()
+          const yesterday = new Date(Date.now() - 86400000)
+          const iso = (d) =>
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          const punches = await hccFetchAttendanceEvents(cfg, {
+            startDate: iso(yesterday),
+            endDate: iso(today),
+            tzOffset,
+          })
+          return sendJson(res, 200, { ok: true, punches, mode: 'hik-cloud' })
+        }
+        const punches = await fetchLatestLivePunches(cfg, tzOffset)
         return sendJson(res, 200, { ok: true, punches })
       }
 
       if (url.pathname === '/api/hikvision/ping' && req.method === 'POST') {
-        const info = await pingDevice(body.config || body)
-        return sendJson(res, 200, { ok: true, deviceInfo: info })
+        const cfg = body.config || body
+        const info = shouldUseHcc(cfg) ? await hccPingDevice(cfg) : await pingDevice(cfg)
+        return sendJson(res, 200, { ok: true, deviceInfo: info, mode: shouldUseHcc(cfg) ? 'hik-cloud' : 'lan' })
       }
 
       if (url.pathname === '/api/hikvision/events' && req.method === 'POST') {
         const cfg = body.config || body
         const tzOffset = body.tzOffset || '+05:30'
+
+        if (shouldUseHcc(cfg)) {
+          const users = await hccListPersons(cfg).catch(() => [])
+          const nameByNo = new Map(users.map((u) => [String(u.employeeNo).trim().toLowerCase(), u.name]))
+          let punches = await hccFetchAttendanceEvents(cfg, {
+            startDate: body.startDate,
+            endDate: body.endDate,
+            tzOffset,
+            allHistory: Boolean(body.allHistory),
+          })
+          punches = punches.map((p) => ({
+            ...p,
+            name: p.name || nameByNo.get(String(p.employeeNo).trim().toLowerCase()) || '',
+          }))
+          if (body.employeeNo || body.name) {
+            const wantNo = String(body.employeeNo || '').trim().toLowerCase()
+            const wantName = String(body.name || '').trim().toLowerCase()
+            punches = punches.filter(
+              (p) =>
+                (wantNo && String(p.employeeNo || '').trim().toLowerCase() === wantNo) ||
+                (wantName && String(p.name || '').trim().toLowerCase() === wantName),
+            )
+          }
+          return sendJson(res, 200, { ok: true, punches, mode: 'hik-cloud' })
+        }
 
         // When querying for a specific employee (from EmployeeDetailPage), resolve their true employeeNo from device UserInfo as well
         if (body.employeeNo || body.name) {
@@ -1083,9 +1230,32 @@ export function createHikvisionMiddleware() {
       if (url.pathname === '/api/hikvision/full-dump' && req.method === 'POST') {
         const cfg = body.config || body
         const tzOffset = body.tzOffset || '+05:30'
+
+        if (shouldUseHcc(cfg)) {
+          const [deviceInfo, users, punches] = await Promise.all([
+            hccPingDevice(cfg).catch(() => null),
+            hccListPersons(cfg, { includePhotos: true }).catch(() => []),
+            hccFetchAttendanceEvents(cfg, { tzOffset, allHistory: true }).catch(() => []),
+          ])
+          const nameByNo = new Map(users.map((u) => [String(u.employeeNo).trim().toLowerCase(), u.name]))
+          const enrichedPunches = punches.map((p) => ({
+            ...p,
+            name: p.name || nameByNo.get(String(p.employeeNo).trim().toLowerCase()) || '',
+          }))
+          return sendJson(res, 200, {
+            ok: true,
+            mode: 'hik-cloud',
+            deviceInfo,
+            users,
+            punches: enrichedPunches,
+          })
+        }
+
         // Run sequentially so the embedded DS-K1T320EFWX HTTP server is never overwhelmed by concurrent Digest sockets
         const deviceInfo = await pingDevice(cfg).catch(() => null)
-        const users = await fetchDeviceUsers(cfg).catch(() => [])
+        const users = await fetchDeviceUsers(cfg)
+          .then((list) => attachDeviceFaces(cfg, list))
+          .catch(() => [])
         const { punches: generalPunches, complete } = await fetchHistory(cfg, tzOffset)
 
         // Enrich punch names from enrolled device users when an older event only logged employeeNo
@@ -1104,22 +1274,34 @@ export function createHikvisionMiddleware() {
       }
 
       if (url.pathname === '/api/hikvision/users' && req.method === 'POST') {
-        const users = await fetchDeviceUsers(body.config || body)
+        const cfg = body.config || body
+        const users = shouldUseHcc(cfg) ? await hccListPersons(cfg) : await fetchDeviceUsers(cfg)
         return sendJson(res, 200, { ok: true, users })
       }
 
       if (url.pathname === '/api/hikvision/push-users' && req.method === 'POST') {
-        const results = await pushUsersToDevice(body.config, body.employees)
+        const cfg = body.config || {}
+        const results = shouldUseHcc(cfg)
+          ? await hccPushUsers(cfg, body.employees)
+          : await pushUsersToDevice(cfg, body.employees)
         return sendJson(res, 200, { ok: true, results })
       }
 
       if (url.pathname === '/api/hikvision/delete-user' && req.method === 'POST') {
-        const result = await deleteUserFromDevice(body.config, body.employeeNo)
+        const cfg = body.config || {}
+        const result = shouldUseHcc(cfg)
+          ? await hccDeletePerson(cfg, body.employeeNo)
+          : await deleteUserFromDevice(cfg, body.employeeNo)
         return sendJson(res, 200, { ok: true, result })
       }
 
       if (url.pathname === '/api/hikvision/upload-face' && req.method === 'POST') {
-        const result = await uploadFaceToDevice(body.config, {
+        const cfg = body.config || {}
+        if (shouldUseHcc(cfg)) {
+          const result = await hccUploadFace(cfg, body.employeeNo, body.faceBase64)
+          return sendJson(res, 200, { ok: true, result })
+        }
+        const result = await uploadFaceToDevice(cfg, {
           employeeNo: body.employeeNo,
           faceBase64: body.faceBase64,
         })

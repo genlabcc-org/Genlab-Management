@@ -5,8 +5,19 @@ import { useSubscription } from '../hooks/useSubscription.js'
 import { toISODate } from '../utils/date.js'
 import { groupPunches, punchKey } from '../utils/devicePunches.js'
 import {
+  compareWithDeviceUser,
+  findEmployeeForDeviceUser,
+  isPlaceholderName,
+  nextPersonId,
+  normalizeId,
+  personIdOf,
+} from '../utils/personIdentity.js'
+import {
   createEmployee,
+  createEmployeeOnce,
   deleteEmployee,
+  findEmployeeByPersonId,
+  listEmployeesOnce,
   subscribeEmployees,
   updateEmployee,
 } from '../services/db/employeesService.js'
@@ -17,7 +28,7 @@ import {
   saveDevicePunches,
 } from '../services/db/attendanceService.js'
 import {
-  isBridgeAvailable,
+  canReachDevice,
   loadDeviceConfig,
   matchPunchToEmployee,
   pollLatestDevicePunches,
@@ -30,6 +41,17 @@ import {
  * the write helpers are exposed here so pages have one place to call.
  */
 const EmployeesContext = createContext(null)
+
+/**
+ * Runs `task` with a browser-wide lock, so two tabs never import from the device at the
+ * same time (that created the same people twice). Falls back to running directly.
+ */
+function runExclusive(task) {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('genlab-device-import', task)
+  }
+  return task()
+}
 
 const byCode = (a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true })
 
@@ -53,16 +75,8 @@ export function EmployeesProvider({ children }) {
 
   const employees = useMemo(() => [...data].sort(byCode), [data])
 
-  const getNextPersonId = useCallback(() => {
-    const maxId = employees.reduce((max, emp) => {
-      const pDigits = String(emp.devicePersonId || '').replace(/\D/g, '')
-      const cDigits = String(emp.code || '').replace(/\D/g, '')
-      const pNum = pDigits ? Number(pDigits) : 0
-      const cNum = cDigits ? Number(cDigits) : 0
-      return Math.max(max, pNum, cNum)
-    }, 0)
-    return String(maxId + 1)
-  }, [employees])
+  /** Next unused numeric Person ID. New device users are created, never overwritten. */
+  const getNextPersonId = useCallback(() => nextPersonId(employees), [employees])
 
   /**
    * Matches device scans to employees and merges them into Firestore.
@@ -82,35 +96,45 @@ export function EmployeesProvider({ children }) {
     [employees],
   )
 
+  const importInFlightRef = useRef(null)
+
   /**
-   * Imports all existing users and attendance punches from the Hikvision DS-K1T320EFWX into Firestore:
-   *  1. Creates missing employees in Firestore from device users / punch logs.
-   *  2. Links existing employees' devicePersonId and biometric enrollment counts.
+   * Imports all existing users and attendance punches from the Hikvision DS-K1T320EFWX into Supabase:
+   *  1. Creates missing employees from device users / punch logs (serialized to prevent duplicates).
+   *  2. Links existing employees' devicePersonId, photoURL, and biometric enrollment counts.
    *  3. Ingests all historical and current attendance punches across all dates.
    */
-  const importAllDeviceData = useCallback(
-    async ({ users = [], punches = [] }) => {
-      const workingEmployees = [...employees]
+  const importAllDeviceData = useCallback(({ users = [], punches = [] }) => {
+    if (importInFlightRef.current) return importInFlightRef.current
+
+    const run = async () => {
+      const workingEmployees = await listEmployeesOnce().catch(() => [...employees])
       let importedEmployees = 0
       let linkedEmployees = 0
 
-      // First, push any employees that were added from outside the office (`deviceSyncPending: true`) to the physical terminal
+      // First, send queued changes (added or edited away from the office) to the device.
       const cfg = loadDeviceConfig()
-      if (isBridgeAvailable(cfg) && cfg.ip && cfg.password) {
+      if (canReachDevice(cfg)) {
         for (const emp of workingEmployees) {
-          if (emp.deviceSyncPending) {
-            try {
-              await pushSingleEmployeeToHikvision(cfg, emp, {
-                faceBase64: emp.pendingFaceBase64 || '',
-              })
-              await updateEmployee(emp.id, {
-                deviceSyncPending: false,
-                pendingFaceBase64: '',
-              })
-              emp.deviceSyncPending = false
-            } catch {
-              /* terminal not reachable on current connection; keep queued in DB */
+          if (!emp.deviceSyncPending || !personIdOf(emp) || emp.deviceConflict) continue
+          try {
+            await pushSingleEmployeeToHikvision(cfg, emp, { faceBase64: emp.pendingFaceBase64 || '' })
+            const patch = {
+              deviceSyncPending: false,
+              pendingFaceBase64: '',
+              deviceName: emp.name,
+              deviceConflict: null,
             }
+            await updateEmployee(emp.id, patch)
+            Object.assign(emp, patch)
+          } catch (err) {
+            if (err.conflict) {
+              // The ID belongs to someone else on the device: stop and let a person decide.
+              const patch = { deviceSyncPending: false, deviceConflict: { nameOnDevice: err.nameOnDevice } }
+              await updateEmployee(emp.id, patch).catch(() => {})
+              Object.assign(emp, patch)
+            }
+            /* otherwise the device is unreachable right now: keep it queued */
           }
         }
       }
@@ -121,8 +145,10 @@ export function EmployeesProvider({ children }) {
         const key = String(u.employeeNo || u.name || '').trim()
         if (!key) return
         userMap.set(key, {
+          fromPersonList: true,
           employeeNo: String(u.employeeNo || '').trim(),
           name: String(u.name || '').trim(),
+          photoURL: String(u.photoURL || '').trim(),
           numOfFace: Number(u.numOfFace ?? 0),
           numOfFP: Number(u.numOfFP ?? 0),
           numOfCard: Number(u.numOfCard ?? 0),
@@ -150,93 +176,98 @@ export function EmployeesProvider({ children }) {
       })
 
       const claimedEmployeeIds = new Set()
+      const deviceUsers = [...userMap.values()]
+      let conflicts = 0
 
-      for (const devUser of userMap.values()) {
+      for (const devUser of deviceUsers) {
         const devNo = String(devUser.employeeNo || '').trim()
-        const devNameLower = String(devUser.name || '').trim().toLowerCase()
+        const { employee: existing, how } = findEmployeeForDeviceUser(
+          devUser,
+          workingEmployees,
+          deviceUsers,
+          claimedEmployeeIds,
+        )
 
-        // Find an unclaimed employee matching this exact device user
-        let existing = null
-        if (devNo) {
-          existing = workingEmployees.find(
-            (emp) =>
-              !claimedEmployeeIds.has(emp.id) &&
-              emp.devicePersonId &&
-              String(emp.devicePersonId).trim().toLowerCase() === devNo.toLowerCase(),
-          )
-        }
-        if (!existing && devNameLower) {
-          existing = workingEmployees.find(
-            (emp) =>
-              !claimedEmployeeIds.has(emp.id) &&
-              (!emp.devicePersonId || String(emp.devicePersonId).trim() === devNo) &&
-              emp.name?.trim().toLowerCase() === devNameLower,
-          )
-        }
-        if (!existing && devNo) {
-          existing = workingEmployees.find((emp) => {
-            if (claimedEmployeeIds.has(emp.id)) return false
-            if (emp.devicePersonId && String(emp.devicePersonId).trim()) return false
-            const codeDigits = String(emp.code || '').replace(/\D/g, '')
-            const devDigits = devNo.replace(/\D/g, '')
-            return Boolean(codeDigits && devDigits && Number(codeDigits) === Number(devDigits))
-          })
+        if (how === 'duplicate') {
+          conflicts += 1 // two employees share this Person ID: a person must fix it
+          continue
         }
 
         if (existing) {
           claimedEmployeeIds.add(existing.id)
-          const shouldUpdateName =
-            devUser.name &&
-            (!existing.name || existing.name.startsWith('Device User #'))
-          const needsUpdate =
-            shouldUpdateName ||
-            (devNo && existing.devicePersonId !== devNo) ||
-            (devUser.numOfFace && existing.numOfFace !== devUser.numOfFace) ||
-            (devUser.numOfFP && existing.numOfFP !== devUser.numOfFP)
-          if (needsUpdate) {
-            const patch = {
-              ...(shouldUpdateName ? { name: devUser.name } : {}),
-              devicePersonId: devNo || existing.devicePersonId || '',
-              numOfFace: devUser.numOfFace ?? existing.numOfFace ?? 0,
-              numOfFP: devUser.numOfFP ?? existing.numOfFP ?? 0,
-              numOfCard: devUser.numOfCard ?? existing.numOfCard ?? 0,
+          const relation = how === 'name' ? 'match' : compareWithDeviceUser(existing, devUser)
+          const patch = {}
+
+          if (how === 'name') patch.devicePersonId = devNo
+          if (relation === 'conflict') {
+            // Same Person ID, different person: never rename either side automatically.
+            conflicts += 1
+            if (existing.deviceConflict?.nameOnDevice !== devUser.name) {
+              patch.deviceConflict = { nameOnDevice: devUser.name }
             }
+          } else {
+            if (existing.deviceConflict) patch.deviceConflict = null
+            // Only a placeholder name is ever replaced by the device's name.
+            if (devUser.name && isPlaceholderName(existing.name)) patch.name = devUser.name
+            if (relation === 'match' && devUser.name && existing.deviceName !== devUser.name) {
+              patch.deviceName = devUser.name
+            }
+            if (relation === 'renamed' && !existing.deviceSyncPending) patch.deviceSyncPending = true
+            if (devUser.photoURL && (!existing.photoURL || existing.photoURL.includes('hpc-ind-prod-s3'))) {
+              patch.photoURL = devUser.photoURL
+            }
+            ;['numOfFace', 'numOfFP', 'numOfCard'].forEach((field) => {
+              if (devUser[field] && existing[field] !== devUser[field]) patch[field] = devUser[field]
+            })
+          }
+
+          if (Object.keys(patch).length) {
             await updateEmployee(existing.id, patch)
             Object.assign(existing, patch)
             linkedEmployees += 1
           }
-        } else {
-          const displayName =
-            devUser.name || `Device User #${devNo || workingEmployees.length + 1}`
-          const slug =
-            displayName
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '.')
-              .replace(/^\.+|\.+$/g, '') || `user.${devNo || Date.now()}`
-          const idSuffix = devNo ? `.${devNo}` : ''
-          const email = `${slug}${idSuffix}@genlab.io`
-          const personKey = String(devNo || devUser.name || '').trim()
-          const joinDate = earliestDateByPerson.get(personKey) || toISODate()
-
-          const created = await createEmployee({
-            name: displayName,
-            email,
-            phone: '',
-            department: 'Operations',
-            role: 'Team Member',
-            type: 'Full-time',
-            location: 'Office',
-            joinDate,
-            status: 'Active',
-            devicePersonId: devNo,
-            numOfFace: devUser.numOfFace || 0,
-            numOfFP: devUser.numOfFP || 0,
-            numOfCard: devUser.numOfCard || 0,
-          })
-          workingEmployees.push(created)
-          claimedEmployeeIds.add(created.id)
-          importedEmployees += 1
+          continue
         }
+
+        // Unknown device user: add them, unless their ID is already used by an employee.
+        const idInUse =
+          devNo && workingEmployees.some((e) => normalizeId(personIdOf(e)) === normalizeId(devNo))
+        // Only people in the device's person list become employees. A Person ID seen only in
+        // scan history (e.g. someone deleted after scanning) is not created as "Device User #…".
+        if (idInUse || !devUser.fromPersonList) continue
+        // Another tab or device may have created them a moment ago: check the database again.
+        if (devNo && (await findEmployeeByPersonId(devNo))) continue
+
+        const displayName = devUser.name || `Device User #${devNo || workingEmployees.length + 1}`
+        const slug =
+          displayName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '.')
+            .replace(/^\.+|\.+$/g, '') || `user.${devNo || Date.now()}`
+        const email = `${slug}${devNo ? `.${devNo}` : ''}@genlab.io`
+        const joinDate = earliestDateByPerson.get(String(devNo || devUser.name || '').trim()) || toISODate()
+
+        const created = await createEmployeeOnce({
+          name: displayName,
+          email,
+          phone: '',
+          department: 'Operations',
+          role: 'Team Member',
+          type: 'Full-time',
+          location: 'Office',
+          joinDate,
+          status: 'Active',
+          devicePersonId: devNo,
+          deviceName: devUser.name || '',
+          ...(devUser.photoURL ? { photoURL: devUser.photoURL } : {}),
+          numOfFace: devUser.numOfFace || 0,
+          numOfFP: devUser.numOfFP || 0,
+          numOfCard: devUser.numOfCard || 0,
+        })
+        if (!created) continue // another tab or device created them at the same moment
+        workingEmployees.push(created)
+        claimedEmployeeIds.add(created.id)
+        importedEmployees += 1
       }
 
       // Now ingest all punches using workingEmployees (which includes newly created employees)
@@ -248,13 +279,18 @@ export function EmployeesProvider({ children }) {
       return {
         importedEmployees,
         linkedEmployees,
+        conflicts,
         matchedPunches,
         updatedRecords,
         dates,
       }
-    },
-    [employees],
-  )
+    }
+
+    importInFlightRef.current = runExclusive(run).finally(() => {
+      importInFlightRef.current = null
+    })
+    return importInFlightRef.current
+  }, [employees])
 
   // Optional office-network poller. Off-network, scans arrive through the cloud webhook
   // and reach every screen via the normal Firestore listeners, so nothing is polled.
@@ -266,7 +302,7 @@ export function EmployeesProvider({ children }) {
 
     const poll = async () => {
       const cfg = loadDeviceConfig()
-      if (running || !isBridgeAvailable(cfg) || !cfg.ip || !cfg.password) return
+      if (running || !canReachDevice(cfg)) return
       running = true
       try {
         const recent = await pollLatestDevicePunches(cfg)

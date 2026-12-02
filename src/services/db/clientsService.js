@@ -1,19 +1,40 @@
-import { addDoc, deleteDoc, updateDoc } from 'firebase/firestore'
-import { COLLECTIONS, colRef, createdStamp, docRef, listen, updatedStamp } from './firestore.js'
+import { supabase } from '../supabase.js'
+import {
+  TABLES,
+  assertOk,
+  createdStamp,
+  notifyTable,
+  patchRow,
+  subscribeTable,
+} from './supabaseDb.js'
 
 export function subscribeClients(onData, onError) {
-  return listen(colRef(COLLECTIONS.clients), onData, onError)
+  return subscribeTable(TABLES.clients, { onData, onError })
 }
 
 export async function createClient(data) {
-  const ref = await addDoc(colRef(COLLECTIONS.clients), { ...data, ...createdStamp() })
-  return { ...data, id: ref.id }
+  const id = crypto.randomUUID()
+  const nowIso = new Date().toISOString()
+  const payload = { ...data, ...createdStamp() }
+
+  assertOk(
+    await supabase.from(TABLES.clients).insert({
+      id,
+      data: payload,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }),
+  )
+
+  notifyTable(TABLES.clients)
+  return { ...payload, id }
 }
 
-export function updateClient(id, patch) {
-  return updateDoc(docRef(COLLECTIONS.clients, id), { ...patch, ...updatedStamp() })
+export async function updateClient(id, patch) {
+  await patchRow(TABLES.clients, id, patch)
 }
 
-export function deleteClient(id) {
-  return deleteDoc(docRef(COLLECTIONS.clients, id))
+export async function deleteClient(id) {
+  assertOk(await supabase.from(TABLES.clients).delete().eq('id', id))
+  notifyTable(TABLES.clients)
 }

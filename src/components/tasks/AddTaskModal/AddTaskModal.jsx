@@ -2,7 +2,7 @@ import { ListTodo } from 'lucide-react'
 import { TASK_CATEGORIES } from '../../../constants/tasks.js'
 import { createTask } from '../../../services/db/tasksService.js'
 import { useFormState } from '../../../hooks/useFormState.js'
-import { firestoreMessage } from '../../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../../utils/dbError.js'
 import { toISODate } from '../../../utils/date.js'
 import Button from '../../common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../common/FormField/FormField.jsx'
@@ -42,7 +42,7 @@ function AddTaskModal({ open, onClose, onSaved, defaultCategory }) {
           category: v.category,
           dueDate: v.dueDate || '',
         }),
-      firestoreMessage,
+      dbErrorMessage,
     )
     if (ok) {
       onSaved?.(`Task “${values.title.trim()}” added.`)

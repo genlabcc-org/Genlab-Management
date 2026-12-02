@@ -13,12 +13,13 @@ import {
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { DEPARTMENTS, WORK_LOCATIONS } from '../../constants/employees.js'
 import {
+  canReachDevice,
   captureFaceFromHikvisionTerminal,
   loadDeviceConfig,
   pushSingleEmployeeToHikvision,
 } from '../../services/hikvisionService.js'
 import { toISODate } from '../../utils/date.js'
-import { firestoreMessage } from '../../utils/firestoreError.js'
+import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import { isValidEmail } from '../../utils/validators.js'
 import Button from '../../components/common/Button/Button.jsx'
@@ -247,8 +248,8 @@ function EmployeeOnboardingPage() {
 
     try {
       const customCode = values.employeeId.trim()
-      const digitsFromCode = customCode.replace(/\D/g, '')
-      const assignedPersonId = digitsFromCode ? String(Number(digitsFromCode)) : getNextPersonId()
+      // A fresh Person ID: deriving it from the employee code collided with other people.
+      const assignedPersonId = getNextPersonId()
 
       const payload = {
         ...(customCode ? { code: customCode } : {}),
@@ -275,7 +276,7 @@ function EmployeeOnboardingPage() {
       const created = await addEmployee(payload)
 
       const cfg = loadDeviceConfig()
-      if (values.syncToDevice && cfg.ip && cfg.password) {
+      if (values.syncToDevice && canReachDevice(cfg)) {
         try {
           const { employeeNo, faceUploaded } = await pushSingleEmployeeToHikvision(cfg, created, {
             faceBase64: photoBase64,
@@ -284,16 +285,29 @@ function EmployeeOnboardingPage() {
             devicePersonId: employeeNo,
             deviceSyncPending: false,
             pendingFaceBase64: '',
+            deviceName: created.name,
           })
           setToast(
             `${created.name} (${created.code}) onboarded & registered on DS-K1T320EFWX as #${employeeNo}${
               faceUploaded ? ' with face photo' : ''
             }.`,
           )
-        } catch {
-          setToast(
-            `${created.name} (${created.code}) onboarded & queued for DS-K1T320EFWX device sync.`,
-          )
+        } catch (devErr) {
+          if (devErr.conflict) {
+            await updateEmployee(created.id, {
+              deviceSyncPending: false,
+              deviceConflict: { nameOnDevice: devErr.nameOnDevice },
+            }).catch(() => {})
+            setToast(
+              errorToast(
+                `${created.name} was onboarded, but Person ID ${devErr.employeeNo} already belongs to "${devErr.nameOnDevice}" on the device. Nothing was changed there.`,
+              ),
+            )
+          } else {
+            setToast(
+              `${created.name} (${created.code}) onboarded & queued for DS-K1T320EFWX device sync.`,
+            )
+          }
         }
       } else {
         setToast(`${created.name} (${created.code}) onboarded successfully.`)
@@ -301,7 +315,7 @@ function EmployeeOnboardingPage() {
 
       handleReset()
     } catch (err) {
-      setToast(errorToast(firestoreMessage(err)))
+      setToast(errorToast(dbErrorMessage(err)))
     }
 
     setSaving(false)
