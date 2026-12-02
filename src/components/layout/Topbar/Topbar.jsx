@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Bell, CalendarDays, Menu, Search } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft, Bell, CalendarDays, Menu, Search } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
@@ -15,8 +16,13 @@ function useNow() {
 }
 
 function Topbar({ onOpenMenu, showMenuBtn = true }) {
-  const { user } = useAuth()
+  const { user, isEmployeeRole } = useAuth()
+  const { pathname } = useLocation()
   const now = useNow()
+
+  const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname)
+  const backTo = isEmployeeRole ? '/employee-dashboard' : '/employees'
+  const backLabel = isEmployeeRole ? 'Back to dashboard' : 'Back to employees'
 
   const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   const time = now
@@ -28,7 +34,13 @@ function Topbar({ onOpenMenu, showMenuBtn = true }) {
       {showMenuBtn && (
         <IconButton icon={Menu} label="Open menu" className={styles.menuBtn} onClick={onOpenMenu} />
       )}
-      <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
+      {isEmployeeDetail ? (
+        <Link to={backTo} className={styles.backBtn} aria-label={backLabel} title={backLabel}>
+          <ArrowLeft size={18} />
+        </Link>
+      ) : (
+        <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
+      )}
 
       <label className={styles.search}>
         <Search size={17} className={styles.searchIcon} />

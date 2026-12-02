@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -7,8 +7,10 @@ import {
   Building2,
   CalendarCheck,
   CalendarDays,
-  Camera,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  FileText,
   Hash,
   LogOut,
   Mail,
@@ -19,7 +21,6 @@ import {
   ScanFace,
   Trash2,
   TrendingUp,
-  Upload,
   UserCheck,
   UserX,
   Users,
@@ -29,13 +30,11 @@ import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import {
   canReachDevice,
-  captureFaceFromHikvisionTerminal,
   deleteEmployeeFromHikvision,
   getEmployeePersonId,
   loadDeviceConfig,
   pullEmployeeHistoryFromHikvision,
   pushSingleEmployeeToHikvision,
-  uploadEmployeeFaceToHikvision,
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
@@ -45,14 +44,8 @@ import {
   WORK_LOCATIONS,
   statusTone,
 } from '../../constants/employees.js'
+import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
 import {
-  ATTENDANCE_STATUSES,
-  ATTENDED,
-  LATE_AFTER,
-  statusMeta,
-} from '../../constants/attendance.js'
-import {
-  currentTime,
   formatDate,
   formatDuration,
   formatTime12h,
@@ -64,6 +57,7 @@ import { isValidEmail } from '../../utils/validators.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
+import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
@@ -123,8 +117,6 @@ function EmployeeDetailPage() {
     error: employeesError,
     updateEmployee,
     removeEmployee,
-    saveAttendance,
-    clearAttendance,
     ingestDevicePunches,
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
@@ -132,40 +124,23 @@ function EmployeeDetailPage() {
   const employee = useMemo(() => employees.find((emp) => emp.id === id), [employees, id])
 
   const [editOpen, setEditOpen] = useState(false)
-  const [confirmLogout, setConfirmLogout] = useState(false)
+  const [confirmState, setConfirmState] = useState(null)
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [syncingTerminal, setSyncingTerminal] = useState(false)
   const [syncingHistory, setSyncingHistory] = useState(false)
   const [autoSyncedForId, setAutoSyncedForId] = useState(null)
-  const [captureOpen, setCaptureOpen] = useState(false)
-  const [capturedFace, setCapturedFace] = useState('')
-  const [timePrompt, setTimePrompt] = useState(null)
-  const [timeError, setTimeError] = useState('')
+  const [activeTab, setActiveTab] = useState('attendance')
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date()
+    return { year: now.getFullYear(), month: now.getMonth() }
+  })
+  const [selectedCalDate, setSelectedCalDate] = useState(() => toISODate())
   const [toast, setToast] = useState('')
-  const faceInputRef = useRef(null)
-  const videoRef = useRef(null)
-  const streamRef = useRef(null)
   const clearToast = useCallback(() => setToast(''), [])
 
-  const stopWebcam = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop())
-      streamRef.current = null
-    }
-  }, [])
-
-  const closeCaptureModal = useCallback(() => {
-    stopWebcam()
-    setCaptureOpen(false)
-    setCapturedFace('')
-  }, [stopWebcam])
-
-  useEffect(() => () => stopWebcam(), [stopWebcam])
-
   const today = toISODate()
-  const todayRecord = attendanceRecords.find((r) => r.date === today) || {}
 
   const handleSyncEmployeeHistory = useCallback(
     async (silent = false) => {
@@ -212,11 +187,6 @@ function EmployeeDetailPage() {
     handleSyncEmployeeHistory(true)
   }, [employee, historyLoading, autoSyncedForId, handleSyncEmployeeHistory])
 
-  const peers = useMemo(() => {
-    if (!employee) return []
-    return employees.filter((emp) => emp.department === employee.department && emp.id !== employee.id)
-  }, [employees, employee])
-
   const history = useMemo(() => {
     if (!employee) return []
     // Records arrive from Firestore already sorted newest first.
@@ -231,6 +201,49 @@ function EmployeeDetailPage() {
         minutes: minutesBetween(record.checkIn, record.checkOut),
       }))
   }, [attendanceRecords, employee])
+
+  const historyByDate = useMemo(() => {
+    const map = new Map()
+    history.forEach((row) => map.set(row.date, row))
+    return map
+  }, [history])
+
+  const calendarCells = useMemo(() => {
+    const { year, month } = calendarMonth
+    const firstDay = new Date(year, month, 1).getDay()
+    const daysInMonth = new Date(year, month + 1, 0).getDate()
+    const cells = []
+    for (let i = 0; i < firstDay; i += 1) cells.push(null)
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+      cells.push({ day, iso, record: historyByDate.get(iso) || null })
+    }
+    return cells
+  }, [calendarMonth, historyByDate])
+
+  const calendarTitle = useMemo(
+    () =>
+      new Date(calendarMonth.year, calendarMonth.month, 1).toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric',
+      }),
+    [calendarMonth],
+  )
+
+  const shiftMonth = (delta) => {
+    setCalendarMonth((prev) => {
+      const d = new Date(prev.year, prev.month + delta, 1)
+      return { year: d.getFullYear(), month: d.getMonth() }
+    })
+  }
+
+  const jumpToToday = () => {
+    const now = new Date()
+    setCalendarMonth({ year: now.getFullYear(), month: now.getMonth() })
+    setSelectedCalDate(today)
+  }
+
+  const selectedCalRecord = historyByDate.get(selectedCalDate) || null
 
   const attendanceStats = useMemo(() => {
     const total = history.length
@@ -411,18 +424,26 @@ function EmployeeDetailPage() {
     setSaving(false)
   }
 
-  const handleRemove = async () => {
-    if (!window.confirm(`Remove ${employee.name} (${employee.code}) from employees?`)) return
-    try {
-      await removeEmployee(employee.id)
-      const cfg = loadDeviceConfig()
-      if (canReachDevice(cfg)) {
-        await deleteEmployeeFromHikvision(cfg, employee).catch(() => {})
-      }
-      navigate('/employees')
-    } catch (err) {
-      showError(err)
-    }
+  const handleRemove = () => {
+    setConfirmState({
+      title: 'Remove employee',
+      message: `Remove ${employee.name} (${employee.code}) from employees and the biometric device?`,
+      confirmLabel: 'Remove',
+      variant: 'danger',
+      icon: Trash2,
+      onConfirm: async () => {
+        try {
+          await removeEmployee(employee.id)
+          const cfg = loadDeviceConfig()
+          if (canReachDevice(cfg)) {
+            await deleteEmployeeFromHikvision(cfg, employee).catch(() => {})
+          }
+          navigate('/employees')
+        } catch (err) {
+          showError(err)
+        }
+      },
+    })
   }
 
   const linkedId = String(employee.devicePersonId || '').trim().toLowerCase()
@@ -448,45 +469,54 @@ function EmployeeDetailPage() {
   }
 
   /** Conflict fix 2: the user confirmed the device record should get this employee's name. */
-  const handleOverwriteDeviceName = async () => {
+  const handleOverwriteDeviceName = () => {
     const onDevice = employee.deviceConflict?.nameOnDevice
-    if (
-      !window.confirm(
-        `Rename device Person ID #${getEmployeePersonId(employee)} from "${onDevice}" to "${employee.name}"? Only do this if they are the same person.`,
-      )
-    ) {
-      return
-    }
-    const cfg = loadDeviceConfig()
-    if (!canReachDevice(cfg)) {
-      setToast(errorToast('The device cannot be reached from here right now.'))
-      return
-    }
-    setSyncingTerminal(true)
-    try {
-      await pushSingleEmployeeToHikvision(cfg, employee, { force: true })
-      await updateEmployee(employee.id, {
-        deviceName: employee.name,
-        deviceConflict: null,
-        deviceSyncPending: false,
-      })
-      setToast(`Device Person ID #${getEmployeePersonId(employee)} is now "${employee.name}".`)
-    } catch (err) {
-      setToast(errorToast(err.message || 'Could not update the device.'))
-    }
-    setSyncingTerminal(false)
+    setConfirmState({
+      title: 'Rename on device',
+      message: `Rename device Person ID #${getEmployeePersonId(employee)} from "${onDevice}" to "${employee.name}"? Only do this if they are the same person.`,
+      confirmLabel: 'Rename on device',
+      variant: 'danger',
+      onConfirm: async () => {
+        const cfg = loadDeviceConfig()
+        if (!canReachDevice(cfg)) {
+          setToast(errorToast('The device cannot be reached from here right now.'))
+          return
+        }
+        setSyncingTerminal(true)
+        try {
+          await pushSingleEmployeeToHikvision(cfg, employee, { force: true })
+          await updateEmployee(employee.id, {
+            deviceName: employee.name,
+            deviceConflict: null,
+            deviceSyncPending: false,
+          })
+          setToast(`Device Person ID #${getEmployeePersonId(employee)} is now "${employee.name}".`)
+        } catch (err) {
+          setToast(errorToast(err.message || 'Could not update the device.'))
+        }
+        setSyncingTerminal(false)
+      },
+    })
   }
 
   /** Conflict fix 3: the device name is the right one — use it in the app. */
-  const handleUseDeviceName = async () => {
+  const handleUseDeviceName = () => {
     const onDevice = employee.deviceConflict?.nameOnDevice
-    if (!onDevice || !window.confirm(`Rename this employee from "${employee.name}" to "${onDevice}"?`)) return
-    try {
-      await updateEmployee(employee.id, { name: onDevice, deviceName: onDevice, deviceConflict: null })
-      setToast(`Renamed to "${onDevice}" to match the device.`)
-    } catch (err) {
-      showError(err)
-    }
+    if (!onDevice) return
+    setConfirmState({
+      title: 'Use device name',
+      message: `Rename this employee from "${employee.name}" to "${onDevice}"?`,
+      confirmLabel: 'Rename',
+      variant: 'primary',
+      onConfirm: async () => {
+        try {
+          await updateEmployee(employee.id, { name: onDevice, deviceName: onDevice, deviceConflict: null })
+          setToast(`Renamed to "${onDevice}" to match the device.`)
+        } catch (err) {
+          showError(err)
+        }
+      },
+    })
   }
 
   const handlePushToTerminal = async () => {
@@ -517,192 +547,6 @@ function EmployeeDetailPage() {
       setToast(errorToast(err.message || 'Failed to push employee to terminal.'))
     }
     setSyncingTerminal(false)
-  }
-
-  const handleFaceUpload = (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    const cfg = loadDeviceConfig()
-
-    const reader = new FileReader()
-    reader.onload = () => {
-      const img = new Image()
-      img.onload = async () => {
-        const maxDim = 600
-        let { width, height } = img
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width)
-            width = maxDim
-          } else {
-            width = Math.round((width * maxDim) / height)
-            height = maxDim
-          }
-        }
-        const canvas = document.createElement('canvas')
-        canvas.width = width
-        canvas.height = height
-        canvas.getContext('2d').drawImage(img, 0, 0, width, height)
-        const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.85)
-
-        setSyncingTerminal(true)
-        try {
-          if (!canReachDevice(cfg)) {
-            await updateEmployee(employee.id, {
-              numOfFace: 1,
-              photoURL: jpegDataUrl,
-              deviceSyncPending: true,
-              pendingFaceBase64: jpegDataUrl,
-            })
-            setToast(`Saved the photo of ${employee.name}. It is waiting to be sent to the device.`)
-            setSyncingTerminal(false)
-            return
-          }
-          const { employeeNo } = await uploadEmployeeFaceToHikvision(cfg, employee, jpegDataUrl)
-          await updateEmployee(employee.id, { numOfFace: 1, photoURL: jpegDataUrl })
-          setToast(`Uploaded face photo for ${employee.name} (#${employeeNo}) to DS-K1T320EFWX!`)
-        } catch (err) {
-          setToast(errorToast(err.message || 'Failed to upload face to terminal.'))
-        }
-        setSyncingTerminal(false)
-      }
-      img.src = reader.result
-    }
-    reader.readAsDataURL(file)
-  }
-
-  const openWebcamCapture = async () => {
-    setCapturedFace('')
-    setCaptureOpen(true)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
-        audio: false,
-      })
-      streamRef.current = stream
-      requestAnimationFrame(() => {
-        if (videoRef.current) videoRef.current.srcObject = stream
-      })
-    } catch {
-      setToast(errorToast('Could not access camera. Allow camera permission or use terminal capture.'))
-    }
-  }
-
-  const snapWebcamPhoto = () => {
-    const video = videoRef.current
-    if (!video || !video.videoWidth) return
-    const size = Math.min(video.videoWidth, video.videoHeight)
-    const sx = Math.floor((video.videoWidth - size) / 2)
-    const sy = Math.floor((video.videoHeight - size) / 2)
-    const canvas = document.createElement('canvas')
-    canvas.width = 600
-    canvas.height = 600
-    canvas.getContext('2d').drawImage(video, sx, sy, size, size, 0, 0, 600, 600)
-    setCapturedFace(canvas.toDataURL('image/jpeg', 0.88))
-    stopWebcam()
-  }
-
-  const snapFromTerminalCamera = async () => {
-    const cfg = loadDeviceConfig()
-    if (!canReachDevice(cfg)) {
-      setToast(errorToast('Configure your Hikvision terminal password in Attendance → Biometric device first.'))
-      return
-    }
-    setSyncingTerminal(true)
-    try {
-      const base64 = await captureFaceFromHikvisionTerminal(cfg)
-      if (base64) {
-        stopWebcam()
-        setCapturedFace(base64)
-      }
-    } catch (err) {
-      setToast(errorToast(err.message || 'Could not capture from terminal camera.'))
-    }
-    setSyncingTerminal(false)
-  }
-
-  const saveCapturedFaceToDevice = async () => {
-    if (!capturedFace) return
-    const cfg = loadDeviceConfig()
-    setSyncingTerminal(true)
-    try {
-      await updateEmployee(employee.id, {
-        photoURL: capturedFace,
-        numOfFace: 1,
-        // Stays queued until the device confirms it.
-        deviceSyncPending: true,
-        pendingFaceBase64: capturedFace,
-      })
-      if (canReachDevice(cfg)) {
-        const { employeeNo } = await uploadEmployeeFaceToHikvision(cfg, employee, capturedFace)
-        await updateEmployee(employee.id, { deviceSyncPending: false, pendingFaceBase64: '' })
-        setToast(`Captured face photo enrolled on DS-K1T320EFWX for ${employee.name} (#${employeeNo})!`)
-      } else {
-        setToast(`Saved face photo for ${employee.name} and queued for DS-K1T320EFWX sync.`)
-      }
-      closeCaptureModal()
-    } catch (err) {
-      setToast(errorToast(err.message || 'Failed to upload captured face to terminal.'))
-    }
-    setSyncingTerminal(false)
-  }
-
-  const handleTodayStatus = (status) => {
-    if (todayRecord.status === status) {
-      clearAttendance(today, employee.id)
-        .then(() => setToast("Cleared today's attendance."))
-        .catch(showError)
-      return
-    }
-    if (status === 'absent' || status === 'leave') {
-      saveAttendance(today, employee.id, { status, checkIn: '', checkOut: '', source: 'manual' })
-        .then(() =>
-          setToast(`Marked ${employee.name} as ${statusMeta(status)?.label.toLowerCase()} for today.`),
-        )
-        .catch(showError)
-      return
-    }
-    setTimeError('')
-    setTimePrompt({
-      status,
-      checkIn: todayRecord.checkIn || '',
-      checkOut: todayRecord.checkOut || '',
-    })
-  }
-
-  const handleTimePromptSubmit = (e) => {
-    e.preventDefault()
-    if (!timePrompt) return
-    const checkIn = String(timePrompt.checkIn || '').trim()
-    const checkOut = String(timePrompt.checkOut || '').trim()
-    if (!checkIn) {
-      setTimeError('Please enter a check-in time.')
-      return
-    }
-    const resolvedStatus =
-      timePrompt.status === 'half-day'
-        ? 'half-day'
-        : checkIn > LATE_AFTER
-          ? 'late'
-          : 'present'
-    saveAttendance(today, employee.id, {
-      status: resolvedStatus,
-      checkIn,
-      checkOut,
-      ...(checkOut !== (todayRecord.checkOut || '') ? { checkOutSource: 'manual' } : {}),
-      source: 'manual',
-    })
-      .then(() => {
-        setToast(
-          `Marked ${employee.name} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${formatTime12h(checkIn)}${
-            checkOut ? ` – ${formatTime12h(checkOut)}` : ''
-          }).`,
-        )
-        setTimePrompt(null)
-        setTimeError('')
-      })
-      .catch(showError)
   }
 
   const infoItems = [
@@ -744,7 +588,7 @@ function EmployeeDetailPage() {
     ...(employee.dob ? [{ icon: CalendarDays, label: 'DOB', value: formatDate(employee.dob) }] : []),
     {
       icon: CalendarDays,
-      label: 'Start date',
+      label: 'Joined date',
       value: `${formatDate(employee.joinDate)} (${formatTenure(employee.joinDate)})`,
     },
   ]
@@ -782,61 +626,6 @@ function EmployeeDetailPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.topBar}>
-        <Link to={isEmployeeRole ? '/employee-dashboard' : '/employees'} className={styles.backLink}>
-          <ArrowLeft size={16} />
-          <span>{isEmployeeRole ? 'Back to dashboard' : 'Back to employees'}</span>
-        </Link>
-
-        <div className={styles.topActions}>
-          {isEmployeeRole ? (
-            <Button variant="danger" icon={LogOut} onClick={() => setConfirmLogout(true)}>
-              Log out
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="surface"
-                icon={ScanFace}
-                onClick={handlePushToTerminal}
-                disabled={syncingTerminal}
-              >
-                {syncingTerminal ? 'Syncing…' : 'Push to terminal'}
-              </Button>
-              <Button
-                variant="surface"
-                icon={Camera}
-                onClick={openWebcamCapture}
-                disabled={syncingTerminal}
-              >
-                Capture face
-              </Button>
-              <Button
-                variant="surface"
-                icon={Upload}
-                onClick={() => faceInputRef.current?.click()}
-                disabled={syncingTerminal}
-              >
-                Upload face
-              </Button>
-              <input
-                ref={faceInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-                onChange={handleFaceUpload}
-              />
-              <Button variant="surface" icon={Pencil} onClick={openEdit}>
-                Edit profile
-              </Button>
-              <Button variant="danger" icon={Trash2} onClick={handleRemove}>
-                Remove
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
       {(employee.deviceConflict || duplicateHolder) && (
         <section className={styles.conflictBanner} role="alert">
           <AlertTriangle size={18} />
@@ -873,70 +662,106 @@ function EmployeeDetailPage() {
       )}
 
       <section className={styles.heroCard}>
-        <div className={styles.heroMain}>
-          <Avatar name={employee.name} size="xl" src={employee.photoURL} />
-          <div className={styles.heroInfo}>
-            <div className={styles.nameRow}>
-              <h1 className={styles.name}>{employee.name}</h1>
-              <span className={styles.codePill}>{employee.code}</span>
-              <Badge tone={statusTone(employee.status)}>{employee.status}</Badge>
-            </div>
-            <p className={styles.roleLine}>
-              {employee.role} · <span>{employee.department}</span>
-            </p>
-            <div className={styles.tags}>
-              <span className={styles.tag}>
-                <Briefcase size={13} />
-                {employee.type}
-              </span>
-              <span className={styles.tag}>
-                <MapPin size={13} />
-                {employee.location}
-              </span>
-              <span className={styles.tag}>
-                <CalendarDays size={13} />
-                Tenure: {formatTenure(employee.joinDate)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className={styles.heroSide}>
-          <div className={styles.quickContact}>
-            <a href={`mailto:${employee.email}`} className={styles.contactBtn}>
-              <Mail size={15} />
-              <span>Send email</span>
-            </a>
-            {employee.phone && (
-              <a href={`tel:${employee.phone}`} className={styles.contactBtn}>
-                <Phone size={15} />
-                <span>Call</span>
-              </a>
-            )}
-          </div>
-
-          {!isEmployeeRole && (
-            <div className={styles.todayBox}>
-              <span className={styles.todayLabel}>Today&apos;s attendance</span>
-              <div className={styles.statusButtons}>
-                {ATTENDANCE_STATUSES.map((s) => {
-                  const active = todayRecord.status === s.id
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => handleTodayStatus(s.id)}
-                      className={`${styles.statusBtn} ${active ? styles[`tone_${s.tone}`] : ''}`}
-                      title={s.label}
-                    >
-                      {s.short}
-                    </button>
-                  )
-                })}
+        <div className={styles.heroTop}>
+          <div className={styles.heroMain}>
+            <Avatar name={employee.name} size="xl" src={employee.photoURL} />
+            <div className={styles.heroInfo}>
+              <div className={styles.nameRow}>
+                <h1 className={styles.name}>{employee.name}</h1>
+                <span className={styles.codePill}>{employee.code}</span>
+                <Badge tone={statusTone(employee.status)}>{employee.status}</Badge>
+              </div>
+              <p className={styles.roleLine}>
+                {employee.role} · <span>{employee.department}</span>
+              </p>
+              <div className={styles.tags}>
+                <span className={styles.tag}>
+                  <Briefcase size={13} />
+                  {employee.type}
+                </span>
+                <span className={styles.tag}>
+                  <MapPin size={13} />
+                  {employee.location}
+                </span>
+                <span className={styles.tag}>
+                  <CalendarDays size={13} />
+                  Tenure: {formatTenure(employee.joinDate)}
+                </span>
               </div>
             </div>
-          )}
+          </div>
+
+          <div className={styles.heroSide}>
+            {employee.phone && (
+              <div className={styles.quickContact}>
+                <a href={`tel:${employee.phone}`} className={styles.contactBtn}>
+                  <Phone size={15} />
+                  <span>Call</span>
+                </a>
+              </div>
+            )}
+
+            <div className={styles.topActions}>
+              {isEmployeeRole ? (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={LogOut}
+                  onClick={() =>
+                    setConfirmState({
+                      title: 'Log out',
+                      message: 'Are you sure you want to log out of GenLab Management?',
+                      confirmLabel: 'Log out',
+                      variant: 'danger',
+                      icon: LogOut,
+                      onConfirm: logout,
+                    })
+                  }
+                >
+                  Log out
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon={ScanFace}
+                    onClick={handlePushToTerminal}
+                    disabled={syncingTerminal}
+                  >
+                    {syncingTerminal ? 'Syncing…' : 'Push to biometric device'}
+                  </Button>
+                  <Button variant="soft" size="sm" icon={Pencil} onClick={openEdit}>
+                    Edit profile
+                  </Button>
+                  <Button variant="danger" size="sm" icon={Trash2} onClick={handleRemove}>
+                    Remove
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
+
+        <dl className={styles.infoList}>
+          {infoItems.map(({ icon: Icon, label, value, href }) => (
+            <div key={label} className={styles.infoRow}>
+              <dt className={styles.infoLabel}>
+                <Icon size={15} />
+                <span>{label}</span>
+              </dt>
+              <dd className={styles.infoValue}>
+                {href ? (
+                  <a href={href} className={styles.infoLink}>
+                    {value}
+                  </a>
+                ) : (
+                  value
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {!isEmployeeRole && (
@@ -956,156 +781,190 @@ function EmployeeDetailPage() {
         </section>
       )}
 
-      <div className={`${styles.contentGrid} ${isEmployeeRole ? styles.contentGridSingle : ''}`}>
-        <div className={styles.leftCol}>
-          <section className={styles.card}>
-            <SectionHeader
-              title="Employee details"
-              action={
-                !isEmployeeRole && (
-                  <Button variant="soft" size="sm" icon={Pencil} onClick={openEdit}>
-                    Edit
-                  </Button>
-                )
-              }
-            />
-            <dl className={styles.infoList}>
-              {infoItems.map(({ icon: Icon, label, value, href }) => (
-                <div key={label} className={styles.infoRow}>
-                  <dt className={styles.infoLabel}>
-                    <Icon size={15} />
-                    <span>{label}</span>
-                  </dt>
-                  <dd className={styles.infoValue}>
-                    {href ? (
-                      <a href={href} className={styles.infoLink}>
-                        {value}
-                      </a>
-                    ) : (
-                      value
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <section className={styles.card}>
-            <SectionHeader
-              title={`${employee.department} team`}
-              subtitle={`${peers.length} other member${peers.length === 1 ? '' : 's'}`}
-            />
-            {peers.length === 0 ? (
-              <p className={styles.emptyNote}>No other employees in {employee.department}.</p>
-            ) : (
-              <ul className={styles.peerList}>
-                {peers.map((peer) => (
-                  <li key={peer.id}>
-                    <Link to={`/employees/${peer.id}`} className={styles.peerItem}>
-                      <Avatar name={peer.name} size="sm" src={peer.photoURL} />
-                      <div className={styles.peerText}>
-                        <p className={styles.peerName}>{peer.name}</p>
-                        <p className={styles.peerRole}>{peer.role}</p>
-                      </div>
-                      <Badge tone={statusTone(peer.status)}>{peer.status}</Badge>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+      {!isEmployeeRole && (
+        <div className={styles.tabBar} role="tablist" aria-label="Employee sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'attendance'}
+            onClick={() => setActiveTab('attendance')}
+            className={`${styles.tabBtn} ${activeTab === 'attendance' ? styles.tabBtnActive : ''}`}
+          >
+            <CalendarCheck size={15} />
+            <span>Attendance</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'payslips'}
+            onClick={() => setActiveTab('payslips')}
+            className={`${styles.tabBtn} ${activeTab === 'payslips' ? styles.tabBtnActive : ''}`}
+          >
+            <FileText size={15} />
+            <span>Pay slips</span>
+          </button>
         </div>
+      )}
 
-        {!isEmployeeRole && (
-          <section className={styles.card}>
-            <SectionHeader
-              title="Attendance log"
-              subtitle="All daily check-ins, check-outs and biometric history"
-              action={
-                <div className={styles.topActions}>
-                  <Button
-                    variant="soft"
-                    size="sm"
-                    icon={RefreshCw}
-                    onClick={() => handleSyncEmployeeHistory(false)}
-                    disabled={syncingHistory}
+      {!isEmployeeRole && activeTab === 'attendance' && (
+        <section className={styles.card}>
+          <SectionHeader
+            title="Attendance calendar"
+            subtitle="Daily check-ins, check-outs and biometric history"
+            action={
+              <div className={styles.topActions}>
+                <Button
+                  variant="soft"
+                  size="sm"
+                  icon={RefreshCw}
+                  onClick={() => handleSyncEmployeeHistory(false)}
+                  disabled={syncingHistory}
+                >
+                  {syncingHistory ? 'Syncing…' : 'Sync history'}
+                </Button>
+                <Link to="/attendance" className={styles.textLink}>
+                  Open attendance →
+                </Link>
+              </div>
+            }
+          />
+
+          {historyLoading ? (
+            <DataStatus loading rows={3} label="Loading attendance calendar" />
+          ) : (
+            <>
+              <div className={styles.calHeader}>
+                <div className={styles.calNav}>
+                  <button
+                    type="button"
+                    className={styles.calNavBtn}
+                    onClick={() => shiftMonth(-1)}
+                    aria-label="Previous month"
                   >
-                    {syncingHistory ? 'Syncing…' : 'Sync history'}
-                  </Button>
-                  <Link to="/attendance" className={styles.textLink}>
-                    Open attendance →
-                  </Link>
+                    <ChevronLeft size={16} />
+                  </button>
+                  <h3 className={styles.calMonthTitle}>{calendarTitle}</h3>
+                  <button
+                    type="button"
+                    className={styles.calNavBtn}
+                    onClick={() => shiftMonth(1)}
+                    aria-label="Next month"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                  <button type="button" className={styles.calTodayBtn} onClick={jumpToToday}>
+                    Today
+                  </button>
                 </div>
-              }
-            />
 
-            {historyLoading ? (
-              <DataStatus loading rows={3} label="Loading attendance log" />
-            ) : history.length === 0 ? (
-              <div className={styles.historyEmpty}>
-                <EmptyState
-                  icon={CalendarCheck}
-                  title="No attendance records yet"
-                  description="Click 'Sync history' above to pull punches from DS-K1T320EFWX or mark today's status."
-                  action={
-                    <Button
-                      variant="soft"
-                      size="sm"
-                      icon={RefreshCw}
-                      onClick={() => handleSyncEmployeeHistory(false)}
-                      disabled={syncingHistory}
+                <div className={styles.calLegend}>
+                  {ATTENDANCE_STATUSES.map((s) => (
+                    <span key={s.id} className={styles.calLegendItem}>
+                      <span className={`${styles.calDot} ${styles[`dot_${s.tone}`]}`} />
+                      {s.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className={styles.calWeekdays}>
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <span key={d} className={styles.calWeekday}>
+                    {d}
+                  </span>
+                ))}
+              </div>
+
+              <div className={styles.calGrid}>
+                {calendarCells.map((cell, idx) => {
+                  if (!cell) return <div key={`empty-${idx}`} className={styles.calCellEmpty} />
+                  const meta = cell.record ? statusMeta(cell.record.status) : null
+                  const isTodayCell = cell.iso === today
+                  const isSelected = cell.iso === selectedCalDate
+                  return (
+                    <button
+                      key={cell.iso}
+                      type="button"
+                      onClick={() => setSelectedCalDate(cell.iso)}
+                      className={`${styles.calCell} ${
+                        meta ? styles[`calTone_${meta.tone}`] : ''
+                      } ${isTodayCell ? styles.calCellToday : ''} ${
+                        isSelected ? styles.calCellSelected : ''
+                      }`}
                     >
-                      {syncingHistory ? 'Syncing…' : 'Pull from terminal'}
-                    </Button>
-                  }
-                />
+                      <div className={styles.calCellTop}>
+                        <span className={styles.calDayNum}>{cell.day}</span>
+                        {meta && (
+                          <span className={`${styles.calStatusPill} ${styles[`pill_${meta.tone}`]}`}>
+                            {meta.label}
+                          </span>
+                        )}
+                      </div>
+                      {cell.record && (cell.record.checkIn || cell.record.checkOut) && (
+                        <div className={styles.calTimes}>
+                          <span>
+                            {cell.record.checkIn ? formatTime12h(cell.record.checkIn) : '—'}
+                            {cell.record.checkOut ? ` – ${formatTime12h(cell.record.checkOut)}` : ''}
+                          </span>
+                          {cell.record.minutes > 0 && (
+                            <span className={styles.calDuration}>
+                              {formatDuration(cell.record.minutes)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
-            ) : (
-              <div className={styles.tableWrap}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Status</th>
-                      <th>Check in</th>
-                      <th>Check out</th>
-                      <th>Worked</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((row) => {
-                      const meta = statusMeta(row.status)
-                      return (
-                        <tr key={row.date}>
-                          <td>
-                            <p className={styles.dateMain}>{formatDate(row.date)}</p>
-                            <p className={styles.dateSub}>
-                              {formatDate(row.date, { weekday: 'long' })}
-                            </p>
-                          </td>
-                          <td>
-                            {meta ? (
-                              <Badge tone={meta.tone}>
-                                {meta.label}
-                                {row.verifyMode ? ` · ${row.verifyMode}` : ''}
-                              </Badge>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                          <td className={styles.mono}>{formatTime12h(row.checkIn)}</td>
-                          <td className={styles.mono}>{formatTime12h(row.checkOut)}</td>
-                          <td className={styles.mono}>{formatDuration(row.minutes)}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+
+              <div className={styles.calSelectedBar}>
+                <div className={styles.calSelectedDate}>
+                  <strong>{formatDate(selectedCalDate, { weekday: 'long' })}</strong>
+                  <span>{formatDate(selectedCalDate)}</span>
+                </div>
+                {selectedCalRecord ? (
+                  <div className={styles.calSelectedDetails}>
+                    {statusMeta(selectedCalRecord.status) && (
+                      <Badge tone={statusMeta(selectedCalRecord.status).tone}>
+                        {statusMeta(selectedCalRecord.status).label}
+                        {selectedCalRecord.verifyMode ? ` · ${selectedCalRecord.verifyMode}` : ''}
+                      </Badge>
+                    )}
+                    <span className={styles.calDetailItem}>
+                      In: <strong>{formatTime12h(selectedCalRecord.checkIn)}</strong>
+                    </span>
+                    <span className={styles.calDetailItem}>
+                      Out: <strong>{formatTime12h(selectedCalRecord.checkOut)}</strong>
+                    </span>
+                    <span className={styles.calDetailItem}>
+                      Worked: <strong>{formatDuration(selectedCalRecord.minutes)}</strong>
+                    </span>
+                  </div>
+                ) : (
+                  <span className={styles.calSelectedEmpty}>No attendance recorded for this date.</span>
+                )}
               </div>
-            )}
-          </section>
-        )}
-      </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {!isEmployeeRole && activeTab === 'payslips' && (
+        <section className={styles.card}>
+          <SectionHeader
+            title="Pay slips"
+            subtitle={`Monthly salary statements for ${employee.name}`}
+          />
+          <div className={styles.historyEmpty}>
+            <EmptyState
+              icon={FileText}
+              title="No pay slips yet"
+              description={`Monthly pay slips for ${employee.name} will appear here once generated.`}
+            />
+          </div>
+        </section>
+      )}
 
       {form && (
         <Modal
@@ -1239,144 +1098,15 @@ function EmployeeDetailPage() {
         </Modal>
       )}
 
-      <Modal
-        open={captureOpen}
-        onClose={closeCaptureModal}
-        title={`Capture face for ${employee.name}`}
-        subtitle={`Enrolls directly on Hikvision DS-K1T320EFWX (#${getEmployeePersonId(employee)})`}
-        width={460}
-        footer={
-          <>
-            <Button variant="soft" onClick={closeCaptureModal}>
-              Cancel
-            </Button>
-            {capturedFace ? (
-              <>
-                <Button variant="soft" icon={Camera} onClick={openWebcamCapture}>
-                  Retake
-                </Button>
-                <Button
-                  icon={ScanFace}
-                  onClick={saveCapturedFaceToDevice}
-                  disabled={syncingTerminal}
-                >
-                  {syncingTerminal ? 'Enrolling…' : 'Send face to device'}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="soft"
-                  icon={ScanFace}
-                  onClick={snapFromTerminalCamera}
-                  disabled={syncingTerminal}
-                >
-                  {syncingTerminal ? 'Capturing…' : 'Snap on terminal'}
-                </Button>
-                <Button icon={Camera} onClick={snapWebcamPhoto}>
-                  Take photo
-                </Button>
-              </>
-            )}
-          </>
-        }
-      >
-        <div className={styles.captureModalBody}>
-          {capturedFace ? (
-            <img src={capturedFace} alt="Captured face" className={styles.capturedPreviewImg} />
-          ) : (
-            <div className={styles.captureVideoBox}>
-              <video ref={videoRef} autoPlay playsInline muted className={styles.captureVideo} />
-              <div className={styles.captureGuide} />
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      {timePrompt && (
-        <Modal
-          open={Boolean(timePrompt)}
-          onClose={() => setTimePrompt(null)}
-          title={`Enter time for ${employee.name}`}
-          subtitle={`${formatDate(today)} · Status: ${statusMeta(timePrompt.status)?.label || 'Present'}`}
-          width={420}
-          footer={
-            <>
-              <Button variant="soft" onClick={() => setTimePrompt(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="soft"
-                onClick={() =>
-                  setTimePrompt((prev) => ({ ...prev, checkIn: currentTime() }))
-                }
-              >
-                Use current time
-              </Button>
-              <Button type="submit" form="emp-manual-time-form">
-                Update attendance
-              </Button>
-            </>
-          }
-        >
-          <form
-            id="emp-manual-time-form"
-            onSubmit={handleTimePromptSubmit}
-            className={styles.form}
-          >
-            <FormField
-              label="Check-in time"
-              htmlFor="emp-manual-checkin"
-              error={timeError}
-              required
-            >
-              <TextInput
-                id="emp-manual-checkin"
-                type="time"
-                value={timePrompt.checkIn}
-                onChange={(e) => {
-                  setTimePrompt((prev) => ({ ...prev, checkIn: e.target.value }))
-                  if (timeError) setTimeError('')
-                }}
-                invalid={Boolean(timeError)}
-                autoFocus
-              />
-            </FormField>
-
-            <FormField
-              label="Check-out time (optional)"
-              htmlFor="emp-manual-checkout"
-              hint="Leave empty if still checked in"
-            >
-              <TextInput
-                id="emp-manual-checkout"
-                type="time"
-                value={timePrompt.checkOut}
-                onChange={(e) =>
-                  setTimePrompt((prev) => ({ ...prev, checkOut: e.target.value }))
-                }
-              />
-            </FormField>
-          </form>
-        </Modal>
-      )}
-
-      <Modal
-        open={confirmLogout}
-        onClose={() => setConfirmLogout(false)}
-        title="Log out"
-        subtitle="Are you sure you want to log out of GenLab Management?"
-        width={420}
-        footer={
-          <>
-            <Button variant="soft" onClick={() => setConfirmLogout(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" icon={LogOut} onClick={logout}>
-              Log out
-            </Button>
-          </>
-        }
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        onClose={() => setConfirmState(null)}
+        onConfirm={confirmState?.onConfirm}
+        title={confirmState?.title}
+        message={confirmState?.message}
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant}
+        icon={confirmState?.icon}
       />
 
       <Toast message={toast} onClose={clearToast} />

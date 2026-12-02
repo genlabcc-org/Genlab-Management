@@ -13,10 +13,9 @@ import {
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
-import Button from '../../common/Button/Button.jsx'
+import ConfirmDialog from '../../common/ConfirmDialog/ConfirmDialog.jsx'
 import Logo from '../../common/Logo/Logo.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
-import Modal from '../../common/Modal/Modal.jsx'
 import styles from './Sidebar.module.css'
 
 const itemClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active : ''}`
@@ -177,22 +176,15 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         </ul>
       </aside>
 
-      <Modal
+      <ConfirmDialog
         open={confirmLogout}
         onClose={() => setConfirmLogout(false)}
+        onConfirm={logout}
         title="Log out"
-        subtitle="Are you sure you want to log out of GenLab Management?"
-        width={420}
-        footer={
-          <>
-            <Button variant="soft" onClick={() => setConfirmLogout(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" icon={LogOut} onClick={logout}>
-              Log out
-            </Button>
-          </>
-        }
+        message="Are you sure you want to log out of GenLab Management?"
+        confirmLabel="Log out"
+        variant="danger"
+        icon={LogOut}
       />
     </>
   )

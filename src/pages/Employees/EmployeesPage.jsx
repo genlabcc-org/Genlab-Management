@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { RefreshCw, UserPlus, Users } from 'lucide-react'
+import { RefreshCw, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import Button from '../../components/common/Button/Button.jsx'
+import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
@@ -52,6 +53,7 @@ function EmployeesPage() {
   const [view, setView] = useState('table')
   const [syncingDevice, setSyncingDevice] = useState(false)
   const [autoSyncedOnce, setAutoSyncedOnce] = useState(false)
+  const [employeeToRemove, setEmployeeToRemove] = useState(null)
   const [toast, setToast] = useState('')
 
   const modalOpen = searchParams.get('new') === '1'
@@ -195,8 +197,11 @@ function EmployeesPage() {
     }
   }
 
-  const handleRemove = async (emp) => {
-    if (!window.confirm(`Remove ${emp.name} (${emp.code}) from employees?`)) return
+  const handleRemove = (emp) => setEmployeeToRemove(emp)
+
+  const confirmRemoveEmployee = async () => {
+    const emp = employeeToRemove
+    if (!emp) return
     try {
       await removeEmployee(emp.id)
       const deviceConfig = loadDeviceConfig()
@@ -294,6 +299,20 @@ function EmployeesPage() {
         onClose={closeModal}
         onSubmit={handleAdd}
         existingEmails={existingEmails}
+      />
+      <ConfirmDialog
+        open={Boolean(employeeToRemove)}
+        onClose={() => setEmployeeToRemove(null)}
+        onConfirm={confirmRemoveEmployee}
+        title="Remove employee"
+        message={
+          employeeToRemove
+            ? `Remove ${employeeToRemove.name} (${employeeToRemove.code}) from employees and the biometric device?`
+            : ''
+        }
+        confirmLabel="Remove"
+        variant="danger"
+        icon={Trash2}
       />
       <Toast message={toast} onClose={clearToast} />
     </div>
