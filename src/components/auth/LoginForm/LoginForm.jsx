@@ -69,7 +69,7 @@ function LoginForm() {
 
     setPending('email')
     try {
-      await login(values)
+      await login({ ...values, portal: roleTab })
       goToApp()
     } catch (error) {
       setFormError(error.message)
@@ -82,7 +82,7 @@ function LoginForm() {
     setNotice('')
     setPending('google')
     try {
-      await loginGoogle(values.remember)
+      await loginGoogle(values.remember, roleTab)
       goToApp()
     } catch (error) {
       if (!error.silent) setFormError(error.message)

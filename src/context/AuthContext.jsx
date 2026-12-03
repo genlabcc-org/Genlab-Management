@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   loginWithEmail,
   loginWithGoogle,
@@ -7,39 +7,67 @@ import {
   resetPassword,
   subscribeToAuth,
 } from '../services/authService.js'
-import { saveUserProfile, subscribeUserRole } from '../services/db/usersService.js'
+import {
+  saveUserProfile,
+  subscribeUserRole,
+  verifyPortalAccess,
+} from '../services/db/usersService.js'
 
 const AuthContext = createContext(null)
 
-function readStoredRole() {
+function readStoredPortal() {
   try {
-    const r = localStorage.getItem('genlab.auth.role')
-    return r === 'employee' ? 'employee' : 'admin'
+    return localStorage.getItem('genlab.auth.role') === 'admin' ? 'admin' : 'employee'
   } catch {
-    return 'admin'
+    return 'employee'
+  }
+}
+
+function writeStoredPortal(portal) {
+  try {
+    localStorage.setItem('genlab.auth.role', portal)
+  } catch {
+    /* ignore storage errors */
   }
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [role, setRole] = useState(readStoredRole)
-  // True until Firebase Auth + Supabase role resolution complete.
+  const [role, setRole] = useState(readStoredPortal)
+  // True until Firebase Auth + Supabase portal access verification complete.
   const [initializing, setInitializing] = useState(true)
+  // Prevents subscribeToAuth from racing while login() / loginGoogle() is verifying access.
+  const authenticatingRef = useRef(false)
 
   useEffect(() => {
     let active = true
     const unsub = subscribeToAuth(async (nextUser) => {
       if (!active) return
-      setUser(nextUser)
-      if (nextUser) {
-        try {
-          const resolved = await saveUserProfile(nextUser)
-          if (active && (resolved === 'admin' || resolved === 'employee')) {
-            setRole(resolved)
-          }
-        } catch {
-          if (active) setRole(readStoredRole())
+      if (authenticatingRef.current) return
+
+      if (!nextUser) {
+        setUser(null)
+        setInitializing(false)
+        return
+      }
+
+      const storedPortal = readStoredPortal()
+      try {
+        const check = await verifyPortalAccess(nextUser, storedPortal)
+        if (!active) return
+        if (!check.allowed) {
+          await logoutUser().catch(() => {})
+          setUser(null)
+          setInitializing(false)
+          return
         }
+        writeStoredPortal(check.portal)
+        setRole(check.portal)
+        setUser(nextUser)
+        saveUserProfile(nextUser, check.accountRole).catch(() => {})
+      } catch {
+        if (!active) return
+        setUser(nextUser)
       }
       if (active) setInitializing(false)
     })
@@ -49,24 +77,51 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  // Keep role live if an Admin updates it in Settings -> Users & Access
+  // If an admin revokes another admin's role while they are on the Admin portal,
+  // immediately switch them out of Admin mode.
   useEffect(() => {
     if (!user?.id) return undefined
-    return subscribeUserRole(user.id, (nextRole) => {
-      setRole(nextRole)
-      try {
-        localStorage.setItem('genlab.auth.role', nextRole)
-      } catch {
-        /* ignore storage errors */
+    return subscribeUserRole(user.id, (nextAccountRole) => {
+      if (nextAccountRole === 'employee' && role === 'admin') {
+        writeStoredPortal('employee')
+        setRole('employee')
       }
     })
-  }, [user?.id])
+  }, [user?.id, role])
+
+  const completeSignIn = useCallback(async (authFn, portal) => {
+    const targetPortal = portal === 'admin' ? 'admin' : 'employee'
+    authenticatingRef.current = true
+    try {
+      const signedInUser = await authFn()
+      const check = await verifyPortalAccess(signedInUser, targetPortal)
+      if (!check.allowed) {
+        await logoutUser().catch(() => {})
+        setUser(null)
+        throw new Error(check.error)
+      }
+      writeStoredPortal(check.portal)
+      setRole(check.portal)
+      setUser(signedInUser)
+      saveUserProfile(signedInUser, check.accountRole).catch(() => {})
+      return signedInUser
+    } finally {
+      authenticatingRef.current = false
+    }
+  }, [])
 
   const login = useCallback(
-    ({ email, password, remember }) => loginWithEmail(email, password, remember),
-    [],
+    ({ email, password, remember, portal = 'employee' }) =>
+      completeSignIn(() => loginWithEmail(email, password, remember), portal),
+    [completeSignIn],
   )
-  const loginGoogle = useCallback((remember) => loginWithGoogle(remember), [])
+
+  const loginGoogle = useCallback(
+    (remember, portal = 'employee') =>
+      completeSignIn(() => loginWithGoogle(remember), portal),
+    [completeSignIn],
+  )
+
   const logout = useCallback(() => logoutUser(), [])
 
   const value = useMemo(

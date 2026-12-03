@@ -17,42 +17,78 @@ export function subscribeUserRole(userId, onRole) {
 }
 
 /**
- * Keeps users/{uid} in sync with the signed-in Firebase account (called on every sign-in)
- * and resolves the authoritative role ('admin' | 'employee') from Supabase.
+ * Checks whether a signed-in Firebase user is authorized for the requested login portal:
+ *  - 'employee' portal: user's email MUST match an organization email in `public.employees`.
+ *  - 'admin' portal: user MUST have admin role in `public.users` or `public.employees` (`accessRole`).
+ *
+ * Returns { allowed, portal, accountRole, error } without mutating stored privileges.
  */
-export async function saveUserProfile(user) {
-  if (!user?.id) return 'admin'
-  let fallbackRole = 'admin'
-  try {
-    fallbackRole = localStorage.getItem('genlab.auth.role') || 'admin'
-  } catch {
-    /* ignore storage errors */
-  }
+export async function verifyPortalAccess(user, requestedPortal = 'employee') {
+  const portal = requestedPortal === 'admin' ? 'admin' : 'employee'
+  const emailLower = String(user?.email || '').trim().toLowerCase()
 
-  const emailLower = String(user.email || '').trim().toLowerCase()
-
-  const [{ data: existingRow }, { data: empRow }] = await Promise.all([
-    supabase.from(TABLES.users).select('data').eq('id', user.id).maybeSingle(),
+  const [{ data: existingUserRow }, { data: empRow }] = await Promise.all([
+    user?.id
+      ? supabase.from(TABLES.users).select('data').eq('id', user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
     emailLower
-      ? supabase.from(TABLES.employees).select('data').eq('email', emailLower).maybeSingle()
+      ? supabase.from(TABLES.employees).select('id, email, data').eq('email', emailLower).maybeSingle()
       : Promise.resolve({ data: null }),
   ])
 
+  const existingUser = existingUserRow?.data || null
+  const isEmployee = Boolean(empRow)
+  const isAdmin =
+    existingUser?.role === 'admin' || empRow?.data?.accessRole === 'admin'
+
+  if (portal === 'employee') {
+    if (!isEmployee) {
+      return {
+        allowed: false,
+        error: 'You are not an employee. Only organization email addresses are allowed.',
+      }
+    }
+    return {
+      allowed: true,
+      portal: 'employee',
+      accountRole: isAdmin ? 'admin' : 'employee',
+    }
+  }
+
+  // portal === 'admin'
+  if (!isAdmin) {
+    return {
+      allowed: false,
+      error: isEmployee
+        ? "You don't have admin access. Please sign in using Employee login."
+        : 'You are not authorized for admin access. Only organization admin emails are allowed.',
+    }
+  }
+
+  return {
+    allowed: true,
+    portal: 'admin',
+    accountRole: 'admin',
+  }
+}
+
+/**
+ * Keeps users/{uid} in sync with the signed-in Firebase account (called on verified sign-in).
+ * Never downgrades an admin's stored `role` when they sign into the Employee portal.
+ */
+export async function saveUserProfile(user, accountRole) {
+  if (!user?.id) return
+  const { data: existingRow } = await supabase
+    .from(TABLES.users)
+    .select('data')
+    .eq('id', user.id)
+    .maybeSingle()
+
   const existingData = existingRow?.data || {}
-  const empData = empRow?.data || null
-
-  let resolvedRole = fallbackRole
-  if (existingData.role === 'admin' || existingData.role === 'employee') {
-    resolvedRole = existingData.role
-  } else if (empData) {
-    resolvedRole = empData.accessRole === 'admin' ? 'admin' : 'employee'
-  }
-
-  try {
-    localStorage.setItem('genlab.auth.role', resolvedRole)
-  } catch {
-    /* ignore storage errors */
-  }
+  const storedRole =
+    existingData.role === 'admin' || accountRole === 'admin'
+      ? 'admin'
+      : existingData.role || accountRole || 'employee'
 
   assertOk(
     await supabase.from(TABLES.users).upsert({
@@ -63,14 +99,13 @@ export async function saveUserProfile(user) {
         email: user.email,
         photoURL: user.photoURL || existingData.photoURL || null,
         provider: user.provider,
-        role: resolvedRole,
+        role: storedRole,
         lastLoginAt: Date.now(),
       },
       updated_at: new Date().toISOString(),
     }),
   )
   notifyTable(TABLES.users)
-  return resolvedRole
 }
 
 export async function updateUserRole(id, role) {
