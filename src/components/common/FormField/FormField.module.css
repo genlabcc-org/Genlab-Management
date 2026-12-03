@@ -21,10 +21,10 @@
   height: 42px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--color-surface-alt);
+  background-color: var(--color-surface-alt);
   font-size: var(--font-size-sm);
   color: var(--color-text);
-  transition: background var(--transition);
+  transition: background-color var(--transition);
 }
 
 .control::placeholder {
@@ -35,7 +35,7 @@
 .control:focus,
 .control:focus-visible {
   outline: none;
-  background: var(--color-primary-soft);
+  background-color: var(--color-primary-soft);
 }
 
 .textarea {
@@ -46,13 +46,265 @@
   resize: vertical;
 }
 
-.select {
-  appearance: none;
-  padding-right: var(--space-8);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236f7168' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
+/* Custom styled dropdown & date picker trigger */
+.selectWrap {
+  position: relative;
+  width: 100%;
+}
+
+.selectTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  text-align: left;
   cursor: pointer;
+}
+
+.selectTrigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.selectOpen {
+  background-color: var(--color-primary-soft);
+}
+
+.selectValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectPlaceholder {
+  color: var(--color-text-subtle);
+}
+
+.selectChevron {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  transition: transform 180ms ease;
+}
+
+.selectChevronOpen {
+  transform: rotate(180deg);
+  color: var(--color-ink);
+}
+
+.selectMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--color-surface);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.1),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.selectOption {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+  text-align: left;
+  background: transparent;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.selectOption:hover {
+  background-color: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.selectOptionActive,
+.selectOptionActive:hover {
+  background-color: var(--color-primary-soft);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+}
+
+.selectCheck {
+  flex-shrink: 0;
+  color: var(--color-ink);
+}
+
+/* Custom Calendar Date Picker */
+.dateIcon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.datePopover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 70;
+  width: 286px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.popoverUp {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.dateHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dateNavBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  transition: background-color var(--transition);
+}
+
+.dateNavBtn:hover {
+  background: var(--color-surface-hover);
+}
+
+.dateSelects {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dateMiniSelect {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.dateMiniSelect:focus {
+  outline: none;
+  background: var(--color-primary-soft);
+}
+
+.dateWeekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dateWeekday {
+  text-align: center;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  padding: 2px 0;
+}
+
+.dateGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dateDay {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.dateDay:hover {
+  background: var(--color-surface-alt);
+}
+
+.dateDayToday {
+  font-weight: var(--font-weight-bold);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
+}
+
+.dateDaySelected,
+.dateDaySelected:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-bold);
+  box-shadow: none;
+}
+
+.dateFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.dateFooterBtn {
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.dateFooterBtn:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.dateFooterToday {
+  color: var(--color-ink);
+  background: var(--color-primary-soft);
+}
+
+.dateFooterToday:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .invalid {

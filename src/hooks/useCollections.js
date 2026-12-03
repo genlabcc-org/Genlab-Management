@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeMyTasks } from '../services/db/tasksService.js'
+import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { useSubscription } from './useSubscription.js'
 
 const byNewest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
@@ -17,6 +18,12 @@ export function useClients() {
   const { data, loading, error } = useSubscription(subscribeClients)
   const clients = useMemo(() => [...data].sort(byNewest), [data])
   return { clients, loading, error }
+}
+
+export function useLeaveRequests() {
+  const { data, loading, error } = useSubscription(subscribeLeaveRequests)
+  const leaves = useMemo(() => [...data].sort(byNewest), [data])
+  return { leaves, loading, error }
 }
 
 /** The signed-in user's own tasks, soonest due date first. */

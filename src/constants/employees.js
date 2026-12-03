@@ -1,4 +1,4 @@
-export const DEPARTMENTS = ['Engineering', 'Design', 'QA', 'Product', 'HR', 'Sales', 'Operations']
+export const DEPARTMENTS = ['Designing Team', 'Marketing', 'Tech Team', 'HR', 'Sales', 'Mentors']
 
 export const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Intern']
 

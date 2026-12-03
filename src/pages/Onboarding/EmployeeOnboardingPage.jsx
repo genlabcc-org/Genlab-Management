@@ -18,7 +18,6 @@ import {
   loadDeviceConfig,
   pushSingleEmployeeToHikvision,
 } from '../../services/hikvisionService.js'
-import { toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import { isValidEmail } from '../../utils/validators.js'
@@ -78,9 +77,9 @@ const emptyForm = () => ({
   orgEmail: '',
   contactNumber: '',
   reportingTo: '',
-  startDate: toISODate(),
+  startDate: '',
   dob: '',
-  shiftTiming: '09:00 AM - 06:00 PM',
+  shiftTiming: '',
   workLocation: 'Office',
   syncToDevice: true,
 })
@@ -92,7 +91,7 @@ function validate(values, existingEmails, existingCodes) {
     errors.employeeId = 'An employee with this Employee ID already exists.'
   }
   if (!values.designation.trim()) errors.designation = 'Designation is required.'
-  if (!values.department) errors.department = 'Choose a department.'
+  if (!values.department) errors.department = 'Choose a team.'
   if (values.personalEmail.trim() && !isValidEmail(values.personalEmail)) {
     errors.personalEmail = 'Enter a valid personal email address.'
   }
@@ -105,7 +104,7 @@ function validate(values, existingEmails, existingCodes) {
   else if (!PHONE_PATTERN.test(values.contactNumber.trim())) {
     errors.contactNumber = 'Enter a valid contact number.'
   }
-  if (!values.startDate) errors.startDate = 'Start date is required.'
+  if (!values.startDate) errors.startDate = 'Joining date is required.'
   if (!values.dob) errors.dob = 'Date of birth is required.'
   if (!values.shiftTiming.trim()) errors.shiftTiming = 'Shift timing is required.'
   if (!values.workLocation) errors.workLocation = 'Choose a work location.'
@@ -481,7 +480,7 @@ function EmployeeOnboardingPage() {
               </FormField>
 
               <FormField
-                label="Department"
+                label="Team"
                 htmlFor="ob-department"
                 error={errors.department}
                 required
@@ -489,7 +488,7 @@ function EmployeeOnboardingPage() {
                 <SelectInput
                   id="ob-department"
                   name="department"
-                  placeholder="Select department"
+                  placeholder="Select team"
                   value={values.department}
                   onChange={handleChange}
                   options={DEPARTMENTS}
@@ -573,7 +572,7 @@ function EmployeeOnboardingPage() {
           <div className={styles.sectionBlock}>
             <h2 className={styles.sectionTitle}>Dates, Shift &amp; Work Location</h2>
             <div className={styles.grid}>
-              <FormField label="Start date" htmlFor="ob-startDate" error={errors.startDate} required>
+              <FormField label="Joining date" htmlFor="ob-startDate" error={errors.startDate} required>
                 <TextInput
                   id="ob-startDate"
                   name="startDate"

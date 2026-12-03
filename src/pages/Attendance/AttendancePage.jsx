@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  CalendarX2,
-  CheckCheck,
-  Download,
-  RefreshCw,
-  ScanFace,
-} from 'lucide-react'
+import { CalendarX2, Download, RefreshCw } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -63,7 +57,6 @@ function AttendancePage() {
     updateEmployee,
     saveAttendance,
     clearAttendance,
-    saveAttendanceBatch,
     ingestDevicePunches,
     importAllDeviceData,
     lastLivePunch,
@@ -279,19 +272,6 @@ function AttendancePage() {
     })
   }
 
-  const unmarkedVisible = visible.filter((emp) => !records[emp.id]?.status)
-
-  const markAllPresent = () => {
-    setTimeError('')
-    setTimePrompt({
-      mode: 'bulk',
-      employeeName: `${unmarkedVisible.length} unmarked employee${unmarkedVisible.length === 1 ? '' : 's'}`,
-      status: 'present',
-      checkIn: '',
-      checkOut: '',
-    })
-  }
-
   const handleTimePromptSubmit = (e) => {
     e.preventDefault()
     if (!timePrompt) return
@@ -309,45 +289,20 @@ function AttendancePage() {
           ? 'late'
           : 'present'
 
-    if (timePrompt.mode === 'bulk') {
-      const onLeave = unmarkedVisible.filter((emp) => emp.status === 'On leave')
-      const toPresent = unmarkedVisible.filter((emp) => emp.status !== 'On leave')
-      const entries = [
-        ...toPresent.map((emp) => ({
-          employeeId: emp.id,
-          patch: {
-            status: resolvedStatus,
-            checkIn,
-            ...(checkOut ? { checkOut, checkOutSource: 'manual' } : {}),
-            source: 'manual',
-          },
-        })),
-        ...onLeave.map((emp) => ({
-          employeeId: emp.id,
-          patch: { status: 'leave', checkIn: '', checkOut: '', source: 'manual' },
-        })),
-      ]
-      write(
-        saveAttendanceBatch(date, entries),
-        `Marked ${toPresent.length} ${statusMeta(resolvedStatus)?.label.toLowerCase()} at ${formatTime12h(checkIn)}` +
-          (onLeave.length ? ` and ${onLeave.length} on leave.` : '.'),
-      )
-    } else {
-      updateAttendance(timePrompt.employeeId, {
-        status: resolvedStatus,
-        checkIn,
-        checkOut,
-        ...(checkOut !== (records[timePrompt.employeeId]?.checkOut || '')
-          ? { checkOutSource: 'manual' }
-          : {}),
-        source: 'manual',
-      })
-      setToast(
-        `Updated ${timePrompt.employeeName} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${formatTime12h(checkIn)}${
-          checkOut ? ` – ${formatTime12h(checkOut)}` : ''
-        }).`,
-      )
-    }
+    updateAttendance(timePrompt.employeeId, {
+      status: resolvedStatus,
+      checkIn,
+      checkOut,
+      ...(checkOut !== (records[timePrompt.employeeId]?.checkOut || '')
+        ? { checkOutSource: 'manual' }
+        : {}),
+      source: 'manual',
+    })
+    setToast(
+      `Updated ${timePrompt.employeeName} as ${statusMeta(resolvedStatus)?.label.toLowerCase()} (${formatTime12h(checkIn)}${
+        checkOut ? ` – ${formatTime12h(checkOut)}` : ''
+      }).`,
+    )
     setTimePrompt(null)
     setTimeError('')
   }
@@ -379,9 +334,6 @@ function AttendancePage() {
         subtitle="Mark daily attendance, track check-ins and sync with Hikvision DS-K1T320EFWX."
         actions={
           <>
-            <Button variant="surface" icon={ScanFace} onClick={() => setDeviceOpen(true)}>
-              Biometric device
-            </Button>
             <Button
               variant="surface"
               icon={RefreshCw}
@@ -392,9 +344,6 @@ function AttendancePage() {
             </Button>
             <Button variant="surface" icon={Download} onClick={exportCsv} disabled={!visible.length}>
               Export CSV
-            </Button>
-            <Button icon={CheckCheck} onClick={markAllPresent} disabled={loading || !unmarkedVisible.length}>
-              Mark all present
             </Button>
           </>
         }
@@ -472,10 +421,7 @@ function AttendancePage() {
                       <td className={styles.historyMono}>{formatDuration(worked)}</td>
                       <td>
                         {meta ? (
-                          <Badge tone={meta.tone}>
-                            {meta.label}
-                            {rec.verifyMode ? ` · ${rec.verifyMode}` : ''}
-                          </Badge>
+                          <Badge tone={meta.tone}>{meta.label}</Badge>
                         ) : (
                           '—'
                         )}

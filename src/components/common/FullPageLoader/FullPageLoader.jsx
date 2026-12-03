@@ -4,10 +4,9 @@ import styles from './FullPageLoader.module.css'
 function FullPageLoader() {
   return (
     <div className={styles.loader} role="status" aria-label="Loading">
-      <Logo />
-      <span className={styles.bar}>
-        <span className={styles.fill} />
-      </span>
+      <div className={styles.brand}>
+        <Logo />
+      </div>
     </div>
   )
 }

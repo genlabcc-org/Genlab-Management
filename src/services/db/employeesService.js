@@ -21,22 +21,12 @@ export async function listEmployeesOnce() {
 }
 
 async function allocateNextEmployeeCode() {
-  // Prefer atomic Postgres RPC function from supabase/schema.sql
-  const { data: rpcNext, error: rpcError } = await supabase.rpc('next_employee_counter')
-  if (!rpcError && Number.isFinite(Number(rpcNext))) {
-    return formatCode(Number(rpcNext))
-  }
-
-  // Fallback if RPC isn't installed: read/increment counters row
-  const { data: row } = await supabase
-    .from(TABLES.counters)
-    .select('next')
-    .eq('id', 'employees')
-    .maybeSingle()
-
-  const next = Number(row?.next || 1)
-  await supabase.from(TABLES.counters).upsert({ id: 'employees', next: next + 1 })
-  return formatCode(next)
+  const { data: rows } = await supabase.from(TABLES.employees).select('code')
+  const maxNum = (rows || []).reduce((max, row) => {
+    const match = String(row.code || '').match(/^GL-(\d+)$/i)
+    return match ? Math.max(max, Number(match[1])) : max
+  }, 0)
+  return formatCode(maxNum + 1)
 }
 
 /** The employee linked to this device Person ID, read fresh from the database. */

@@ -223,21 +223,26 @@ export async function hccListPersons(config = {}, { includePhotos = false } = {}
   return all
 }
 
+/**
+ * Cloud access-record meanings, checked against the device's own event log:
+ *   swipeAuthResult 1 = the device accepted the person (e.g. type 110013 "Authenticated via Face")
+ *   swipeAuthResult 0 = rejected (e.g. type 110533 "Face Anti-Spoofing" failure) or a door event
+ * Only accepted scans count as attendance.
+ */
+export function isAcceptedHccRecord(ev) {
+  return Number(ev?.swipeAuthResult) === 1
+}
+
+const HCC_VERIFY_MODES = { 110013: 'Face' }
+
 function verifyModeFromHccEvent(ev) {
-  const code = Number(ev.eventType)
-  // HikCentral Connect eventType codes (e.g. 110533 = Face/Biometric auth passed, 110534 = Fingerprint, etc.)
-  if (code === 110533 || code === 75) return 'Face'
-  if (code === 110534 || code === 38) return 'Fingerprint'
-  if (code === 110529 || code === 1) return 'Card'
-  return 'Face'
+  return HCC_VERIFY_MODES[Number(ev.eventType)] || 'Biometric'
 }
 
 function normalizeHccEvent(ev) {
   if (!ev) return null
-  // Only count verified successful authentications (swipeAuthResult === 0)
-  if (ev.swipeAuthResult !== undefined && Number(ev.swipeAuthResult) !== 0) {
-    return null
-  }
+  // Rejected attempts (anti-spoofing, unknown face…) and door events are not attendance.
+  if (!isAcceptedHccRecord(ev)) return null
 
   const base = ev.personInfo?.baseInfo || {}
   const empNo = String(base.personCode || ev.personInfo?.id || ev.cardNumber || '').trim()

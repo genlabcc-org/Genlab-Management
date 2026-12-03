@@ -26,34 +26,7 @@ create unique index if not exists employees_device_person_id_unique
   on public.employees (lower(device_person_id))
   where device_person_id is not null and device_person_id <> '';
 
--- 3. Sequential code counters (e.g. GL-001, GL-002 ...)
-create table if not exists public.counters (
-  id text primary key,
-  next integer not null default 1
-);
-insert into public.counters (id, next)
-values ('employees', 1)
-on conflict (id) do nothing;
-
--- Atomic counter helper so concurrent employee creations never collide
-create or replace function public.next_employee_counter()
-returns integer
-language plpgsql
-security definer
-as $$
-declare
-  current_next integer;
-begin
-  insert into public.counters (id, next)
-  values ('employees', 2)
-  on conflict (id) do update
-    set next = public.counters.next + 1
-  returning next - 1 into current_next;
-  return current_next;
-end;
-$$;
-
--- 4. Attendance (one row per employee per day: id = '{date}_{employeeId}')
+-- 3. Attendance (one row per employee per day: id = '{date}_{employeeId}')
 create table if not exists public.attendance (
   id text primary key,
   date text not null,
@@ -107,7 +80,6 @@ alter table public.leave_requests add column if not exists end_date date;
 -- Row Level Security: allow app access via publishable key (Firebase Auth gates the app UI)
 alter table public.users enable row level security;
 alter table public.employees enable row level security;
-alter table public.counters enable row level security;
 alter table public.attendance enable row level security;
 alter table public.projects enable row level security;
 alter table public.clients enable row level security;
@@ -118,7 +90,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','counters','attendance','projects','clients','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','tasks']
   loop
     execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
     execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
@@ -135,14 +107,11 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table
   public.users,
   public.employees,
-  public.counters,
   public.attendance,
   public.projects,
   public.clients,
   public.tasks
 to anon, authenticated;
-grant insert on table public.leave_requests to anon, authenticated;
-grant execute on function public.next_employee_counter() to anon, authenticated;
 
 -- Enable Supabase Realtime for live UI updates across tabs and devices
 do $$

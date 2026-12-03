@@ -6,7 +6,6 @@
  * ────────────────────────────────
  *  users       id = Firebase uid
  *  employees   id = uuid, indexed code/email/device_person_id, payload in data jsonb
- *  counters    id = 'employees', next = integer
  *  attendance  id = '{date}_{employeeId}', indexed date & employee_id, payload in data jsonb
  *  projects    id = uuid, payload in data jsonb
  *  clients     id = uuid, payload in data jsonb
@@ -18,7 +17,6 @@ import { supabase } from '../supabase.js'
 export const TABLES = {
   users: 'users',
   employees: 'employees',
-  counters: 'counters',
   attendance: 'attendance',
   projects: 'projects',
   clients: 'clients',
@@ -26,13 +24,15 @@ export const TABLES = {
   leaveRequests: 'leave_requests',
 }
 
-/** Supabase row ({ id, data, created_at, updated_at, ... }) → plain app object with `id`. */
+/** Supabase row ({ id, data, created_at, updated_at, ... } or flat columns) → plain app object with `id`. */
 export function fromRow(row) {
   if (!row) return null
-  const payload = row.data && typeof row.data === 'object' ? row.data : {}
+  const { data: rawData, ...rest } = row
+  const payload = rawData && typeof rawData === 'object' ? rawData : {}
   const createdMs = row.created_at ? Date.parse(row.created_at) : undefined
   const updatedMs = row.updated_at ? Date.parse(row.updated_at) : undefined
   return {
+    ...rest,
     ...payload,
     id: row.id,
     ...(row.date && !payload.date ? { date: row.date } : {}),

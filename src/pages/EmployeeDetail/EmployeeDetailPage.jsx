@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -812,20 +812,15 @@ function EmployeeDetailPage() {
             title="Attendance calendar"
             subtitle="Daily check-ins, check-outs and biometric history"
             action={
-              <div className={styles.topActions}>
-                <Button
-                  variant="soft"
-                  size="sm"
-                  icon={RefreshCw}
-                  onClick={() => handleSyncEmployeeHistory(false)}
-                  disabled={syncingHistory}
-                >
-                  {syncingHistory ? 'Syncing…' : 'Sync history'}
-                </Button>
-                <Link to="/attendance" className={styles.textLink}>
-                  Open attendance →
-                </Link>
-              </div>
+              <Button
+                variant="soft"
+                size="sm"
+                icon={RefreshCw}
+                onClick={() => handleSyncEmployeeHistory(false)}
+                disabled={syncingHistory}
+              >
+                {syncingHistory ? 'Syncing…' : 'Sync history'}
+              </Button>
             }
           />
 
