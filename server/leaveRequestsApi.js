@@ -1,3 +1,5 @@
+import { loadLocalEnv } from './hikvisionCloudSync.js'
+
 function sendJson(res, status, body) {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json')
@@ -6,6 +8,7 @@ function sendJson(res, status, body) {
 }
 
 function getConfig() {
+  loadLocalEnv()
   return {
     firebaseApiKey: process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || '',
     supabaseUrl: (
@@ -14,7 +17,11 @@ function getConfig() {
       process.env.NEXT_PUBLIC_SUPABASE_URL ||
       ''
     ).replace(/\/+$/, ''),
-    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+    serviceRoleKey:
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      '',
   }
 }
 

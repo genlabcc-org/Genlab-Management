@@ -304,13 +304,13 @@ function EmployeesPage() {
         open={Boolean(employeeToRemove)}
         onClose={() => setEmployeeToRemove(null)}
         onConfirm={confirmRemoveEmployee}
-        title="Remove employee"
+        title="Delete employee"
         message={
           employeeToRemove
-            ? `Remove ${employeeToRemove.name} (${employeeToRemove.code}) from employees and the biometric device?`
+            ? `Delete ${employeeToRemove.name} (${employeeToRemove.code}) along with all their attendance logs, leave requests, and biometric device record? This cannot be undone.`
             : ''
         }
-        confirmLabel="Remove"
+        confirmLabel="Delete employee"
         variant="danger"
         icon={Trash2}
       />

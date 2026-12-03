@@ -91,6 +91,13 @@ export async function updateEmployee(id, patch) {
 }
 
 export async function deleteEmployee(id) {
+  // Cascade-delete all attendance records and leave requests belonging to this employee.
+  await Promise.all([
+    supabase.from(TABLES.attendance).delete().eq('employee_id', id),
+    supabase.from(TABLES.leaveRequests).delete().eq('employee_id', id),
+  ])
   assertOk(await supabase.from(TABLES.employees).delete().eq('id', id))
+  notifyTable(TABLES.attendance)
+  notifyTable(TABLES.leaveRequests)
   notifyTable(TABLES.employees)
 }

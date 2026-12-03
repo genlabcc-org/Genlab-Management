@@ -69,18 +69,25 @@ import styles from './EmployeeDetailPage.module.css'
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
 
-function formatTenure(joinDate) {
+function formatExperience(joinDate) {
   if (!joinDate) return '—'
   const start = fromISODate(joinDate)
   const now = new Date()
-  let months = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth())
-  if (months < 0) return 'Starts soon'
-  if (months === 0) return 'Joined this month'
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const diffDays = Math.floor((todayStart - startDay) / (1000 * 60 * 60 * 24))
+  if (diffDays < 0) return 'Starts soon'
+  if (diffDays === 0) return 'Today (0 days)'
+
+  let months = (todayStart.getFullYear() - startDay.getFullYear()) * 12 + (todayStart.getMonth() - startDay.getMonth())
+  if (todayStart.getDate() < startDay.getDate()) months -= 1
+
+  if (months <= 0) return `${diffDays} day${diffDays === 1 ? '' : 's'}`
   const years = Math.floor(months / 12)
   const remMonths = months % 12
-  if (years === 0) return `${remMonths} mo${remMonths > 1 ? 's' : ''}`
-  if (remMonths === 0) return `${years} yr${years > 1 ? 's' : ''}`
-  return `${years}y ${remMonths}m`
+  if (years === 0) return `${remMonths} mo${remMonths === 1 ? '' : 's'}`
+  if (remMonths === 0) return `${years} yr${years === 1 ? '' : 's'}`
+  return `${years} yr${years === 1 ? '' : 's'} ${remMonths} mo${remMonths === 1 ? '' : 's'}`
 }
 
 function validateEdit(values, existingEmails) {
@@ -430,9 +437,9 @@ function EmployeeDetailPage() {
 
   const handleRemove = () => {
     setConfirmState({
-      title: 'Remove employee',
-      message: `Remove ${employee.name} (${employee.code}) from employees and the biometric device?`,
-      confirmLabel: 'Remove',
+      title: 'Delete employee',
+      message: `Delete ${employee.name} (${employee.code}) along with all their attendance logs, leave requests, and biometric device record? This cannot be undone.`,
+      confirmLabel: 'Delete employee',
       variant: 'danger',
       icon: Trash2,
       onConfirm: async () => {
@@ -598,7 +605,12 @@ function EmployeeDetailPage() {
     {
       icon: CalendarDays,
       label: 'Joined date',
-      value: `${formatDate(employee.joinDate)} (${formatTenure(employee.joinDate)})`,
+      value: formatDate(employee.joinDate),
+    },
+    {
+      icon: Briefcase,
+      label: 'Experience',
+      value: formatExperience(employee.joinDate),
     },
   ]
 
@@ -692,24 +704,11 @@ function EmployeeDetailPage() {
                   <MapPin size={13} />
                   {employee.location}
                 </span>
-                <span className={styles.tag}>
-                  <CalendarDays size={13} />
-                  Tenure: {formatTenure(employee.joinDate)}
-                </span>
               </div>
             </div>
           </div>
 
           <div className={styles.heroSide}>
-            {employee.phone && (
-              <div className={styles.quickContact}>
-                <a href={`tel:${employee.phone}`} className={styles.contactBtn}>
-                  <Phone size={15} />
-                  <span>Call</span>
-                </a>
-              </div>
-            )}
-
             <div className={styles.topActions}>
               {isEmployeeRole ? (
                 <Button
@@ -744,7 +743,7 @@ function EmployeeDetailPage() {
                     Edit profile
                   </Button>
                   <Button variant="danger" size="sm" icon={Trash2} onClick={handleRemove}>
-                    Remove
+                    Delete employee
                   </Button>
                 </>
               )}

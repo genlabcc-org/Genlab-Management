@@ -5,10 +5,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   ListTodo,
-  LogIn,
-  LogOut,
   MessageSquareText,
 } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -22,8 +19,8 @@ import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
-import { statusMeta } from '../../constants/attendance.js'
-import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
+import { ATTENDANCE_STATUSES, statusMeta } from '../../constants/attendance.js'
+import { formatDate, formatDuration, formatTime12h, minutesBetween, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import styles from './EmployeeDashboardPage.module.css'
 
@@ -95,14 +92,23 @@ function EmployeeDashboardPage() {
     loading: attendanceLoading,
     error: attendanceError,
   } = useEmployeeAttendance(employee?.id)
-  const selectedAttendance = attendanceRecords.find((record) => record.date === selectedDate)
-  const attendanceStatus = selectedAttendance?.status
-  const dayType =
-    attendanceStatus === 'half-day'
-      ? 'Half day'
-      : attendanceStatus === 'present' || attendanceStatus === 'late'
-        ? 'Full day'
-        : statusMeta(attendanceStatus)?.label || 'No record'
+  const todayIso = toISODate()
+  const attendanceByDate = useMemo(() => {
+    const map = new Map()
+    attendanceRecords.forEach((rec) => {
+      if (rec.date && rec.status) {
+        map.set(rec.date, { ...rec, minutes: minutesBetween(rec.checkIn, rec.checkOut) })
+      }
+    })
+    return map
+  }, [attendanceRecords])
+  const selectedAttendance = attendanceByDate.get(selectedDate) || null
+
+  const jumpToToday = () => {
+    const now = new Date()
+    setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+    setSelectedDate(todayIso)
+  }
 
   const calendarDays = useMemo(() => {
     const firstOfMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1)
@@ -160,113 +166,140 @@ function EmployeeDashboardPage() {
               </Button>
             }
           />
-          <div className={styles.attendanceLayout}>
-            <section className={styles.calendarPanel} aria-label="Select attendance date">
-            <div className={styles.calendar}>
-              <div className={styles.calendarHeader}>
-                <button
-                  type="button"
-                  className={styles.monthButton}
-                  onClick={() => moveMonth(-1)}
-                  aria-label="Previous month"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <h3>
-                  {visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-                </h3>
-                <button
-                  type="button"
-                  className={styles.monthButton}
-                  onClick={() => moveMonth(1)}
-                  aria-label="Next month"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-              <div className={styles.calendarGrid} role="grid" aria-label="Choose attendance date">
-                {WEEKDAYS.map((day) => (
-                  <span key={day} className={styles.weekday} role="columnheader">
-                    {day}
-                  </span>
-                ))}
-                {calendarDays.map((iso, index) =>
-                  iso ? (
-                    <button
-                      key={iso}
-                      type="button"
-                      role="gridcell"
-                      aria-label={formatDate(iso, {
-                        weekday: 'long',
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
-                      aria-pressed={selectedDate === iso}
-                      className={`${styles.day} ${
-                        selectedDate === iso ? styles.selectedDay : ''
-                      }`}
-                      onClick={() => setSelectedDate(iso)}
-                    >
-                      {Number(iso.slice(-2))}
-                    </button>
-                  ) : (
-                    <span key={`empty-${index}`} className={styles.emptyDay} aria-hidden="true" />
-                  ),
-                )}
-              </div>
-            </div>
-            </section>
-            <aside className={styles.attendanceDetails}>
-              <div className={styles.detailsHeading}>
-                <div>
-                  <p className={styles.detailsEyebrow}>Attendance details</p>
-                  <h2>{formatDate(selectedDate)}</h2>
-                </div>
-                <CalendarDays size={22} />
-              </div>
+          <section className={styles.calCard} aria-label="Attendance calendar">
+            {employeesLoading || attendanceLoading || employeesError || attendanceError ? (
               <DataStatus
                 loading={employeesLoading || attendanceLoading}
                 error={employeesError || attendanceError}
-                label="Loading attendance details"
+                label="Loading attendance calendar"
               />
-              {!employeesLoading && !employeesError && !employee && (
-                <p className={styles.noRecord}>
-                  No employee profile is linked to {user?.email || 'this account'}.
-                </p>
-              )}
-              {!employeesLoading && !attendanceLoading && !employeesError && !attendanceError && employee && (
-                <>
-                  <div className={styles.timeRow}>
-                    <span className={styles.timeIcon}><LogIn size={18} /></span>
-                    <div className={styles.timeLabel}>
-                      <span>Login time</span>
-                      <strong>{formatTime12h(selectedAttendance?.checkIn)}</strong>
-                    </div>
+            ) : !employee ? (
+              <p className={styles.noRecord}>
+                No employee profile is linked to {user?.email || 'this account'}.
+              </p>
+            ) : (
+              <>
+                <div className={styles.calHeader}>
+                  <div className={styles.calNav}>
+                    <button
+                      type="button"
+                      className={styles.calNavBtn}
+                      onClick={() => moveMonth(-1)}
+                      aria-label="Previous month"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <h3 className={styles.calMonthTitle}>
+                      {visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                    </h3>
+                    <button
+                      type="button"
+                      className={styles.calNavBtn}
+                      onClick={() => moveMonth(1)}
+                      aria-label="Next month"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                    <button type="button" className={styles.calTodayBtn} onClick={jumpToToday}>
+                      Today
+                    </button>
                   </div>
-                  <div className={styles.timeRow}>
-                    <span className={styles.timeIcon}><LogOut size={18} /></span>
-                    <div className={styles.timeLabel}>
-                      <span>Logout time</span>
-                      <strong>{formatTime12h(selectedAttendance?.checkOut)}</strong>
-                    </div>
+
+                  <div className={styles.calLegend}>
+                    {ATTENDANCE_STATUSES.map((s) => (
+                      <span key={s.id} className={styles.calLegendItem}>
+                        <span className={`${styles.calDot} ${styles[`dot_${s.tone}`]}`} />
+                        {s.label}
+                      </span>
+                    ))}
                   </div>
-                  <div className={styles.dayType}>
-                    <span className={styles.timeIcon}><Clock3 size={18} /></span>
-                    <div className={styles.timeLabel}>
-                      <span>Day type</span>
-                      <Badge tone={statusMeta(attendanceStatus)?.tone || 'neutral'}>
-                        {dayType}
-                      </Badge>
-                    </div>
+                </div>
+
+                <div className={styles.calWeekdays}>
+                  {WEEKDAYS.map((day) => (
+                    <span key={day} className={styles.calWeekday}>
+                      {day}
+                    </span>
+                  ))}
+                </div>
+
+                <div className={styles.calGrid}>
+                  {calendarDays.map((iso, index) => {
+                    if (!iso) return <div key={`empty-${index}`} className={styles.calCellEmpty} />
+                    const rec = attendanceByDate.get(iso) || null
+                    const meta = rec ? statusMeta(rec.status) : null
+                    const isTodayCell = iso === todayIso
+                    const isSelected = iso === selectedDate
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => setSelectedDate(iso)}
+                        className={`${styles.calCell} ${
+                          meta ? styles[`calTone_${meta.tone}`] : ''
+                        } ${isTodayCell ? styles.calCellToday : ''} ${
+                          isSelected ? styles.calCellSelected : ''
+                        }`}
+                      >
+                        <div className={styles.calCellTop}>
+                          <span className={styles.calDayNum}>{Number(iso.slice(-2))}</span>
+                          {meta && (
+                            <span
+                              className={`${styles.calStatusPill} ${styles[`pill_${meta.tone}`]}`}
+                            >
+                              {meta.label}
+                            </span>
+                          )}
+                        </div>
+                        {rec && (rec.checkIn || rec.checkOut) && (
+                          <div className={styles.calTimes}>
+                            <span>
+                              {rec.checkIn ? formatTime12h(rec.checkIn) : '—'}
+                              {rec.checkOut ? ` – ${formatTime12h(rec.checkOut)}` : ''}
+                            </span>
+                            {rec.minutes > 0 && (
+                              <span className={styles.calDuration}>
+                                {formatDuration(rec.minutes)}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className={styles.calSelectedBar}>
+                  <div className={styles.calSelectedDate}>
+                    <strong>{formatDate(selectedDate, { weekday: 'long' })}</strong>
+                    <span>{formatDate(selectedDate)}</span>
                   </div>
-                  {!selectedAttendance && (
-                    <p className={styles.noRecord}>No attendance has been recorded for this date.</p>
+                  {selectedAttendance ? (
+                    <div className={styles.calSelectedDetails}>
+                      {statusMeta(selectedAttendance.status) && (
+                        <Badge tone={statusMeta(selectedAttendance.status).tone}>
+                          {statusMeta(selectedAttendance.status).label}
+                        </Badge>
+                      )}
+                      <span className={styles.calDetailItem}>
+                        In: <strong>{formatTime12h(selectedAttendance.checkIn)}</strong>
+                      </span>
+                      <span className={styles.calDetailItem}>
+                        Out: <strong>{formatTime12h(selectedAttendance.checkOut)}</strong>
+                      </span>
+                      <span className={styles.calDetailItem}>
+                        Worked: <strong>{formatDuration(selectedAttendance.minutes)}</strong>
+                      </span>
+                    </div>
+                  ) : (
+                    <span className={styles.calSelectedEmpty}>
+                      No attendance recorded for this date.
+                    </span>
                   )}
-                </>
-              )}
-            </aside>
-          </div>
+                </div>
+              </>
+            )}
+          </section>
         </>
       ) : showLeaves ? (
         <>
