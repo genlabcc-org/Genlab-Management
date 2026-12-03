@@ -90,6 +90,20 @@ create table if not exists public.tasks (
 );
 create index if not exists tasks_owner_uid_idx on public.tasks (owner_uid);
 
+-- 8. Leave requests
+create table if not exists public.leave_requests (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  employee_id uuid,
+  leave_type text,
+  leave_period text,
+  leave_date date,
+  end_date date,
+  reason text,
+  status text
+);
+alter table public.leave_requests add column if not exists end_date date;
+
 -- Row Level Security: allow app access via publishable key (Firebase Auth gates the app UI)
 alter table public.users enable row level security;
 alter table public.employees enable row level security;
@@ -98,6 +112,7 @@ alter table public.attendance enable row level security;
 alter table public.projects enable row level security;
 alter table public.clients enable row level security;
 alter table public.tasks enable row level security;
+alter table public.leave_requests enable row level security;
 
 do $$
 declare
@@ -110,6 +125,12 @@ begin
   end loop;
 end $$;
 
+drop policy if exists "allow_all_leave_requests" on public.leave_requests;
+drop policy if exists "allow_insert_leave_requests" on public.leave_requests;
+create policy "allow_insert_leave_requests"
+  on public.leave_requests for insert to anon, authenticated
+  with check (true);
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table
   public.users,
@@ -120,6 +141,7 @@ grant select, insert, update, delete on table
   public.clients,
   public.tasks
 to anon, authenticated;
+grant insert on table public.leave_requests to anon, authenticated;
 grant execute on function public.next_employee_counter() to anon, authenticated;
 
 -- Enable Supabase Realtime for live UI updates across tabs and devices

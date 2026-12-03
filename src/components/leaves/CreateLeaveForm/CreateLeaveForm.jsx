@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CalendarDays, HelpCircle } from 'lucide-react'
 import Button from '../../common/Button/Button.jsx'
 import { SelectInput, TextInput, TextareaInput } from '../../common/FormField/FormField.jsx'
+import { dbErrorMessage } from '../../../utils/dbError.js'
 import styles from './CreateLeaveForm.module.css'
 
 const LEAVE_TYPES = [
@@ -64,6 +65,8 @@ function CreateLeaveForm({ onCancel, onSave }) {
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState({})
   const [showPeriodHint, setShowPeriodHint] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   const multiDayCount = useMemo(
     () => (values.leavePeriod === 'multiple' ? countDaysInclusive(values.date, values.endDate) : 0),
@@ -81,20 +84,31 @@ function CreateLeaveForm({ onCancel, onSave }) {
     setErrors((prev) => ({ ...prev, leavePeriod: undefined, date: undefined, endDate: undefined }))
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isSaving) return
     const nextErrors = validate(values)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
 
-    onSave?.(values)
-    setValues(initialValues())
-    setErrors({})
+    setSubmitError('')
+    setIsSaving(true)
+    try {
+      await onSave?.(values)
+      setValues(initialValues())
+      setErrors({})
+    } catch (error) {
+      setSubmitError(dbErrorMessage(error))
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleCancel = () => {
+    if (isSaving) return
     setValues(initialValues())
     setErrors({})
+    setSubmitError('')
     onCancel?.()
   }
 
@@ -235,6 +249,7 @@ function CreateLeaveForm({ onCancel, onSave }) {
                   {multiDayCount} {multiDayCount === 1 ? 'day' : 'days'} selected
                 </span>
               )}
+              <p className={styles.rangeNote}>Both dates will be saved.</p>
             </div>
           </div>
         ) : (
@@ -295,11 +310,16 @@ function CreateLeaveForm({ onCancel, onSave }) {
 
         {/* Actions */}
         <footer className={styles.footer}>
-          <Button variant="soft" onClick={handleCancel}>
+          {submitError && (
+            <p className={styles.error} role="alert">
+              {submitError}
+            </p>
+          )}
+          <Button variant="soft" onClick={handleCancel} disabled={isSaving}>
             Cancel
           </Button>
-          <Button type="submit" variant="ink">
-            Save
+          <Button type="submit" variant="ink" disabled={isSaving}>
+            {isSaving ? 'Saving...' : 'Save'}
           </Button>
         </footer>
       </form>

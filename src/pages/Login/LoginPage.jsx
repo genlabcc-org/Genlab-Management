@@ -7,7 +7,7 @@ function LoginPage() {
     <main className={styles.page}>
       <div className={styles.box}>
         <AuthBrandPanel />
-        <section className={styles.formSide}>
+        <section className={styles.formSid}>
           <LoginForm />
         </section>
       </div>

@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  ListTodo,
   LogIn,
   LogOut,
   MessageSquareText,
@@ -14,6 +15,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
+import { createLeaveRequest } from '../../services/db/leaveRequestsService.js'
 import Button from '../../components/common/Button/Button.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
@@ -27,6 +29,7 @@ import styles from './EmployeeDashboardPage.module.css'
 const DASHBOARD_ITEMS = [
   { label: 'Payslips', icon: BriefcaseBusiness },
   { label: 'Attendance', icon: CalendarCheck, action: 'calendar' },
+  { label: 'Tasks', icon: ListTodo },
   { label: 'HR Requests', icon: MessageSquareText },
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
 ]
@@ -108,7 +111,8 @@ function EmployeeDashboardPage() {
     navigate('/employee-dashboard/leaves')
   }
 
-  const handleLeaveSave = (data) => {
+  const handleLeaveSave = async (data) => {
+    await createLeaveRequest(data, employee?.id)
     setToast(`${data.leaveType} request saved.`)
   }
 

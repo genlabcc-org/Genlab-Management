@@ -241,6 +241,11 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.rangeNote {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
 .error {
   font-size: var(--font-size-xs);
   color: var(--color-danger);

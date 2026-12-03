@@ -23,6 +23,7 @@ export const TABLES = {
   projects: 'projects',
   clients: 'clients',
   tasks: 'tasks',
+  leaveRequests: 'leave_requests',
 }
 
 /** Supabase row ({ id, data, created_at, updated_at, ... }) → plain app object with `id`. */
