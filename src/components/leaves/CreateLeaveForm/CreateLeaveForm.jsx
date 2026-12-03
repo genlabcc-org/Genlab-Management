@@ -319,7 +319,7 @@ function CreateLeaveForm({ onCancel, onSave }) {
             Cancel
           </Button>
           <Button type="submit" variant="ink" disabled={isSaving}>
-            {isSaving ? 'Saving...' : 'Save'}
+            {isSaving ? 'Applying...' : 'Apply'}
           </Button>
         </footer>
       </form>

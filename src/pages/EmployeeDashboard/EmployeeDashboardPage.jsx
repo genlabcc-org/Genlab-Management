@@ -52,6 +52,7 @@ function EmployeeDashboardPage() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [toast, setToast] = useState('')
+  const [submittedLeave, setSubmittedLeave] = useState(null)
   const [selectedDate, setSelectedDate] = useState(toISODate)
   const [visibleMonth, setVisibleMonth] = useState(() => {
     const now = new Date()
@@ -112,8 +113,8 @@ function EmployeeDashboardPage() {
   }
 
   const handleLeaveSave = async (data) => {
-    await createLeaveRequest(data, employee?.id)
-    setToast(`${data.leaveType} request saved.`)
+    const request = await createLeaveRequest(data, employee?.id)
+    setSubmittedLeave(request)
   }
 
   return (
@@ -261,6 +262,37 @@ function EmployeeDashboardPage() {
               onCancel={() => navigate('/employee-dashboard')}
               onSave={handleLeaveSave}
             />
+            {submittedLeave && (
+              <aside className={styles.leaveNotice} aria-labelledby="leave-notice-title">
+                <header className={styles.leaveNoticeHeader}>
+                  <span className={styles.leaveNoticeIcon} aria-hidden="true">
+                    <CalendarCheck size={18} />
+                  </span>
+                  <div className={styles.leaveNoticeTitle}>
+                    <p className={styles.leaveNoticeEyebrow}>Request submitted</p>
+                    <h2 id="leave-notice-title">Leave request</h2>
+                  </div>
+                </header>
+                <div className={styles.leaveNoticeDetails}>
+                  <div className={styles.leaveNoticeField}>
+                    <span>Request for</span>
+                    <strong>{submittedLeave.leave_type}</strong>
+                  </div>
+                  <div className={styles.leaveNoticeField}>
+                    <span>Date</span>
+                    <strong>
+                      {formatDate(submittedLeave.leave_date)}
+                      {submittedLeave.end_date &&
+                        ` – ${formatDate(submittedLeave.end_date)}`}
+                    </strong>
+                  </div>
+                  <div className={styles.leaveNoticeField}>
+                    <span>Status</span>
+                    <Badge tone="warning">Pending</Badge>
+                  </div>
+                </div>
+              </aside>
+            )}
           </div>
         </>
       ) : (
