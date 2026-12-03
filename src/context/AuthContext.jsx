@@ -7,25 +7,60 @@ import {
   resetPassword,
   subscribeToAuth,
 } from '../services/authService.js'
-import { saveUserProfile } from '../services/db/usersService.js'
+import { saveUserProfile, subscribeUserRole } from '../services/db/usersService.js'
 
 const AuthContext = createContext(null)
 
+function readStoredRole() {
+  try {
+    const r = localStorage.getItem('genlab.auth.role')
+    return r === 'employee' ? 'employee' : 'admin'
+  } catch {
+    return 'admin'
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  // True until Firebase tells us whether someone is already signed in.
+  const [role, setRole] = useState(readStoredRole)
+  // True until Firebase Auth + Supabase role resolution complete.
   const [initializing, setInitializing] = useState(true)
 
-  useEffect(
-    () =>
-      subscribeToAuth((nextUser) => {
-        setUser(nextUser)
-        setInitializing(false)
-        // Keep users/{uid} up to date in Firestore; a failure here must not block sign-in.
-        if (nextUser) saveUserProfile(nextUser).catch(() => {})
-      }),
-    [],
-  )
+  useEffect(() => {
+    let active = true
+    const unsub = subscribeToAuth(async (nextUser) => {
+      if (!active) return
+      setUser(nextUser)
+      if (nextUser) {
+        try {
+          const resolved = await saveUserProfile(nextUser)
+          if (active && (resolved === 'admin' || resolved === 'employee')) {
+            setRole(resolved)
+          }
+        } catch {
+          if (active) setRole(readStoredRole())
+        }
+      }
+      if (active) setInitializing(false)
+    })
+    return () => {
+      active = false
+      unsub()
+    }
+  }, [])
+
+  // Keep role live if an Admin updates it in Settings -> Users & Access
+  useEffect(() => {
+    if (!user?.id) return undefined
+    return subscribeUserRole(user.id, (nextRole) => {
+      setRole(nextRole)
+      try {
+        localStorage.setItem('genlab.auth.role', nextRole)
+      } catch {
+        /* ignore storage errors */
+      }
+    })
+  }, [user?.id])
 
   const login = useCallback(
     ({ email, password, remember }) => loginWithEmail(email, password, remember),
@@ -37,6 +72,9 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
+      role,
+      isAdmin: role === 'admin',
+      isEmployeeRole: role === 'employee',
       initializing,
       isAuthenticated: Boolean(user),
       login,
@@ -44,7 +82,7 @@ export function AuthProvider({ children }) {
       logout,
       resetPassword,
     }),
-    [user, initializing, login, loginGoogle, logout],
+    [user, role, initializing, login, loginGoogle, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

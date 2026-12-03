@@ -4,6 +4,7 @@ import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
+import { subscribeUsers } from '../services/db/usersService.js'
 import { useSubscription } from './useSubscription.js'
 
 const byNewest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
@@ -24,6 +25,15 @@ export function useLeaveRequests() {
   const { data, loading, error } = useSubscription(subscribeLeaveRequests)
   const leaves = useMemo(() => [...data].sort(byNewest), [data])
   return { leaves, loading, error }
+}
+
+export function useUsers() {
+  const { data, loading, error } = useSubscription(subscribeUsers)
+  const users = useMemo(
+    () => [...data].sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0)),
+    [data],
+  )
+  return { users, loading, error }
 }
 
 /** The signed-in user's own tasks, soonest due date first. */

@@ -22,17 +22,12 @@ const itemClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active :
 const subItemClass = ({ isActive }) => `${styles.subItem} ${isActive ? styles.subActive : ''}`
 
 function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
-  const { user, logout } = useAuth()
+  const { user, logout, isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { pathname } = useLocation()
   const [openGroups, setOpenGroups] = useState({ projects: true })
   const [confirmLogout, setConfirmLogout] = useState(false)
-  let employeeLogin = false
-  try {
-    employeeLogin = localStorage.getItem('genlab.auth.role') === 'employee'
-  } catch {
-    // Keep the full navigation visible when browser storage is unavailable.
-  }
+  const employeeLogin = isEmployeeRole
 
   const profilePath = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()

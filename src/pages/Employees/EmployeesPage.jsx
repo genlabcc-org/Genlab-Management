@@ -111,7 +111,7 @@ function EmployeesPage() {
 
   const filtered = useMemo(() => employees.filter((emp) => matches(emp, filters)), [employees, filters])
   const existingEmails = useMemo(
-    () => new Set(employees.map((emp) => emp.email.toLowerCase())),
+    () => new Set(employees.map((emp) => (emp.email || '').trim().toLowerCase()).filter(Boolean)),
     [employees],
   )
 

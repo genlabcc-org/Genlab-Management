@@ -98,19 +98,10 @@ function validateEdit(values, existingEmails) {
   return errors
 }
 
-function readAuthRole() {
-  try {
-    return localStorage.getItem('genlab.auth.role') || 'admin'
-  } catch {
-    return 'admin'
-  }
-}
-
 function EmployeeDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { logout } = useAuth()
-  const isEmployeeRole = readAuthRole() === 'employee'
+  const { user, logout, isEmployeeRole } = useAuth()
   const {
     employees,
     loading: employeesLoading,
@@ -122,6 +113,18 @@ function EmployeeDetailPage() {
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
 
   const employee = useMemo(() => employees.find((emp) => emp.id === id), [employees, id])
+
+  // Restrict employee accounts to viewing only their own profile page.
+  useEffect(() => {
+    if (!isEmployeeRole || employeesLoading || !employee) return
+    const userEmail = String(user?.email || '').trim().toLowerCase()
+    const empEmails = [employee.email, employee.personalEmail]
+      .map((e) => String(e || '').trim().toLowerCase())
+      .filter(Boolean)
+    if (!userEmail || !empEmails.includes(userEmail)) {
+      navigate('/employee-dashboard', { replace: true })
+    }
+  }, [isEmployeeRole, employeesLoading, employee, user?.email, navigate])
 
   const [editOpen, setEditOpen] = useState(false)
   const [confirmState, setConfirmState] = useState(null)
@@ -273,7 +276,8 @@ function EmployeeDetailPage() {
       new Set(
         employees
           .filter((emp) => emp.id !== id)
-          .map((emp) => emp.email.toLowerCase()),
+          .map((emp) => (emp.email || '').trim().toLowerCase())
+          .filter(Boolean),
       ),
     [employees, id],
   )
@@ -558,7 +562,12 @@ function EmployeeDetailPage() {
         ? `#${getEmployeePersonId(employee)} (DS-K1T320EFWX)`
         : 'Not linked to the device',
     },
-    { icon: Mail, label: 'Org. email', value: employee.email, href: `mailto:${employee.email}` },
+    {
+      icon: Mail,
+      label: 'Org. email',
+      value: employee.email || 'Not provided',
+      href: employee.email ? `mailto:${employee.email}` : undefined,
+    },
     ...(employee.personalEmail
       ? [
           {

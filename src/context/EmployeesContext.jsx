@@ -239,17 +239,11 @@ export function EmployeesProvider({ children }) {
         if (devNo && (await findEmployeeByPersonId(devNo))) continue
 
         const displayName = devUser.name || `Device User #${devNo || workingEmployees.length + 1}`
-        const slug =
-          displayName
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '.')
-            .replace(/^\.+|\.+$/g, '') || `user.${devNo || Date.now()}`
-        const email = `${slug}${devNo ? `.${devNo}` : ''}@genlab.io`
         const joinDate = earliestDateByPerson.get(String(devNo || devUser.name || '').trim()) || toISODate()
 
         const created = await createEmployeeOnce({
           name: displayName,
-          email,
+          email: '',
           phone: '',
           department: 'Operations',
           role: 'Team Member',

@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { useAuth } from './context/AuthContext.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoginPage from './pages/Login/LoginPage.jsx'
@@ -10,8 +11,24 @@ import ClientOnboardingPage from './pages/Onboarding/ClientOnboardingPage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
+import SettingsPage from './pages/Settings/SettingsPage.jsx'
 import ComingSoonPage from './pages/ComingSoon/ComingSoonPage.jsx'
 import DashboardLayout from './layouts/DashboardLayout/DashboardLayout.jsx'
+
+function AdminOnlyRoute() {
+  const { isEmployeeRole } = useAuth()
+  return isEmployeeRole ? <Navigate to="/employee-dashboard" replace /> : <Outlet />
+}
+
+function EmployeeOnlyRoute() {
+  const { isEmployeeRole } = useAuth()
+  return isEmployeeRole ? <Outlet /> : <Navigate to="/" replace />
+}
+
+function FallbackRoute() {
+  const { isEmployeeRole } = useAuth()
+  return isEmployeeRole ? <Navigate to="/employee-dashboard" replace /> : <ComingSoonPage />
+}
 
 function App() {
   return (
@@ -22,36 +39,35 @@ function App() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
-          <Route
-            path="/"
-            element={<HomeRoute />}
-          />
-          <Route path="/employee-dashboard" element={<EmployeeDashboardPage />} />
-          <Route path="/employee-dashboard/attendance" element={<EmployeeDashboardPage />} />
-          <Route path="/employee-dashboard/leaves" element={<EmployeeDashboardPage />} />
-          <Route path="/employees" element={<EmployeesPage />} />
+          {/* Employee-only routes */}
+          <Route element={<EmployeeOnlyRoute />}>
+            <Route path="/employee-dashboard" element={<EmployeeDashboardPage />} />
+            <Route path="/employee-dashboard/attendance" element={<EmployeeDashboardPage />} />
+            <Route path="/employee-dashboard/leaves" element={<EmployeeDashboardPage />} />
+          </Route>
+
+          {/* Admin-only routes */}
+          <Route element={<AdminOnlyRoute />}>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/employees" element={<EmployeesPage />} />
+            <Route path="/attendance" element={<AttendancePage />} />
+            <Route path="/leaves" element={<LeavesPage />} />
+            <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
+            <Route path="/onboarding/client" element={<ClientOnboardingPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
+
+          {/* Shared routes (EmployeeDetailPage restricts employees to their own profile) */}
           <Route path="/employees/:id" element={<EmployeeDetailPage />} />
-          <Route path="/attendance" element={<AttendancePage />} />
-          <Route path="/leaves" element={<LeavesPage />} />
-          <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
-          <Route path="/onboarding/client" element={<ClientOnboardingPage />} />
-          <Route path="*" element={<ComingSoonPage />} />
+          <Route path="/projects" element={<ComingSoonPage />} />
+
+          <Route path="*" element={<FallbackRoute />} />
         </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
-}
-
-function HomeRoute() {
-  let role = 'admin'
-  try {
-    role = localStorage.getItem('genlab.auth.role') || 'admin'
-  } catch {
-    // Use the HR dashboard when browser storage is unavailable.
-  }
-  return role === 'employee' ? <Navigate to="/employee-dashboard" replace /> : <DashboardPage />
 }
 
 export default App

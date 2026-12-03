@@ -1,30 +1,23 @@
 import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.jsx'
 import MobileBottomNav from '../../components/layout/MobileBottomNav/MobileBottomNav.jsx'
 import Sidebar from '../../components/layout/Sidebar/Sidebar.jsx'
 import Topbar from '../../components/layout/Topbar/Topbar.jsx'
 import styles from './DashboardLayout.module.css'
 
-function readAuthRole() {
-  try {
-    return localStorage.getItem('genlab.auth.role') || 'employee'
-  } catch {
-    return 'employee'
-  }
-}
-
 function DashboardLayout() {
+  const { isEmployeeRole } = useAuth()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const isEmployee = readAuthRole() === 'employee'
 
   return (
     <div
       className={`${styles.shell} ${collapsed ? styles.collapsed : ''} ${
-        isEmployee ? styles.employeeMobile : ''
+        isEmployeeRole ? styles.employeeMobile : ''
       }`}
     >
-      <div className={isEmployee ? styles.desktopOnlySidebar : undefined}>
+      <div className={isEmployeeRole ? styles.desktopOnlySidebar : undefined}>
         <Sidebar
           collapsed={collapsed}
           onToggle={() => setCollapsed((prev) => !prev)}
@@ -33,12 +26,12 @@ function DashboardLayout() {
         />
       </div>
       <div className={styles.main}>
-        <Topbar onOpenMenu={() => setMobileOpen(true)} showMenuBtn={!isEmployee} />
+        <Topbar onOpenMenu={() => setMobileOpen(true)} showMenuBtn={!isEmployeeRole} />
         <div className={styles.content}>
           <Outlet />
         </div>
       </div>
-      {isEmployee && <MobileBottomNav />}
+      {isEmployeeRole && <MobileBottomNav />}
     </div>
   )
 }
