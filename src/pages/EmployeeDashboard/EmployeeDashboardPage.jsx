@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BriefcaseBusiness,
   CalendarCheck,
@@ -15,7 +15,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
-import { createLeaveRequest } from '../../services/db/leaveRequestsService.js'
+import { createLeaveRequest, getMyLeaveRequests } from '../../services/db/leaveRequestsService.js'
 import Button from '../../components/common/Button/Button.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
@@ -24,6 +24,7 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
 import { statusMeta } from '../../constants/attendance.js'
 import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
+import { dbErrorMessage } from '../../utils/dbError.js'
 import styles from './EmployeeDashboardPage.module.css'
 
 const DASHBOARD_ITEMS = [
@@ -52,7 +53,8 @@ function EmployeeDashboardPage() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [toast, setToast] = useState('')
-  const [submittedLeave, setSubmittedLeave] = useState(null)
+  const [employeeLeaveRequests, setEmployeeLeaveRequests] = useState([])
+  const [leaveRequestsError, setLeaveRequestsError] = useState('')
   const [selectedDate, setSelectedDate] = useState(toISODate)
   const [visibleMonth, setVisibleMonth] = useState(() => {
     const now = new Date()
@@ -67,6 +69,27 @@ function EmployeeDashboardPage() {
     const email = String(user?.email || '').trim().toLowerCase()
     return employees.find((item) => String(item.email || '').trim().toLowerCase() === email)
   }, [employees, user?.email])
+  const refreshLeaveRequests = useCallback(async () => {
+    try {
+      setEmployeeLeaveRequests(await getMyLeaveRequests())
+      setLeaveRequestsError('')
+    } catch (error) {
+      setLeaveRequestsError(dbErrorMessage(error))
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!showLeaves) return undefined
+
+    const initialRefresh = setTimeout(refreshLeaveRequests, 0)
+    const interval = setInterval(refreshLeaveRequests, 15000)
+    window.addEventListener('focus', refreshLeaveRequests)
+    return () => {
+      clearTimeout(initialRefresh)
+      clearInterval(interval)
+      window.removeEventListener('focus', refreshLeaveRequests)
+    }
+  }, [refreshLeaveRequests, showLeaves])
   const {
     records: attendanceRecords,
     loading: attendanceLoading,
@@ -113,8 +136,11 @@ function EmployeeDashboardPage() {
   }
 
   const handleLeaveSave = async (data) => {
-    const request = await createLeaveRequest(data, employee?.id)
-    setSubmittedLeave(request)
+    if (!employee?.id) {
+      throw new Error('No employee profile is linked to your account. Contact HR.')
+    }
+    await createLeaveRequest(data, employee?.id)
+    await refreshLeaveRequests()
   }
 
   return (
@@ -262,34 +288,56 @@ function EmployeeDashboardPage() {
               onCancel={() => navigate('/employee-dashboard')}
               onSave={handleLeaveSave}
             />
-            {submittedLeave && (
+            {(employeeLeaveRequests.length > 0 || leaveRequestsError) && (
               <aside className={styles.leaveNotice} aria-labelledby="leave-notice-title">
                 <header className={styles.leaveNoticeHeader}>
                   <span className={styles.leaveNoticeIcon} aria-hidden="true">
                     <CalendarCheck size={18} />
                   </span>
                   <div className={styles.leaveNoticeTitle}>
-                    <p className={styles.leaveNoticeEyebrow}>Request submitted</p>
-                    <h2 id="leave-notice-title">Leave request</h2>
+                    <p className={styles.leaveNoticeEyebrow}>Your submissions</p>
+                    <h2 id="leave-notice-title">Leave requests</h2>
                   </div>
                 </header>
-                <div className={styles.leaveNoticeDetails}>
-                  <div className={styles.leaveNoticeField}>
-                    <span>Request for</span>
-                    <strong>{submittedLeave.leave_type}</strong>
-                  </div>
-                  <div className={styles.leaveNoticeField}>
-                    <span>Date</span>
-                    <strong>
-                      {formatDate(submittedLeave.leave_date)}
-                      {submittedLeave.end_date &&
-                        ` – ${formatDate(submittedLeave.end_date)}`}
-                    </strong>
-                  </div>
-                  <div className={styles.leaveNoticeField}>
-                    <span>Status</span>
-                    <Badge tone="warning">Pending</Badge>
-                  </div>
+                {leaveRequestsError && (
+                  <p className={styles.leaveNoticeError} role="alert">
+                    {leaveRequestsError}
+                  </p>
+                )}
+                <div className={styles.leaveNoticeList}>
+                  {employeeLeaveRequests.map((request) => {
+                    const accepted = ['approved', 'accepted'].includes(request.status)
+                    const statusLabel = accepted
+                      ? 'Accepted'
+                      : request.status.charAt(0).toUpperCase() + request.status.slice(1)
+                    const statusTone =
+                      request.status === 'pending'
+                        ? 'warning'
+                        : accepted
+                          ? 'success'
+                          : request.status === 'rejected'
+                            ? 'danger'
+                            : 'neutral'
+                    return (
+                      <div key={request.id} className={styles.leaveNoticeDetails}>
+                        <div className={styles.leaveNoticeField}>
+                          <span>Request for</span>
+                          <strong>{request.leaveType}</strong>
+                        </div>
+                        <div className={styles.leaveNoticeField}>
+                          <span>Date</span>
+                          <strong>
+                            {formatDate(request.leaveDate)}
+                            {request.endDate && ` – ${formatDate(request.endDate)}`}
+                          </strong>
+                        </div>
+                        <div className={styles.leaveNoticeField}>
+                          <span>Status</span>
+                          <Badge tone={statusTone}>{statusLabel}</Badge>
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               </aside>
             )}

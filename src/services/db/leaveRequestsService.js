@@ -1,7 +1,8 @@
 import { supabase } from '../supabase.js'
+import { auth } from '../firebase.js'
 import { TABLES, assertOk, notifyTable, subscribeTable } from './supabaseDb.js'
 
-function normalizeLeaveRow(row) {
+export function normalizeLeaveRequest(row) {
   if (!row) return null
   return {
     id: row.id,
@@ -18,9 +19,33 @@ function normalizeLeaveRow(row) {
 
 export function subscribeLeaveRequests(onData, onError) {
   return subscribeTable(TABLES.leaveRequests, {
-    onData: (rows) => onData(rows.map(normalizeLeaveRow).filter(Boolean)),
+    onData: (rows) => onData(rows.map(normalizeLeaveRequest).filter(Boolean)),
     onError,
   })
+}
+
+export async function getMyLeaveRequests() {
+  const firebaseUser = auth.currentUser
+  if (!firebaseUser) {
+    const error = new Error('Your session has expired. Please sign in again.')
+    error.code = 'unauthenticated'
+    throw error
+  }
+
+  const token = await firebaseUser.getIdToken()
+  const response = await fetch('/api/leave-requests', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const result = await response.json()
+  if (!response.ok) {
+    const error = new Error(result.error || 'Could not load your leave requests.')
+    error.code = response.status === 401 ? 'unauthenticated' : 'leave-request-read-failed'
+    throw error
+  }
+  if (!Array.isArray(result.requests)) {
+    throw new Error('The leave request service returned an invalid response.')
+  }
+  return result.requests.map(normalizeLeaveRequest).filter(Boolean)
 }
 
 export async function createLeaveRequest(values, employeeId) {
