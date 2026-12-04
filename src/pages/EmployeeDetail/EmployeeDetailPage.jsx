@@ -22,6 +22,7 @@ import {
   Trash2,
   TrendingUp,
   UserCheck,
+  UserMinus,
   UserX,
   Users,
 } from 'lucide-react'
@@ -406,6 +407,15 @@ function EmployeeDetailPage() {
 
   const infoItems = [
     { icon: Hash, label: 'Employee ID', value: employee.code },
+    ...(employee.organization
+      ? [
+          {
+            icon: Building2,
+            label: 'Organization',
+            value: employee.organization,
+          },
+        ]
+      : []),
     {
       icon: ScanFace,
       label: 'Biometric Person ID',
@@ -456,6 +466,24 @@ function EmployeeDetailPage() {
       label: 'Experience',
       value: formatExperience(employee.joinDate),
     },
+    ...(employee.status === 'Inactive' && employee.lastWorkingDay
+      ? [
+          {
+            icon: CalendarDays,
+            label: 'Last working day',
+            value: formatDate(employee.lastWorkingDay),
+          },
+        ]
+      : []),
+    ...(employee.status === 'Inactive' && employee.exitType
+      ? [
+          {
+            icon: UserMinus,
+            label: 'Exit reason',
+            value: employee.exitType,
+          },
+        ]
+      : []),
   ]
 
   const kpis = [
@@ -586,6 +614,18 @@ function EmployeeDetailPage() {
                   <Button variant="soft" size="sm" icon={Pencil} onClick={openEdit}>
                     Edit profile
                   </Button>
+                  {employee.status !== 'Inactive' && (
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      icon={UserMinus}
+                      onClick={() =>
+                        navigate(`/onboarding/employee?tab=offboarding&employee=${employee.id}`)
+                      }
+                    >
+                      Offboard
+                    </Button>
+                  )}
                   <Button variant="danger" size="sm" icon={Trash2} onClick={handleRemove}>
                     Delete employee
                   </Button>

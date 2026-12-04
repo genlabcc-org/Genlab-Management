@@ -53,6 +53,14 @@ create table if not exists public.clients (
   updated_at timestamptz not null default now()
 );
 
+-- 6b. Organizations
+create table if not exists public.organizations (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- 7. Personal Tasks (scoped per Firebase Auth uid)
 create table if not exists public.tasks (
   id text primary key,
@@ -83,6 +91,7 @@ alter table public.employees enable row level security;
 alter table public.attendance enable row level security;
 alter table public.projects enable row level security;
 alter table public.clients enable row level security;
+alter table public.organizations enable row level security;
 alter table public.tasks enable row level security;
 alter table public.leave_requests enable row level security;
 
@@ -90,7 +99,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','tasks']
   loop
     execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
     execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
@@ -110,6 +119,7 @@ grant select, insert, update, delete on table
   public.attendance,
   public.projects,
   public.clients,
+  public.organizations,
   public.tasks
 to anon, authenticated;
 
@@ -118,7 +128,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','tasks']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);

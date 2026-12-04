@@ -20,6 +20,7 @@ export const TABLES = {
   attendance: 'attendance',
   projects: 'projects',
   clients: 'clients',
+  organizations: 'organizations',
   tasks: 'tasks',
   leaveRequests: 'leave_requests',
 }

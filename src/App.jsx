@@ -11,6 +11,7 @@ import ClientOnboardingPage from './pages/Onboarding/ClientOnboardingPage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
+import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
 import SettingsPage from './pages/Settings/SettingsPage.jsx'
 import ComingSoonPage from './pages/ComingSoon/ComingSoonPage.jsx'
 import DashboardLayout from './layouts/DashboardLayout/DashboardLayout.jsx'
@@ -69,7 +70,7 @@ function App() {
             <Route path="/finance-reports" element={<ComingSoonPage />} />
             <Route path="/tasks" element={<ComingSoonPage />} />
             <Route path="/planner" element={<ComingSoonPage />} />
-            <Route path="/organizations" element={<ComingSoonPage />} />
+            <Route path="/organizations" element={<OrganizationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/audit-log" element={<ComingSoonPage />} />
           </Route>

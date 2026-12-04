@@ -38,14 +38,21 @@ export async function verifyPortalAccess(user, requestedPortal = 'employee') {
 
   const existingUser = existingUserRow?.data || null
   const isEmployee = Boolean(empRow)
+  const isOffboarded = empRow?.data?.status === 'Inactive'
   const isAdmin =
-    existingUser?.role === 'admin' || empRow?.data?.accessRole === 'admin'
+    existingUser?.role === 'admin' || (!isOffboarded && empRow?.data?.accessRole === 'admin')
 
   if (portal === 'employee') {
     if (!isEmployee) {
       return {
         allowed: false,
         error: 'You are not an employee. Only organization email addresses are allowed.',
+      }
+    }
+    if (isOffboarded) {
+      return {
+        allowed: false,
+        error: 'Your employee account has been offboarded. Contact HR if you believe this is a mistake.',
       }
     }
     return {

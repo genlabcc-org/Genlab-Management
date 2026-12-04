@@ -44,12 +44,11 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
       {showMenuBtn && (
         <IconButton icon={Menu} label="Open menu" className={styles.menuBtn} onClick={onOpenMenu} />
       )}
-      {isEmployeeDetail ? (
+      <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
+      {isEmployeeDetail && (
         <Link to={backTo} className={styles.backBtn} aria-label={backLabel} title={backLabel}>
           <ArrowLeft size={18} />
         </Link>
-      ) : (
-        <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
       )}
 
       <div ref={searchRef} className={styles.pageSearch} />

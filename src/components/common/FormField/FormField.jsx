@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import Avatar from '../Avatar/Avatar.jsx'
 import styles from './FormField.module.css'
 
 const MONTHS = [
@@ -310,9 +311,8 @@ function DatePickerInput({
                     type="button"
                     disabled={isDisabled}
                     onClick={() => pickDate(cell.iso)}
-                    className={`${styles.dateDay} ${isToday ? styles.dateDayToday : ''} ${
-                      isSelected ? styles.dateDaySelected : ''
-                    } ${isDisabled ? styles.dateDayDisabled : ''}`}
+                    className={`${styles.dateDay} ${isToday ? styles.dateDayToday : ''} ${isSelected ? styles.dateDaySelected : ''
+                      } ${isDisabled ? styles.dateDayDisabled : ''}`}
                   >
                     {cell.day}
                   </button>
@@ -437,9 +437,8 @@ function TimePickerInput({
         aria-expanded={open}
         aria-invalid={invalid || undefined}
         onClick={toggleOpen}
-        className={`${styles.control} ${styles.selectTrigger} ${open ? styles.selectOpen : ''} ${
-          !display ? styles.selectPlaceholder : ''
-        } ${invalid ? styles.invalid : ''}`}
+        className={`${styles.control} ${styles.selectTrigger} ${open ? styles.selectOpen : ''} ${!display ? styles.selectPlaceholder : ''
+          } ${invalid ? styles.invalid : ''}`}
       >
         <span className={styles.selectValue}>{display || placeholder}</span>
         <Clock size={16} className={styles.dateIcon} />
@@ -672,7 +671,18 @@ export function SelectInput({
           } ${invalid ? styles.invalid : ''}`}
         {...rest}
       >
-        <span className={styles.selectValue}>{selected ? selected.label : placeholder}</span>
+        <span className={styles.selectValueWrap}>
+          {selected && (selected.avatar !== undefined || selected.avatarName) && (
+            <Avatar
+              name={selected.avatarName || selected.label}
+              src={selected.avatar}
+              size="sm"
+              viewable={false}
+              className={styles.selectAvatar}
+            />
+          )}
+          <span className={styles.selectValue}>{selected ? selected.label : placeholder}</span>
+        </span>
         <ChevronDown
           size={16}
           className={`${styles.selectChevron} ${open ? styles.selectChevronOpen : ''}`}
@@ -691,6 +701,7 @@ export function SelectInput({
           >
             {normalized.map((opt) => {
               const isActive = String(opt.value) === String(value)
+              const hasAvatar = opt.avatar !== undefined || opt.avatarName
               return (
                 <li key={opt.value} role="option" aria-selected={isActive}>
                   <button
@@ -698,7 +709,21 @@ export function SelectInput({
                     onClick={() => handleSelect(opt.value)}
                     className={`${styles.selectOption} ${isActive ? styles.selectOptionActive : ''}`}
                   >
-                    <span>{opt.label}</span>
+                    <span className={styles.selectOptionLead}>
+                      {hasAvatar && (
+                        <Avatar
+                          name={opt.avatarName || opt.label}
+                          src={opt.avatar}
+                          size="sm"
+                          viewable={false}
+                          className={styles.selectAvatar}
+                        />
+                      )}
+                      <span className={styles.selectOptionText}>
+                        <span>{opt.label}</span>
+                        {opt.sublabel && <span className={styles.selectOptionSub}>{opt.sublabel}</span>}
+                      </span>
+                    </span>
                     {isActive && <Check size={15} className={styles.selectCheck} />}
                   </button>
                 </li>

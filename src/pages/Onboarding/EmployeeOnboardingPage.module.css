@@ -5,6 +5,41 @@
   padding-bottom: var(--space-8);
 }
 
+.modeTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background: var(--color-surface);
+  border-radius: var(--radius-full);
+  align-self: flex-start;
+}
+
+.modeTab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition: background var(--transition), color var(--transition);
+}
+
+.modeTab:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
+}
+
+.modeTabActive,
+.modeTabActive:hover {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
 .layout {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);

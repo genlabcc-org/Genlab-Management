@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Camera,
   CheckCircle2,
@@ -7,10 +7,12 @@ import {
   ScanFace,
   Trash2,
   Upload,
+  UserMinus,
   UserPlus,
   X,
 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
+import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { DEPARTMENTS, WORK_LOCATIONS } from '../../constants/employees.js'
 import {
   canReachDevice,
@@ -25,6 +27,7 @@ import Button from '../../components/common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import EmployeeOffboardingPanel from '../../components/employees/EmployeeOffboarding/EmployeeOffboardingPanel.jsx'
 import styles from './EmployeeOnboardingPage.module.css'
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
@@ -72,6 +75,7 @@ const emptyForm = () => ({
   name: '',
   employeeId: '',
   designation: '',
+  organizationId: '',
   department: '',
   personalEmail: '',
   orgEmail: '',
@@ -124,6 +128,7 @@ function formFromEmployee(emp) {
     name: emp.name || '',
     employeeId: emp.code || '',
     designation: emp.role || '',
+    organizationId: emp.organizationId || '',
     department: emp.department || '',
     personalEmail: emp.personalEmail || '',
     orgEmail: emp.email || '',
@@ -140,9 +145,23 @@ function formFromEmployee(emp) {
 
 function EmployeeOnboardingPage() {
   const { id: editId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isEditMode = Boolean(editId)
+  const activeTab = !isEditMode && searchParams.get('tab') === 'offboarding' ? 'offboarding' : 'onboarding'
+  const preselectedOffboardId = searchParams.get('employee') || ''
   const navigate = useNavigate()
   const { employees, addEmployee, updateEmployee, getNextPersonId } = useEmployees()
+  const { organizations } = useOrganizations()
+
+  const organizationOptions = useMemo(
+    () =>
+      organizations.map((org) => ({
+        value: org.id,
+        label: org.name,
+        sublabel: org.location || '',
+      })),
+    [organizations],
+  )
 
   const editingEmployee = useMemo(
     () => (editId ? employees.find((e) => e.id === editId) || null : null),
@@ -302,6 +321,7 @@ function EmployeeOnboardingPage() {
     setSaving(true)
 
     try {
+      const selectedOrg = organizations.find((o) => o.id === values.organizationId) || null
       if (isEditMode && editingEmployee) {
         const customCode = values.employeeId.trim()
         const photoChanged = photoBase64 !== (editingEmployee.photoURL || '')
@@ -309,6 +329,8 @@ function EmployeeOnboardingPage() {
           ...(customCode ? { code: customCode } : {}),
           name: values.name.trim(),
           role: values.designation.trim(),
+          organizationId: selectedOrg?.id || values.organizationId || '',
+          organization: selectedOrg?.name || (values.organizationId ? editingEmployee.organization || '' : ''),
           department: values.department,
           personalEmail: values.personalEmail.trim().toLowerCase(),
           email: values.orgEmail.trim().toLowerCase(),
@@ -358,6 +380,7 @@ function EmployeeOnboardingPage() {
         ...(customCode ? { code: customCode } : {}),
         name: values.name.trim(),
         role: values.designation.trim(),
+        ...(selectedOrg ? { organizationId: selectedOrg.id, organization: selectedOrg.name } : {}),
         department: values.department,
         personalEmail: values.personalEmail.trim().toLowerCase(),
         email: values.orgEmail.trim().toLowerCase(),
@@ -428,11 +451,19 @@ function EmployeeOnboardingPage() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title={isEditMode ? 'Edit Employee Details' : 'Employee Onboarding'}
+        title={
+          isEditMode
+            ? 'Edit Employee Details'
+            : activeTab === 'offboarding'
+              ? 'Employee Offboarding'
+              : 'Employee Onboarding'
+        }
         subtitle={
           isEditMode
             ? `Update profile photo, personal details, and shift setup for ${editingEmployee?.name || 'employee'}.`
-            : 'Register a new team member with profile photo, personal details, and shift setup.'
+            : activeTab === 'offboarding'
+              ? 'Offboard departing team members, revoke biometric & portal access, and keep historical records.'
+              : 'Register a new team member with profile photo, personal details, and shift setup.'
         }
         actions={
           isEditMode ? (
@@ -447,6 +478,37 @@ function EmployeeOnboardingPage() {
         }
       />
 
+      {!isEditMode && (
+        <div className={styles.modeTabs} role="tablist" aria-label="Onboarding or Offboarding">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'onboarding'}
+            className={`${styles.modeTab} ${activeTab === 'onboarding' ? styles.modeTabActive : ''}`}
+            onClick={() => setSearchParams({})}
+          >
+            <UserPlus size={15} />
+            <span>Onboarding</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'offboarding'}
+            className={`${styles.modeTab} ${activeTab === 'offboarding' ? styles.modeTabActive : ''}`}
+            onClick={() => setSearchParams({ tab: 'offboarding' })}
+          >
+            <UserMinus size={15} />
+            <span>Offboarding</span>
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'offboarding' ? (
+        <EmployeeOffboardingPanel
+          initialEmployeeId={preselectedOffboardId}
+          onNotify={setToast}
+        />
+      ) : (
       <form onSubmit={handleSubmit} noValidate className={styles.layout}>
         {/* Left column: Photo card */}
         <aside className={styles.photoCard}>
@@ -591,6 +653,28 @@ function EmployeeOnboardingPage() {
                   value={values.designation}
                   onChange={handleChange}
                   invalid={Boolean(errors.designation)}
+                />
+              </FormField>
+
+              <FormField
+                label="Organization"
+                htmlFor="ob-organization"
+                hint={
+                  organizationOptions.length === 0
+                    ? 'Create organizations under Administration → Organizations'
+                    : undefined
+                }
+              >
+                <SelectInput
+                  id="ob-organization"
+                  name="organizationId"
+                  placeholder={
+                    organizationOptions.length ? 'Select organization' : 'No organizations created yet'
+                  }
+                  value={values.organizationId}
+                  onChange={handleChange}
+                  options={organizationOptions}
+                  disabled={!organizationOptions.length}
                 />
               </FormField>
 
@@ -787,6 +871,7 @@ function EmployeeOnboardingPage() {
           </footer>
         </section>
       </form>
+      )}
 
       <Toast message={toast} onClose={clearToast} />
     </div>
