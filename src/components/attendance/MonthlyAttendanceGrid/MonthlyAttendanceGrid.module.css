@@ -1,0 +1,279 @@
+.wrap {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.scroller {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.grid {
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--font-size-sm);
+}
+
+.grid th,
+.grid td {
+  padding: var(--space-3) var(--space-2);
+  background: var(--color-surface);
+  white-space: nowrap;
+  vertical-align: middle;
+  text-align: left;
+}
+
+.grid tbody td {
+  border-top: 1px solid var(--color-surface-hover);
+}
+
+.grid tbody tr:hover td {
+  background: var(--color-surface-alt);
+}
+
+/* Header */
+.grid thead th {
+  background: var(--color-surface-alt);
+}
+
+.headCell {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.dayHead {
+  min-width: 52px;
+  text-align: center !important;
+  line-height: 1.3;
+}
+
+.dayNum {
+  display: block;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.dayName {
+  display: block;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.grid thead .todayHead {
+  background: var(--color-primary);
+}
+
+.todayHead .dayName {
+  color: var(--color-on-primary);
+}
+
+.totalHead {
+  text-align: center !important;
+}
+
+/* Sticky #, Employee columns */
+.stickyNo {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 52px;
+  min-width: 52px;
+  padding-left: var(--space-4) !important;
+}
+
+.stickyEmp {
+  position: sticky;
+  left: 52px;
+  z-index: 2;
+  min-width: 230px;
+  padding-right: var(--space-4) !important;
+}
+
+.rowNo {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.personText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.name {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  text-transform: uppercase;
+}
+
+.code {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.dept {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  text-transform: uppercase;
+}
+
+/* Day cells */
+.dayCell {
+  text-align: center !important;
+}
+
+.grid tbody .todayCell {
+  background: var(--color-primary-soft);
+}
+
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.mark:disabled,
+.markStatic {
+  cursor: default;
+}
+
+.success {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.warning {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.info {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.purple,
+.off {
+  background: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.danger {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.na {
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+}
+
+.empty {
+  color: var(--color-text-subtle);
+}
+
+button.empty:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+
+.future {
+  background: transparent;
+}
+
+.totalCell {
+  text-align: center !important;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+}
+
+/* Footer */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-alt);
+}
+
+.showing {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pageBtn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  transition: background var(--transition);
+}
+
+.pageBtn:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.pageBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pageActive,
+.pageActive:hover:not(:disabled) {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.gap {
+  color: var(--color-text-muted);
+}

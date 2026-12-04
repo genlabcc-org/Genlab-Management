@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   Camera,
   CheckCircle2,
@@ -81,10 +81,11 @@ const emptyForm = () => ({
   dob: '',
   shiftTiming: '',
   workLocation: 'Office',
+  salary: '',
   syncToDevice: true,
 })
 
-function validate(values, existingEmails, existingCodes) {
+function validate(values, existingEmails, existingCodes, isEditMode = false) {
   const errors = {}
   if (!values.name.trim()) errors.name = 'Name is required.'
   if (values.employeeId.trim() && existingCodes.has(values.employeeId.trim().toLowerCase())) {
@@ -95,34 +96,77 @@ function validate(values, existingEmails, existingCodes) {
   if (values.personalEmail.trim() && !isValidEmail(values.personalEmail)) {
     errors.personalEmail = 'Enter a valid personal email address.'
   }
-  if (!values.orgEmail.trim()) errors.orgEmail = 'Organizational Email ID is required.'
-  else if (!isValidEmail(values.orgEmail)) errors.orgEmail = 'Enter a valid email address.'
-  else if (existingEmails.has(values.orgEmail.trim().toLowerCase())) {
+  if (!values.orgEmail.trim()) {
+    if (!isEditMode) errors.orgEmail = 'Organizational Email ID is required.'
+  } else if (!isValidEmail(values.orgEmail)) {
+    errors.orgEmail = 'Enter a valid email address.'
+  } else if (existingEmails.has(values.orgEmail.trim().toLowerCase())) {
     errors.orgEmail = 'An employee with this email already exists.'
   }
-  if (!values.contactNumber.trim()) errors.contactNumber = 'Contact number is required.'
-  else if (!PHONE_PATTERN.test(values.contactNumber.trim())) {
+  if (!values.contactNumber.trim()) {
+    if (!isEditMode) errors.contactNumber = 'Contact number is required.'
+  } else if (!PHONE_PATTERN.test(values.contactNumber.trim())) {
     errors.contactNumber = 'Enter a valid contact number.'
   }
   if (!values.startDate) errors.startDate = 'Joining date is required.'
-  if (!values.dob) errors.dob = 'Date of birth is required.'
-  if (!values.shiftTiming.trim()) errors.shiftTiming = 'Shift timing is required.'
+  if (!isEditMode && !values.dob) errors.dob = 'Date of birth is required.'
+  if (!isEditMode && !values.shiftTiming.trim()) errors.shiftTiming = 'Shift timing is required.'
   if (!values.workLocation) errors.workLocation = 'Choose a work location.'
+  if (values.salary !== '' && (Number.isNaN(Number(values.salary)) || Number(values.salary) < 0)) {
+    errors.salary = 'Enter a valid salary amount.'
+  }
   return errors
 }
 
+function formFromEmployee(emp) {
+  if (!emp) return emptyForm()
+  return {
+    name: emp.name || '',
+    employeeId: emp.code || '',
+    designation: emp.role || '',
+    department: emp.department || '',
+    personalEmail: emp.personalEmail || '',
+    orgEmail: emp.email || '',
+    contactNumber: emp.phone || '',
+    reportingTo: emp.reportingTo || '',
+    startDate: emp.joinDate || '',
+    dob: emp.dob || '',
+    shiftTiming: emp.shiftTiming || '',
+    workLocation: emp.location || 'Office',
+    salary: emp.salary != null && emp.salary !== '' ? String(emp.salary) : '',
+    syncToDevice: true,
+  }
+}
+
 function EmployeeOnboardingPage() {
+  const { id: editId } = useParams()
+  const isEditMode = Boolean(editId)
   const navigate = useNavigate()
   const { employees, addEmployee, updateEmployee, getNextPersonId } = useEmployees()
+
+  const editingEmployee = useMemo(
+    () => (editId ? employees.find((e) => e.id === editId) || null : null),
+    [editId, employees],
+  )
 
   const [values, setValues] = useState(emptyForm)
   const [errors, setErrors] = useState({})
   const [photoBase64, setPhotoBase64] = useState('')
   const [photoLabel, setPhotoLabel] = useState('')
+  const [loadedEditId, setLoadedEditId] = useState(null)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [capturingTerminal, setCapturingTerminal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
+
+  // Populate form once when editing an existing employee
+  if (isEditMode && editingEmployee && loadedEditId !== editingEmployee.id) {
+    setLoadedEditId(editingEmployee.id)
+    setValues(formFromEmployee(editingEmployee))
+    setPhotoBase64(editingEmployee.photoURL || '')
+    setPhotoLabel(editingEmployee.photoURL ? 'Current profile photo' : '')
+    setErrors({})
+  }
 
   const fileInputRef = useRef(null)
   const videoRef = useRef(null)
@@ -130,12 +174,24 @@ function EmployeeOnboardingPage() {
   const clearToast = useCallback(() => setToast(''), [])
 
   const existingEmails = useMemo(
-    () => new Set(employees.map((e) => String(e.email || '').toLowerCase())),
-    [employees],
+    () =>
+      new Set(
+        employees
+          .filter((e) => !editId || e.id !== editId)
+          .map((e) => String(e.email || '').trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    [employees, editId],
   )
   const existingCodes = useMemo(
-    () => new Set(employees.map((e) => String(e.code || '').toLowerCase())),
-    [employees],
+    () =>
+      new Set(
+        employees
+          .filter((e) => !editId || e.id !== editId)
+          .map((e) => String(e.code || '').trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    [employees, editId],
   )
 
   const stopCamera = useCallback(() => {
@@ -238,7 +294,7 @@ function EmployeeOnboardingPage() {
     e.preventDefault()
     if (saving) return
 
-    const nextErrors = validate(values, existingEmails, existingCodes)
+    const nextErrors = validate(values, existingEmails, existingCodes, isEditMode)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
 
@@ -246,6 +302,54 @@ function EmployeeOnboardingPage() {
     setSaving(true)
 
     try {
+      if (isEditMode && editingEmployee) {
+        const customCode = values.employeeId.trim()
+        const photoChanged = photoBase64 !== (editingEmployee.photoURL || '')
+        const patch = {
+          ...(customCode ? { code: customCode } : {}),
+          name: values.name.trim(),
+          role: values.designation.trim(),
+          department: values.department,
+          personalEmail: values.personalEmail.trim().toLowerCase(),
+          email: values.orgEmail.trim().toLowerCase(),
+          phone: values.contactNumber.trim(),
+          reportingTo: values.reportingTo.trim(),
+          joinDate: values.startDate,
+          dob: values.dob,
+          shiftTiming: values.shiftTiming.trim(),
+          location: values.workLocation,
+          salary: values.salary !== '' ? Number(values.salary) : '',
+          photoURL: photoBase64 || '',
+          ...(photoBase64 ? { numOfFace: 1 } : {}),
+        }
+
+        await updateEmployee(editingEmployee.id, patch)
+
+        const cfg = loadDeviceConfig()
+        if (values.syncToDevice && canReachDevice(cfg)) {
+          try {
+            await pushSingleEmployeeToHikvision(
+              cfg,
+              { ...editingEmployee, ...patch },
+              photoChanged && photoBase64 ? { faceBase64: photoBase64 } : {},
+            )
+            await updateEmployee(editingEmployee.id, {
+              deviceSyncPending: false,
+              pendingFaceBase64: '',
+              deviceName: patch.name,
+            })
+          } catch {
+            await updateEmployee(editingEmployee.id, {
+              deviceSyncPending: true,
+              ...(photoChanged && photoBase64 ? { pendingFaceBase64: photoBase64 } : {}),
+            }).catch(() => {})
+          }
+        }
+
+        navigate(`/employees/${editingEmployee.id}`, { replace: true })
+        return
+      }
+
       const customCode = values.employeeId.trim()
       // A fresh Person ID: deriving it from the employee code collided with other people.
       const assignedPersonId = getNextPersonId()
@@ -263,6 +367,7 @@ function EmployeeOnboardingPage() {
         dob: values.dob,
         shiftTiming: values.shiftTiming.trim(),
         location: values.workLocation,
+        ...(values.salary !== '' ? { salary: Number(values.salary) } : {}),
         type: 'Full-time',
         status: 'Active',
         devicePersonId: assignedPersonId,
@@ -323,12 +428,22 @@ function EmployeeOnboardingPage() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Employee Onboarding"
-        subtitle="Register a new team member with profile photo, personal details, and shift setup."
+        title={isEditMode ? 'Edit Employee Details' : 'Employee Onboarding'}
+        subtitle={
+          isEditMode
+            ? `Update profile photo, personal details, and shift setup for ${editingEmployee?.name || 'employee'}.`
+            : 'Register a new team member with profile photo, personal details, and shift setup.'
+        }
         actions={
-          <Button variant="surface" onClick={() => navigate('/employees')}>
-            View all employees
-          </Button>
+          isEditMode ? (
+            <Button variant="surface" onClick={() => navigate(`/employees/${editId}`)}>
+              Back to profile
+            </Button>
+          ) : (
+            <Button variant="surface" onClick={() => navigate('/employees')}>
+              View all employees
+            </Button>
+          )
         }
       />
 
@@ -598,22 +713,21 @@ function EmployeeOnboardingPage() {
                 label="Shift timing"
                 htmlFor="ob-shiftTiming"
                 error={errors.shiftTiming}
-                required
+                required={!isEditMode}
               >
-                <TextInput
+                <SelectInput
                   id="ob-shiftTiming"
                   name="shiftTiming"
-                  list="shift-presets-list"
-                  placeholder="e.g. 09:00 AM - 06:00 PM"
+                  placeholder="Select shift timing"
                   value={values.shiftTiming}
                   onChange={handleChange}
+                  options={
+                    values.shiftTiming && !SHIFT_PRESETS.includes(values.shiftTiming)
+                      ? [values.shiftTiming, ...SHIFT_PRESETS]
+                      : SHIFT_PRESETS
+                  }
                   invalid={Boolean(errors.shiftTiming)}
                 />
-                <datalist id="shift-presets-list">
-                  {SHIFT_PRESETS.map((preset) => (
-                    <option key={preset} value={preset} />
-                  ))}
-                </datalist>
               </FormField>
 
               <FormField
@@ -631,15 +745,44 @@ function EmployeeOnboardingPage() {
                   invalid={Boolean(errors.workLocation)}
                 />
               </FormField>
+
+              <FormField label="Salary" htmlFor="ob-salary" error={errors.salary}>
+                <TextInput
+                  id="ob-salary"
+                  name="salary"
+                  type="number"
+                  min="0"
+                  placeholder="e.g. 25000"
+                  value={values.salary}
+                  onChange={handleChange}
+                  invalid={Boolean(errors.salary)}
+                />
+              </FormField>
             </div>
           </div>
 
           <footer className={styles.formFooter}>
-            <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
-              Reset form
-            </Button>
+            {isEditMode ? (
+              <Button
+                variant="soft"
+                onClick={() => navigate(`/employees/${editId}`)}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+            ) : (
+              <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
+                Reset form
+              </Button>
+            )}
             <Button type="submit" icon={saving ? CheckCircle2 : UserPlus} disabled={saving}>
-              {saving ? 'Onboarding…' : 'Complete onboarding'}
+              {saving
+                ? isEditMode
+                  ? 'Saving…'
+                  : 'Onboarding…'
+                : isEditMode
+                  ? 'Save changes'
+                  : 'Complete onboarding'}
             </Button>
           </footer>
         </section>

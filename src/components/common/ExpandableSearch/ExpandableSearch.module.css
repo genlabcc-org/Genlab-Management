@@ -1,0 +1,70 @@
+.search {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  overflow: hidden;
+  transition: width var(--transition), background var(--transition);
+}
+
+.search:hover {
+  background: var(--color-surface-hover);
+}
+
+.open {
+  width: var(--search-width);
+  padding-right: var(--space-3);
+}
+
+.open,
+.open:hover {
+  background: var(--color-surface-alt);
+}
+
+.open:focus-within {
+  background: var(--color-primary-soft);
+}
+
+.iconBtn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-full);
+  color: var(--color-ink);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  background: transparent;
+}
+
+.input:focus,
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.clear:hover {
+  color: var(--color-ink);
+}

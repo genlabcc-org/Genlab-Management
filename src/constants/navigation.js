@@ -20,7 +20,7 @@ export const NAV_ITEMS = [
   },
   {
     id: 'people',
-    label: 'People',
+    label: 'People (HRM)',
     icon: Users,
     children: [
       { id: 'people-directory', label: 'Employee Directory', path: '/employees' },

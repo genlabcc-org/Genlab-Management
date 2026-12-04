@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Bell, CalendarDays, Menu, Search } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, Menu } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import Avatar from '../../common/Avatar/Avatar.jsx'
+import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
 
@@ -15,14 +16,23 @@ function useNow() {
   return now
 }
 
-function Topbar({ onOpenMenu, showMenuBtn = true }) {
+function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, searchRef }) {
   const { user, isEmployeeRole } = useAuth()
   const { pathname } = useLocation()
   const now = useNow()
 
-  const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname)
-  const backTo = isEmployeeRole ? '/employee-dashboard' : '/employees'
-  const backLabel = isEmployeeRole ? 'Back to dashboard' : 'Back to employees'
+  const editMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
+  const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname) || Boolean(editMatch)
+  const backTo = editMatch
+    ? `/employees/${editMatch[1]}`
+    : isEmployeeRole
+      ? '/employee-dashboard'
+      : '/employees'
+  const backLabel = editMatch
+    ? 'Back to profile'
+    : isEmployeeRole
+      ? 'Back to dashboard'
+      : 'Back to employees'
 
   const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   const time = now
@@ -42,14 +52,13 @@ function Topbar({ onOpenMenu, showMenuBtn = true }) {
         <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
       )}
 
-      <label className={styles.search}>
-        <Search size={17} className={styles.searchIcon} />
-        <input
-          type="search"
-          placeholder="Search projects, team members, clients or tasks"
-          className={styles.searchInput}
-        />
-      </label>
+      <div ref={searchRef} className={styles.pageSearch} />
+      <div className={styles.globalSearch}>
+        <ExpandableSearch placeholder="Search anything…" label="Search" width={240} />
+      </div>
+
+      <div ref={filtersRef} className={styles.filters} />
+      <div ref={actionsRef} className={styles.actions} />
 
       <span className={styles.pill}>
         <CalendarDays size={15} />

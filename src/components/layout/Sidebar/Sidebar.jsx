@@ -56,7 +56,13 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     child.id === 'home-my-profile' ? adminProfilePath : child.path
 
   const groupHasActive = (item) =>
-    item.children?.some((child) => resolveChildPath(child) === pathname)
+    item.children?.some((child) => {
+      const target = resolveChildPath(child)
+      return (
+        target === pathname ||
+        (target === '/employees' && pathname.startsWith('/employees/'))
+      )
+    })
 
   const handleGroup = (item) => {
     if (collapsed) {

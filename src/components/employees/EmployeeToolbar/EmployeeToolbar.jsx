@@ -5,13 +5,13 @@ import IconButton from '../../common/IconButton/IconButton.jsx'
 import SearchInput from '../../common/SearchInput/SearchInput.jsx'
 import styles from './EmployeeToolbar.module.css'
 
-const DEPARTMENT_OPTIONS = [{ value: 'all', label: 'All departments' }, ...DEPARTMENTS]
+const DEPARTMENT_OPTIONS = [{ value: 'all', label: 'All teams' }, ...DEPARTMENTS]
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
   ...EMPLOYEE_STATUSES.map((s) => s.value),
 ]
 
-function EmployeeToolbar({ filters, onChange, view, onViewChange, resultCount }) {
+function EmployeeToolbar({ filters, onChange, view, onViewChange, resultCount, actions }) {
   const set = (key) => (value) => onChange({ ...filters, [key]: value })
 
   return (
@@ -27,7 +27,7 @@ function EmployeeToolbar({ filters, onChange, view, onViewChange, resultCount })
         onChange={(e) => set('department')(e.target.value)}
         options={DEPARTMENT_OPTIONS}
         className={styles.select}
-        aria-label="Filter by department"
+        aria-label="Filter by team"
       />
       <SelectInput
         value={filters.status}
@@ -51,6 +51,7 @@ function EmployeeToolbar({ filters, onChange, view, onViewChange, resultCount })
           onClick={() => onViewChange('grid')}
         />
       </div>
+      {actions && <div className={styles.actions}>{actions}</div>}
     </div>
   )
 }

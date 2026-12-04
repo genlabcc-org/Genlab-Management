@@ -40,43 +40,44 @@
   white-space: nowrap;
 }
 
-.search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1;
+.filters {
+  flex: 0 1 auto;
   min-width: 0;
-  height: 38px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  cursor: text;
-  transition: background var(--transition);
 }
 
-.search:focus-within {
-  background: var(--color-primary-soft);
+.filters:empty {
+  display: none;
 }
 
-.searchIcon {
-  color: var(--color-text-muted);
+.pageSearch {
+  display: flex;
   flex-shrink: 0;
 }
 
-.searchInput {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--font-size-sm);
+.pageSearch:empty {
+  display: none;
 }
 
-.searchInput:focus,
-.searchInput:focus-visible {
-  outline: none;
+.globalSearch {
+  display: flex;
+  flex-shrink: 0;
 }
 
-.searchInput::placeholder {
-  color: var(--color-text-subtle);
-  opacity: 0.5;
+/* When a page puts its own filters (and search) in the bar, hide the general
+   search, date and time so everything fits on one line. */
+.topbar:has(.filters:not(:empty)) .pill,
+.topbar:has(.filters:not(:empty)) .globalSearch,
+.topbar:has(.pageSearch:not(:empty)) .globalSearch {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 
 @media (max-width: 1024px) {

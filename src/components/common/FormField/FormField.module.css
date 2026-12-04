@@ -92,11 +92,6 @@
 }
 
 .selectMenu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 60;
   max-height: 240px;
   overflow-y: auto;
   padding: 6px;
@@ -153,12 +148,8 @@
 }
 
 .datePopover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 70;
-  width: 286px;
-  max-width: calc(100vw - 32px);
+  width: 280px;
+  max-width: calc(100vw - 20px);
   padding: 12px;
   background: var(--color-surface);
   border: 1px solid rgba(0, 0, 0, 0.08);
@@ -169,11 +160,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.popoverUp {
-  top: auto;
-  bottom: calc(100% + 6px);
 }
 
 .dateHeader {
@@ -270,6 +256,163 @@
   color: var(--color-on-primary);
   font-weight: var(--font-weight-bold);
   box-shadow: none;
+}
+
+.dateDayDisabled,
+.dateDayDisabled:hover {
+  opacity: 0.3;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+/* Custom Time Picker */
+.timePopover {
+  width: 248px;
+  max-width: calc(100vw - 20px);
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+
+.timePreview {
+  display: flex;
+  align-items: baseline;
+}
+
+.timePreviewDigits {
+  font-size: 20px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  line-height: 1;
+}
+
+.timePreviewColon {
+  margin: 0 2px;
+  color: var(--color-text-muted);
+}
+
+.timePeriodSwitch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  gap: 2px;
+}
+
+.timePeriodBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.timePeriodBtn:hover {
+  color: var(--color-ink);
+}
+
+.timePeriodBtnActive,
+.timePeriodBtnActive:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.timeCols {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.timeDivider {
+  background: rgba(0, 0, 0, 0.06);
+  margin: 20px 0 4px;
+}
+
+.timeCol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.timeColLabel {
+  text-align: center;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.timeList {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 168px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+
+.timeList::-webkit-scrollbar {
+  display: none;
+}
+
+.timeItem {
+  width: 100%;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  background: transparent;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.timeItem:hover {
+  background: var(--color-surface-alt);
+}
+
+.timeItemActive,
+.timeItemActive:hover {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-bold);
+}
+
+.timeFooterRight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .dateFooter {

@@ -37,13 +37,7 @@ import {
   pushSingleEmployeeToHikvision,
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import {
-  DEPARTMENTS,
-  EMPLOYEE_STATUSES,
-  EMPLOYMENT_TYPES,
-  WORK_LOCATIONS,
-  statusTone,
-} from '../../constants/employees.js'
+import { statusTone } from '../../constants/employees.js'
 import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
 import {
   formatDate,
@@ -53,21 +47,16 @@ import {
   minutesBetween,
   toISODate,
 } from '../../utils/date.js'
-import { isValidEmail } from '../../utils/validators.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
-import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
-import Modal from '../../components/common/Modal/Modal.jsx'
 import SectionHeader from '../../components/common/SectionHeader/SectionHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import styles from './EmployeeDetailPage.module.css'
-
-const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
 
 function formatExperience(joinDate) {
   if (!joinDate) return '—'
@@ -88,21 +77,6 @@ function formatExperience(joinDate) {
   if (years === 0) return `${remMonths} mo${remMonths === 1 ? '' : 's'}`
   if (remMonths === 0) return `${years} yr${years === 1 ? '' : 's'}`
   return `${years} yr${years === 1 ? '' : 's'} ${remMonths} mo${remMonths === 1 ? '' : 's'}`
-}
-
-function validateEdit(values, existingEmails) {
-  const errors = {}
-  if (!values.name.trim()) errors.name = 'Full name is required.'
-  if (!values.email.trim()) errors.email = 'Work email is required.'
-  else if (!isValidEmail(values.email)) errors.email = 'Enter a valid email address.'
-  else if (existingEmails.has(values.email.trim().toLowerCase()))
-    errors.email = 'Another employee already uses this email.'
-  if (values.phone && !PHONE_PATTERN.test(values.phone.trim()))
-    errors.phone = 'Enter a valid phone number.'
-  if (!values.department) errors.department = 'Choose a department.'
-  if (!values.role.trim()) errors.role = 'Job title is required.'
-  if (!values.joinDate) errors.joinDate = 'Joining date is required.'
-  return errors
 }
 
 function EmployeeDetailPage() {
@@ -133,11 +107,7 @@ function EmployeeDetailPage() {
     }
   }, [isEmployeeRole, employeesLoading, employee, user?.email, navigate])
 
-  const [editOpen, setEditOpen] = useState(false)
   const [confirmState, setConfirmState] = useState(null)
-  const [form, setForm] = useState(null)
-  const [errors, setErrors] = useState({})
-  const [saving, setSaving] = useState(false)
   const [syncingTerminal, setSyncingTerminal] = useState(false)
   const [syncingHistory, setSyncingHistory] = useState(false)
   const [autoSyncedForId, setAutoSyncedForId] = useState(null)
@@ -278,17 +248,6 @@ function EmployeeDetailPage() {
     }
   }, [history])
 
-  const otherEmails = useMemo(
-    () =>
-      new Set(
-        employees
-          .filter((emp) => emp.id !== id)
-          .map((emp) => (emp.email || '').trim().toLowerCase())
-          .filter(Boolean),
-      ),
-    [employees, id],
-  )
-
   if (employeesLoading || employeesError) {
     return (
       <div className={styles.page}>
@@ -316,124 +275,9 @@ function EmployeeDetailPage() {
     )
   }
 
-  const openEdit = () => {
-    setForm({
-      name: employee.name || '',
-      email: employee.email || '',
-      personalEmail: employee.personalEmail || '',
-      phone: employee.phone || '',
-      department: employee.department || '',
-      role: employee.role || '',
-      reportingTo: employee.reportingTo || '',
-      dob: employee.dob || '',
-      shiftTiming: employee.shiftTiming || '',
-      type: employee.type || 'Full-time',
-      location: employee.location || 'Office',
-      joinDate: employee.joinDate || today,
-      status: employee.status || 'Active',
-      devicePersonId: getEmployeePersonId(employee),
-    })
-    setErrors({})
-    setEditOpen(true)
-  }
-
-  const handleFormChange = (e) => {
-    const { name, value } = e.target
-    setForm((prev) => ({ ...prev, [name]: value }))
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }))
-  }
+  const openEdit = () => navigate(`/employees/${employee.id}/edit`)
 
   const showError = (err) => setToast(errorToast(dbErrorMessage(err)))
-
-  const handleEditSubmit = async (e) => {
-    e.preventDefault()
-    if (saving) return
-    const nextErrors = validateEdit(form, otherEmails)
-    setErrors(nextErrors)
-    if (Object.keys(nextErrors).length) return
-
-    const devicePersonId = String(form.devicePersonId || '').trim()
-    const holder = devicePersonId
-      ? employees.find(
-          (e) =>
-            e.id !== employee.id &&
-            String(e.devicePersonId || '').trim().toLowerCase() === devicePersonId.toLowerCase(),
-        )
-      : null
-    if (holder) {
-      setErrors((prev) => ({ ...prev, devicePersonId: `Already used by ${holder.name}.` }))
-      return
-    }
-    const personIdChanged = devicePersonId !== getEmployeePersonId(employee)
-    const nextName = form.name.trim()
-    const nextEmail = form.email.trim().toLowerCase()
-    const nextPhone = form.phone.trim()
-    // Name, phone, email, and Person ID also live on the biometric device.
-    const deviceDetailsChanged =
-      nextName !== employee.name ||
-      nextPhone !== (employee.phone || '') ||
-      nextEmail !== (employee.email || '').toLowerCase() ||
-      devicePersonId !== getEmployeePersonId(employee)
-
-    setSaving(true)
-    try {
-      const updatedPatch = {
-        ...form,
-        name: nextName,
-        email: nextEmail,
-        personalEmail: String(form.personalEmail || '').trim().toLowerCase(),
-        phone: nextPhone,
-        role: form.role.trim(),
-        reportingTo: String(form.reportingTo || '').trim(),
-        dob: form.dob || '',
-        shiftTiming: String(form.shiftTiming || '').trim(),
-        devicePersonId,
-        // A new Person ID is a different device record: forget the old name and any conflict.
-        ...(personIdChanged ? { deviceName: '', deviceConflict: null } : {}),
-        ...(deviceDetailsChanged && devicePersonId ? { deviceSyncPending: true } : {}),
-      }
-      await updateEmployee(employee.id, updatedPatch)
-      setEditOpen(false)
-
-      const cfg = loadDeviceConfig()
-      if (deviceDetailsChanged && devicePersonId && canReachDevice(cfg)) {
-        try {
-          const pushed = await pushSingleEmployeeToHikvision(cfg, { ...employee, ...updatedPatch })
-          await updateEmployee(employee.id, {
-            deviceSyncPending: false,
-            deviceName: nextName,
-            deviceConflict: null,
-          })
-          setToast(
-            personIdChanged && employee.devicePersonId
-              ? `Profile updated and synced as Person ID #${devicePersonId}. The old ID #${employee.devicePersonId} is still on the device; remove it there if nobody uses it.`
-              : pushed.accessLevelError
-                ? `Profile saved, but Hik-Connect could not add this person to the door access level, so the device may not update: ${pushed.accessLevelError}`
-                : 'Profile updated. The device shows the change within a minute or two.',
-          )
-        } catch (devErr) {
-          if (devErr.conflict) {
-            await updateEmployee(employee.id, {
-              deviceSyncPending: false,
-              deviceConflict: { nameOnDevice: devErr.nameOnDevice },
-            }).catch(() => {})
-          }
-          setToast(
-            errorToast(
-              devErr.conflict
-                ? `Profile saved. On the device, Person ID #${devicePersonId} belongs to "${devErr.nameOnDevice}", so it was not renamed.`
-                : `Profile saved in DB, but device sync failed: ${devErr.message || 'will retry on next sync'}.`,
-            ),
-          )
-        }
-      } else {
-        setToast('Employee profile updated.')
-      }
-    } catch (err) {
-      showError(err)
-    }
-    setSaving(false)
-  }
 
   const handleRemove = () => {
     setConfirmState({
@@ -967,138 +811,6 @@ function EmployeeDetailPage() {
             />
           </div>
         </section>
-      )}
-
-      {form && (
-        <Modal
-          open={editOpen}
-          onClose={() => setEditOpen(false)}
-          title={`Edit ${employee.name}`}
-          subtitle={`Employee ID ${employee.code}`}
-          footer={
-            <>
-              <Button variant="soft" onClick={() => setEditOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" form="edit-employee-form" disabled={saving}>
-                {saving ? 'Saving…' : 'Save changes'}
-              </Button>
-            </>
-          }
-        >
-          <form id="edit-employee-form" onSubmit={handleEditSubmit} noValidate className={styles.form}>
-            <div className={styles.formGrid}>
-              <FormField label="Full name" htmlFor="edit-name" error={errors.name} required>
-                <TextInput
-                  id="edit-name"
-                  name="name"
-                  value={form.name}
-                  onChange={handleFormChange}
-                  invalid={Boolean(errors.name)}
-                />
-              </FormField>
-
-              <FormField label="Work email" htmlFor="edit-email" error={errors.email} required>
-                <TextInput
-                  id="edit-email"
-                  name="email"
-                  type="email"
-                  value={form.email}
-                  onChange={handleFormChange}
-                  invalid={Boolean(errors.email)}
-                />
-              </FormField>
-
-              <FormField label="Phone" htmlFor="edit-phone" error={errors.phone} hint="Optional">
-                <TextInput
-                  id="edit-phone"
-                  name="phone"
-                  type="tel"
-                  value={form.phone}
-                  onChange={handleFormChange}
-                  invalid={Boolean(errors.phone)}
-                />
-              </FormField>
-
-              <FormField label="Department" htmlFor="edit-department" error={errors.department} required>
-                <SelectInput
-                  id="edit-department"
-                  name="department"
-                  value={form.department}
-                  onChange={handleFormChange}
-                  options={DEPARTMENTS}
-                  invalid={Boolean(errors.department)}
-                />
-              </FormField>
-
-              <FormField label="Job title" htmlFor="edit-role" error={errors.role} required>
-                <TextInput
-                  id="edit-role"
-                  name="role"
-                  value={form.role}
-                  onChange={handleFormChange}
-                  invalid={Boolean(errors.role)}
-                />
-              </FormField>
-
-              <FormField label="Employment type" htmlFor="edit-type">
-                <SelectInput
-                  id="edit-type"
-                  name="type"
-                  value={form.type}
-                  onChange={handleFormChange}
-                  options={EMPLOYMENT_TYPES}
-                />
-              </FormField>
-
-              <FormField label="Work location" htmlFor="edit-location">
-                <SelectInput
-                  id="edit-location"
-                  name="location"
-                  value={form.location}
-                  onChange={handleFormChange}
-                  options={WORK_LOCATIONS}
-                />
-              </FormField>
-
-              <FormField label="Joining date" htmlFor="edit-joinDate" error={errors.joinDate} required>
-                <TextInput
-                  id="edit-joinDate"
-                  name="joinDate"
-                  type="date"
-                  value={form.joinDate}
-                  onChange={handleFormChange}
-                  invalid={Boolean(errors.joinDate)}
-                />
-              </FormField>
-
-              <FormField label="Status" htmlFor="edit-status">
-                <SelectInput
-                  id="edit-status"
-                  name="status"
-                  value={form.status}
-                  onChange={handleFormChange}
-                  options={EMPLOYEE_STATUSES.map((s) => s.value)}
-                />
-              </FormField>
-
-              <FormField
-                label="Terminal Person ID"
-                htmlFor="edit-devicePersonId"
-                hint="Must match this person's Employee No on the device"
-                error={errors.devicePersonId}
-              >
-                <TextInput
-                  id="edit-devicePersonId"
-                  name="devicePersonId"
-                  value={form.devicePersonId || ''}
-                  onChange={handleFormChange}
-                  placeholder="e.g. 1"
-                />
-              </FormField>
-            </div>
-          </form>
-        </Modal>
       )}
 
       <ConfirmDialog
