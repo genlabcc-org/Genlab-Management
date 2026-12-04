@@ -1,91 +1,145 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, RotateCcw } from 'lucide-react'
+import { Building2, Mail, RotateCcw } from 'lucide-react'
 import { createClient } from '../../services/db/clientsService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import { isValidEmail } from '../../utils/validators.js'
 import Button from '../../components/common/Button/Button.jsx'
-import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
+import { SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import {
+  buildClientPayload,
+  buildDisplayNameSuggestions,
+  CURRENCIES,
+  emptyContactPerson,
+  emptyCustomerForm,
+  LANGUAGES,
+  SALUTATIONS,
+  tabForErrorKey,
+  validateCustomerForm,
+} from './customerOnboardingConstants.js'
+import { DisplayNameCombobox, FieldRow, PhoneSplitInput } from './CustomerFormControls.jsx'
+import CustomerTabPanels from './CustomerTabPanels.jsx'
 import styles from './ClientOnboardingPage.module.css'
 
-const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
-const SERVICE_TYPES = ['Software', 'Marketing']
-
-function emptyForm() {
-  const now = new Date()
-  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  return {
-    clientName: '',
-    serviceType: 'Software',
-    projectName: '',
-    onboardedAt: `${date}T${time}`,
-    place: '',
-    contactNumber: '',
-    email: '',
+function fieldIdForErrorKey(key) {
+  if (key === 'displayName') return 'cust-displayName'
+  if (key === 'email') return 'cust-email'
+  if (key === 'workPhone') return 'cust-workPhone'
+  if (key === 'mobile') return 'cust-mobile'
+  if (key === 'pan') return 'cust-pan'
+  const match = /^contact(Email|WorkPhone|Mobile)_(\d+)$/.exec(key)
+  if (match) {
+    const [, field, index] = match
+    const map = { Email: 'email', WorkPhone: 'work', Mobile: 'mobile' }
+    return `cp-${map[field]}-${index}`
   }
-}
-
-function validate(values) {
-  const errors = {}
-  if (!values.clientName.trim()) errors.clientName = 'Client name is required.'
-  if (!values.serviceType) errors.serviceType = 'Choose a service type.'
-  if (!values.projectName.trim()) errors.projectName = 'Project name is required.'
-  if (!values.onboardedAt) errors.onboardedAt = 'Onboarded date and time is required.'
-  if (!values.place.trim()) errors.place = 'Place is required.'
-  if (!values.contactNumber.trim()) errors.contactNumber = 'Contact number is required.'
-  else if (!PHONE_PATTERN.test(values.contactNumber.trim())) {
-    errors.contactNumber = 'Enter a valid contact number.'
-  }
-  if (!values.email.trim()) errors.email = 'Email ID is required.'
-  else if (!isValidEmail(values.email)) errors.email = 'Enter a valid email address.'
-  return errors
+  return null
 }
 
 function ClientOnboardingPage() {
   const navigate = useNavigate()
-  const [values, setValues] = useState(emptyForm)
+  const [values, setValues] = useState(emptyCustomerForm)
   const [errors, setErrors] = useState({})
+  const [activeTab, setActiveTab] = useState('other-details')
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
-  const handleChange = (event) => {
-    const { name, value } = event.target
-    setValues((prev) => ({ ...prev, [name]: value }))
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }))
-  }
+  const displayNameOptions = useMemo(
+    () =>
+      buildDisplayNameSuggestions({
+        salutation: values.salutation,
+        firstName: values.firstName,
+        lastName: values.lastName,
+        companyName: values.companyName,
+      }),
+    [values.salutation, values.firstName, values.lastName, values.companyName],
+  )
+
+  const handleChange = useCallback((event) => {
+    const { name, value, type, checked } = event.target
+    const nextValue = type === 'checkbox' ? checked : value
+    setValues((prev) => ({ ...prev, [name]: nextValue }))
+    setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
+  }, [])
+
+  const handleAddressChange = useCallback((scope, field, value) => {
+    setValues((prev) => ({
+      ...prev,
+      [scope]: { ...prev[scope], [field]: value },
+    }))
+  }, [])
+
+  const handleCopyBillingToShipping = useCallback(() => {
+    setValues((prev) => ({
+      ...prev,
+      shippingAddress: { ...prev.billingAddress },
+    }))
+  }, [])
+
+  const handleContactChange = useCallback((index, field, value) => {
+    setValues((prev) => ({
+      ...prev,
+      contactPersons: prev.contactPersons.map((p, i) =>
+        i === index ? { ...p, [field]: value } : p,
+      ),
+    }))
+    const errKeyMap = {
+      email: `contactEmail_${index}`,
+      workPhone: `contactWorkPhone_${index}`,
+      mobile: `contactMobile_${index}`,
+    }
+    const errKey = errKeyMap[field]
+    if (errKey) {
+      setErrors((prev) => (prev[errKey] ? { ...prev, [errKey]: undefined } : prev))
+    }
+  }, [])
+
+  const handleAddContactPerson = useCallback(() => {
+    setValues((prev) => ({
+      ...prev,
+      contactPersons: [...prev.contactPersons, emptyContactPerson()],
+    }))
+  }, [])
+
+  const handleRemoveContactPerson = useCallback((id) => {
+    setValues((prev) => ({
+      ...prev,
+      contactPersons: prev.contactPersons.filter((p) => p.id !== id),
+    }))
+    setErrors({})
+  }, [])
 
   const handleReset = () => {
-    setValues(emptyForm())
+    setValues(emptyCustomerForm())
     setErrors({})
+    setActiveTab('other-details')
   }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (saving) return
 
-    const nextErrors = validate(values)
+    const nextErrors = validateCustomerForm(values)
     setErrors(nextErrors)
-    if (Object.keys(nextErrors).length) return
+
+    const errorKeys = Object.keys(nextErrors)
+    if (errorKeys.length) {
+      const firstKey = errorKeys[0]
+      const targetTab = tabForErrorKey(firstKey)
+      if (targetTab) setActiveTab(targetTab)
+      const targetId = fieldIdForErrorKey(firstKey)
+      if (targetId) {
+        requestAnimationFrame(() => document.getElementById(targetId)?.focus())
+      }
+      return
+    }
 
     setSaving(true)
     try {
-      const created = await createClient({
-        company: values.clientName.trim(),
-        name: values.clientName.trim(),
-        clientName: values.clientName.trim(),
-        serviceType: values.serviceType,
-        projectName: values.projectName.trim(),
-        onboardedAt: values.onboardedAt,
-        place: values.place.trim(),
-        phone: values.contactNumber.trim(),
-        contactNumber: values.contactNumber.trim(),
-        email: values.email.trim().toLowerCase(),
-      })
-      setToast(`${created.clientName || created.company} onboarded successfully.`)
+      const created = await createClient(buildClientPayload(values))
+      setToast(`${created.displayName || created.company} onboarded successfully.`)
       handleReset()
     } catch (err) {
       setToast({ text: dbErrorMessage(err), tone: 'error' })
@@ -96,116 +150,229 @@ function ClientOnboardingPage() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Client Onboarding"
-        subtitle="Register a new client and its onboarding details."
+        title="Customer Onboarding"
+        subtitle="Register a new customer with contact, billing, and portal details."
         actions={
           <Button variant="surface" onClick={() => navigate('/clients')}>
-            View all clients
+            View all customers
           </Button>
         }
       />
 
       <form onSubmit={handleSubmit} noValidate className={styles.formCard}>
-        <div>
-          <h2 className={styles.sectionTitle}>Client &amp; Project Information</h2>
-          <div className={styles.grid}>
-            <FormField label="Client Name" htmlFor="client-name" error={errors.clientName} required>
-              <TextInput
-                id="client-name"
-                name="clientName"
-                placeholder="Enter client name"
-                value={values.clientName}
-                onChange={handleChange}
-                invalid={Boolean(errors.clientName)}
-              />
-            </FormField>
+        <div className={styles.rowsStack}>
+          {/* Customer Type */}
+          <FieldRow
+            label="Customer Type"
+            info="Select Business for organizations or Individual for standalone customers."
+            asFieldset
+          >
+            <div className={styles.radioGroup}>
+              <label htmlFor="cust-type-business" className={styles.radioOption}>
+                <input
+                  id="cust-type-business"
+                  name="customerType"
+                  type="radio"
+                  value="business"
+                  checked={values.customerType === 'business'}
+                  onChange={handleChange}
+                  className={styles.radioInput}
+                />
+                <span>Business</span>
+              </label>
 
-            <FormField label="Service Type" htmlFor="client-serviceType" error={errors.serviceType} required>
+              <label htmlFor="cust-type-individual" className={styles.radioOption}>
+                <input
+                  id="cust-type-individual"
+                  name="customerType"
+                  type="radio"
+                  value="individual"
+                  checked={values.customerType === 'individual'}
+                  onChange={handleChange}
+                  className={styles.radioInput}
+                />
+                <span>Individual</span>
+              </label>
+            </div>
+          </FieldRow>
+
+          {/* Primary Contact */}
+          <FieldRow
+            label="Primary Contact"
+            info="Primary point of contact for customer communication and invoices."
+            asFieldset
+          >
+            <div className={styles.contactNameRow}>
               <SelectInput
-                id="client-serviceType"
-                name="serviceType"
-                value={values.serviceType}
+                id="cust-salutation"
+                name="salutation"
+                aria-label="Salutation"
+                value={values.salutation}
                 onChange={handleChange}
-                options={SERVICE_TYPES}
-                invalid={Boolean(errors.serviceType)}
+                options={SALUTATIONS}
+                placeholder="Salutation"
               />
-            </FormField>
-
-            <FormField label="Project Name" htmlFor="client-projectName" error={errors.projectName} required>
               <TextInput
-                id="client-projectName"
-                name="projectName"
-                placeholder="Enter project name"
-                value={values.projectName}
+                id="cust-firstName"
+                name="firstName"
+                aria-label="First Name"
+                autoComplete="given-name"
+                placeholder="First Name"
+                value={values.firstName}
                 onChange={handleChange}
-                invalid={Boolean(errors.projectName)}
               />
-            </FormField>
-
-            <FormField
-              label="Onboarded Date & Time"
-              htmlFor="client-onboardedAt"
-              error={errors.onboardedAt}
-              required
-            >
               <TextInput
-                id="client-onboardedAt"
-                name="onboardedAt"
-                type="datetime-local"
-                value={values.onboardedAt}
+                id="cust-lastName"
+                name="lastName"
+                aria-label="Last Name"
+                autoComplete="family-name"
+                placeholder="Last Name"
+                value={values.lastName}
                 onChange={handleChange}
-                invalid={Boolean(errors.onboardedAt)}
               />
-            </FormField>
+            </div>
+          </FieldRow>
 
-            <FormField label="Place" htmlFor="client-place" error={errors.place} required>
-              <TextInput
-                id="client-place"
-                name="place"
-                placeholder="Enter place"
-                value={values.place}
-                onChange={handleChange}
-                invalid={Boolean(errors.place)}
-              />
-            </FormField>
+          {/* Company Name */}
+          <FieldRow label="Company Name" htmlFor="cust-companyName">
+            <TextInput
+              id="cust-companyName"
+              name="companyName"
+              autoComplete="organization"
+              placeholder="Enter company name"
+              value={values.companyName}
+              onChange={handleChange}
+            />
+          </FieldRow>
 
-            <FormField
-              label="Contact Number"
-              htmlFor="client-contactNumber"
-              error={errors.contactNumber}
-              required
-            >
-              <TextInput
-                id="client-contactNumber"
-                name="contactNumber"
-                type="tel"
-                placeholder="+91 98765 43210"
-                value={values.contactNumber}
-                onChange={handleChange}
-                invalid={Boolean(errors.contactNumber)}
-              />
-            </FormField>
+          {/* Display Name* */}
+          <FieldRow
+            label="Display Name"
+            htmlFor="cust-displayName"
+            required
+            info="Name displayed on invoices, estimates, and customer directories."
+            error={errors.displayName}
+            errorId="cust-displayName-error"
+          >
+            <DisplayNameCombobox
+              id="cust-displayName"
+              name="displayName"
+              value={values.displayName}
+              options={displayNameOptions}
+              onChange={handleChange}
+              invalid={Boolean(errors.displayName)}
+              errorId="cust-displayName-error"
+            />
+          </FieldRow>
 
-            <FormField label="Email ID" htmlFor="client-email" error={errors.email} required>
-              <TextInput
-                id="client-email"
+          {/* Currency */}
+          <FieldRow label="Currency" htmlFor="cust-currency">
+            <SelectInput
+              id="cust-currency"
+              name="currency"
+              value={values.currency}
+              onChange={handleChange}
+              options={CURRENCIES}
+            />
+          </FieldRow>
+
+          {/* Email Address */}
+          <FieldRow
+            label="Email Address"
+            htmlFor="cust-email"
+            info="Primary email address used for sending invoices and notifications."
+            error={errors.email}
+          >
+            <div className={`${styles.iconInputWrap} ${errors.email ? styles.controlInvalid : ''}`}>
+              <Mail size={16} className={styles.inputLeadIcon} aria-hidden="true" />
+              <input
+                id="cust-email"
                 name="email"
                 type="email"
-                placeholder="client@company.com"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="customer@company.com"
                 value={values.email}
                 onChange={handleChange}
-                invalid={Boolean(errors.email)}
+                aria-invalid={Boolean(errors.email) || undefined}
+                className={styles.iconInput}
               />
-            </FormField>
-          </div>
+            </div>
+          </FieldRow>
+
+          {/* Phone */}
+          <FieldRow
+            label="Phone"
+            info="Enter office work phone and mobile numbers with country code."
+            error={errors.workPhone || errors.mobile}
+            asFieldset
+          >
+            <div className={styles.phonePair}>
+              <PhoneSplitInput
+                id="cust-workPhone"
+                codeName="workPhoneCode"
+                numberName="workPhone"
+                codeValue={values.workPhoneCode}
+                numberValue={values.workPhone}
+                placeholder="Work Phone"
+                autoComplete="tel-national"
+                onChange={handleChange}
+                invalid={Boolean(errors.workPhone)}
+                ariaLabel="Work phone"
+              />
+              <PhoneSplitInput
+                id="cust-mobile"
+                codeName="mobileCode"
+                numberName="mobile"
+                codeValue={values.mobileCode}
+                numberValue={values.mobile}
+                placeholder="Mobile"
+                autoComplete="tel-national"
+                onChange={handleChange}
+                invalid={Boolean(errors.mobile)}
+                ariaLabel="Mobile"
+              />
+            </div>
+          </FieldRow>
+
+          {/* Customer Language */}
+          <FieldRow
+            label="Customer Language"
+            htmlFor="cust-language"
+            info="Preferred language for customer portal and communications."
+          >
+            <SelectInput
+              id="cust-language"
+              name="language"
+              value={values.language}
+              onChange={handleChange}
+              options={LANGUAGES}
+            />
+          </FieldRow>
         </div>
+
+        <CustomerTabPanels
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          values={values}
+          errors={errors}
+          onChange={handleChange}
+          onAddressChange={handleAddressChange}
+          onCopyBillingToShipping={handleCopyBillingToShipping}
+          onContactChange={handleContactChange}
+          onAddContactPerson={handleAddContactPerson}
+          onRemoveContactPerson={handleRemoveContactPerson}
+        />
 
         <footer className={styles.formFooter}>
           <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
             Reset form
           </Button>
           <Button type="submit" icon={Building2} disabled={saving}>
-            {saving ? 'Onboarding…' : 'Complete onboarding'}
+            {saving ? 'Saving…' : 'Save customer'}
           </Button>
         </footer>
       </form>
