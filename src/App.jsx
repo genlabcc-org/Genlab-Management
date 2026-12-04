@@ -54,6 +54,14 @@ function App() {
             <Route path="/leaves" element={<LeavesPage />} />
             <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
             <Route path="/onboarding/client" element={<ClientOnboardingPage />} />
+            <Route path="/performance-metrics" element={<ComingSoonPage />} />
+            <Route path="/services" element={<ComingSoonPage />} />
+            <Route path="/invoices" element={<ComingSoonPage />} />
+            <Route path="/reimbursement" element={<ComingSoonPage />} />
+            <Route path="/expenses" element={<ComingSoonPage />} />
+            <Route path="/payslips" element={<ComingSoonPage />} />
+            <Route path="/tasks" element={<ComingSoonPage />} />
+            <Route path="/planner" element={<ComingSoonPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 

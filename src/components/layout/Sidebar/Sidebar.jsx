@@ -25,7 +25,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const { user, logout, isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { pathname } = useLocation()
-  const [openGroups, setOpenGroups] = useState({ projects: true })
+  const [openGroups, setOpenGroups] = useState({})
   const [confirmLogout, setConfirmLogout] = useState(false)
   const employeeLogin = isEmployeeRole
 
