@@ -49,20 +49,28 @@ function App() {
           {/* Admin-only routes */}
           <Route element={<AdminOnlyRoute />}>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/my-profile" element={<ComingSoonPage />} />
+            <Route path="/approvals" element={<ComingSoonPage />} />
             <Route path="/employees" element={<EmployeesPage />} />
+            <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
             <Route path="/attendance" element={<AttendancePage />} />
             <Route path="/leaves" element={<LeavesPage />} />
-            <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
+            <Route path="/performance" element={<ComingSoonPage />} />
             <Route path="/onboarding/client" element={<ClientOnboardingPage />} />
-            <Route path="/performance-metrics" element={<ComingSoonPage />} />
+            <Route path="/leads" element={<ComingSoonPage />} />
             <Route path="/services" element={<ComingSoonPage />} />
+            <Route path="/quotes" element={<ComingSoonPage />} />
             <Route path="/invoices" element={<ComingSoonPage />} />
-            <Route path="/reimbursement" element={<ComingSoonPage />} />
             <Route path="/expenses" element={<ComingSoonPage />} />
-            <Route path="/payslips" element={<ComingSoonPage />} />
+            <Route path="/reimbursement" element={<ComingSoonPage />} />
+            <Route path="/payments-received" element={<ComingSoonPage />} />
+            <Route path="/payroll" element={<ComingSoonPage />} />
+            <Route path="/finance-reports" element={<ComingSoonPage />} />
             <Route path="/tasks" element={<ComingSoonPage />} />
             <Route path="/planner" element={<ComingSoonPage />} />
+            <Route path="/organizations" element={<ComingSoonPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/audit-log" element={<ComingSoonPage />} />
           </Route>
 
           {/* Shared routes (EmployeeDetailPage restricts employees to their own profile) */}

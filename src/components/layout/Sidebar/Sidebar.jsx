@@ -29,11 +29,13 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const [confirmLogout, setConfirmLogout] = useState(false)
   const employeeLogin = isEmployeeRole
 
-  const profilePath = useMemo(() => {
+  const me = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
-    const me = email ? employees.find((e) => String(e.email || '').toLowerCase() === email) : null
-    return me ? `/employees/${me.id}` : '/employees'
+    return email ? employees.find((e) => String(e.email || '').toLowerCase() === email) : null
   }, [user?.email, employees])
+
+  const profilePath = me ? `/employees/${me.id}` : '/employees'
+  const adminProfilePath = me ? `/employees/${me.id}` : '/my-profile'
 
   const navItems = employeeLogin
     ? [
@@ -50,7 +52,11 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     : NAV_ITEMS
   const footerItems = employeeLogin ? [] : NAV_FOOTER
 
-  const groupHasActive = (item) => item.children?.some((child) => child.path === pathname)
+  const resolveChildPath = (child) =>
+    child.id === 'home-my-profile' ? adminProfilePath : child.path
+
+  const groupHasActive = (item) =>
+    item.children?.some((child) => resolveChildPath(child) === pathname)
 
   const handleGroup = (item) => {
     if (collapsed) {
@@ -129,7 +135,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                     <ul className={styles.subList}>
                       {item.children.map((child) => (
                         <li key={child.id}>
-                          <NavLink to={child.path} end className={subItemClass} onClick={onCloseMobile}>
+                          <NavLink
+                            to={resolveChildPath(child)}
+                            end
+                            className={subItemClass}
+                            onClick={onCloseMobile}
+                          >
                             {child.label}
                             {child.tag && <span className={styles.tag}>{child.tag}</span>}
                           </NavLink>

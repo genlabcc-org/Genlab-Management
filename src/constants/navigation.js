@@ -1,34 +1,44 @@
 import {
   Briefcase,
+  FolderKanban,
   Home,
-  Receipt,
-  Settings,
-  TrendingUp,
+  ShieldCheck,
   Users,
   Wallet,
 } from 'lucide-react'
 
 export const NAV_ITEMS = [
-  { id: 'home', label: 'Home', icon: Home, path: '/' },
   {
-    id: 'employee',
-    label: 'Employee',
-    icon: Users,
+    id: 'home',
+    label: 'Home',
+    icon: Home,
     children: [
-      { id: 'employee-onboarding', label: 'Onboarding', path: '/onboarding/employee' },
-      { id: 'employee-attendance', label: 'Attendance', path: '/attendance' },
-      { id: 'employee-leave', label: 'Leave', path: '/leaves' },
-      { id: 'employee-performance', label: 'Performance Metrics', path: '/performance-metrics' },
+      { id: 'home-dashboard', label: 'Dashboard', path: '/' },
+      { id: 'home-my-profile', label: 'My Profile / My Requests', path: '/my-profile' },
+      { id: 'home-approvals', label: 'Notifications & Approvals', path: '/approvals' },
     ],
   },
   {
-    id: 'business',
-    label: 'Business',
+    id: 'people',
+    label: 'People',
+    icon: Users,
+    children: [
+      { id: 'people-directory', label: 'Employee Directory', path: '/employees' },
+      { id: 'people-onboarding', label: 'Onboarding / Offboarding', path: '/onboarding/employee' },
+      { id: 'people-attendance', label: 'Attendance', path: '/attendance' },
+      { id: 'people-leaves', label: 'Leave Management', path: '/leaves' },
+      { id: 'people-performance', label: 'Performance', path: '/performance' },
+    ],
+  },
+  {
+    id: 'sales-clients',
+    label: 'Sales & Clients',
     icon: Briefcase,
     children: [
-      { id: 'business-customer', label: 'Customer', path: '/onboarding/client' },
-      { id: 'business-service', label: 'Service', path: '/services' },
-      { id: 'business-invoice', label: 'Invoice', path: '/invoices' },
+      { id: 'sales-clients-list', label: 'Clients / Customers', path: '/onboarding/client' },
+      { id: 'sales-leads', label: 'Leads & Deals', path: '/leads' },
+      { id: 'sales-services', label: 'Services / Product Catalog', path: '/services' },
+      { id: 'sales-quotes', label: 'Quotes / Proposals', path: '/quotes' },
     ],
   },
   {
@@ -36,20 +46,34 @@ export const NAV_ITEMS = [
     label: 'Finance',
     icon: Wallet,
     children: [
-      { id: 'finance-reimbursement', label: 'Reimbursement', path: '/reimbursement' },
+      { id: 'finance-invoicing', label: 'Invoicing', path: '/invoices' },
       { id: 'finance-expenses', label: 'Expenses', path: '/expenses' },
+      { id: 'finance-reimbursements', label: 'Reimbursements', path: '/reimbursement' },
+      { id: 'finance-payments', label: 'Payments Received', path: '/payments-received' },
+      { id: 'finance-payroll', label: 'Payroll', path: '/payroll' },
+      { id: 'finance-reports', label: 'Reports', path: '/finance-reports' },
     ],
   },
-  { id: 'pay-slip', label: 'Pay Roll', icon: Receipt, path: '/payslips' },
   {
-    id: 'progress',
-    label: 'Progress',
-    icon: TrendingUp,
+    id: 'projects-work',
+    label: 'Projects & Work',
+    icon: FolderKanban,
     children: [
-      { id: 'progress-task', label: 'Task', path: '/tasks' },
-      { id: 'progress-planner', label: 'Planner', path: '/planner' },
+      { id: 'work-projects', label: 'Projects', path: '/projects' },
+      { id: 'work-tasks', label: 'Tasks', path: '/tasks' },
+      { id: 'work-planner', label: 'Planner / Calendar', path: '/planner' },
+    ],
+  },
+  {
+    id: 'administration',
+    label: 'Administration',
+    icon: ShieldCheck,
+    children: [
+      { id: 'admin-organizations', label: 'Organizations', path: '/organizations' },
+      { id: 'admin-users-role', label: 'Users & Role', path: '/settings' },
+      { id: 'admin-audit-log', label: 'Audit Log', path: '/audit-log' },
     ],
   },
 ]
 
-export const NAV_FOOTER = [{ id: 'admin-setting', label: 'Admin Setting', icon: Settings, path: '/settings' }]
+export const NAV_FOOTER = []
