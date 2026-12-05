@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
+import { subscribeCatalogItems } from '../services/db/catalogService.js'
 import { subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { subscribeUsers } from '../services/db/usersService.js'
@@ -19,6 +20,12 @@ export function useClients() {
   const { data, loading, error } = useSubscription(subscribeClients)
   const clients = useMemo(() => [...data].sort(byNewest), [data])
   return { clients, loading, error }
+}
+
+export function useCatalogItems() {
+  const { data, loading, error } = useSubscription(subscribeCatalogItems)
+  const items = useMemo(() => [...data].sort(byNewest), [data])
+  return { items, loading, error }
 }
 
 export function useLeaveRequests() {

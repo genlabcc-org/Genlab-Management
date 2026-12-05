@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Building2, Mail, RotateCcw } from 'lucide-react'
-import { createClient } from '../../services/db/clientsService.js'
+import { useClients } from '../../hooks/useCollections.js'
+import { useOrganizations } from '../../hooks/useOrganizations.js'
+import { createClient, updateClient } from '../../services/db/clientsService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import Button from '../../components/common/Button/Button.jsx'
 import { SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
@@ -10,6 +12,7 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import {
   buildClientPayload,
   buildDisplayNameSuggestions,
+  clientToFormValues,
   CURRENCIES,
   emptyContactPerson,
   emptyCustomerForm,
@@ -23,6 +26,7 @@ import CustomerTabPanels from './CustomerTabPanels.jsx'
 import styles from './ClientOnboardingPage.module.css'
 
 function fieldIdForErrorKey(key) {
+  if (key === 'organizationId') return 'cust-organization'
   if (key === 'displayName') return 'cust-displayName'
   if (key === 'email') return 'cust-email'
   if (key === 'workPhone') return 'cust-workPhone'
@@ -38,13 +42,42 @@ function fieldIdForErrorKey(key) {
 }
 
 function ClientOnboardingPage() {
+  const { id: editId } = useParams()
+  const isEditMode = Boolean(editId)
   const navigate = useNavigate()
+  const { clients } = useClients()
+  const { organizations, loading: orgsLoading, error: orgsError } = useOrganizations()
+  const editingClient = useMemo(
+    () => (editId ? clients.find((c) => c.id === editId) || null : null),
+    [editId, clients],
+  )
   const [values, setValues] = useState(emptyCustomerForm)
+  const [loadedEditId, setLoadedEditId] = useState(null)
   const [errors, setErrors] = useState({})
   const [activeTab, setActiveTab] = useState('other-details')
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
+
+  if (isEditMode && editingClient && loadedEditId !== editingClient.id) {
+    setLoadedEditId(editingClient.id)
+    setValues(clientToFormValues(editingClient))
+    setErrors({})
+  } else if (!isEditMode && loadedEditId !== null) {
+    setLoadedEditId(null)
+    setValues(emptyCustomerForm())
+    setErrors({})
+  }
+
+  const organizationOptions = useMemo(
+    () =>
+      organizations.map((org) => ({
+        value: org.id,
+        label: org.name,
+        sublabel: org.location || '',
+      })),
+    [organizations],
+  )
 
   const displayNameOptions = useMemo(
     () =>
@@ -112,7 +145,7 @@ function ClientOnboardingPage() {
   }, [])
 
   const handleReset = () => {
-    setValues(emptyCustomerForm())
+    setValues(isEditMode && editingClient ? clientToFormValues(editingClient) : emptyCustomerForm())
     setErrors({})
     setActiveTab('other-details')
   }
@@ -121,7 +154,9 @@ function ClientOnboardingPage() {
     event.preventDefault()
     if (saving) return
 
-    const nextErrors = validateCustomerForm(values)
+    const nextErrors = validateCustomerForm(values, {
+      requireOrganization: organizationOptions.length > 0,
+    })
     setErrors(nextErrors)
 
     const errorKeys = Object.keys(nextErrors)
@@ -138,9 +173,16 @@ function ClientOnboardingPage() {
 
     setSaving(true)
     try {
-      const created = await createClient(buildClientPayload(values))
-      setToast(`${created.displayName || created.company} onboarded successfully.`)
-      handleReset()
+      const payload = buildClientPayload(values, organizations)
+      if (isEditMode && editId) {
+        await updateClient(editId, payload)
+        setToast(`${payload.displayName || payload.company} updated successfully.`)
+        navigate('/clients')
+      } else {
+        const created = await createClient(payload)
+        setToast(`${created.displayName || created.company} onboarded successfully.`)
+        handleReset()
+      }
     } catch (err) {
       setToast({ text: dbErrorMessage(err), tone: 'error' })
     }
@@ -150,8 +192,12 @@ function ClientOnboardingPage() {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Customer Onboarding"
-        subtitle="Register a new customer with contact, billing, and portal details."
+        title={isEditMode ? 'Edit Customer' : 'Customer Onboarding'}
+        subtitle={
+          isEditMode
+            ? 'Update customer contact, organization, billing, and portal details.'
+            : 'Register a new customer with contact, billing, and portal details.'
+        }
         actions={
           <Button variant="surface" onClick={() => navigate('/clients')}>
             View all customers
@@ -161,6 +207,43 @@ function ClientOnboardingPage() {
 
       <form onSubmit={handleSubmit} noValidate className={styles.formCard}>
         <div className={styles.rowsStack}>
+          {/* Organization */}
+          <FieldRow
+            label="Organization"
+            htmlFor="cust-organization"
+            required={organizationOptions.length > 0}
+            info="Assign this customer to the organization that manages their account."
+            error={errors.organizationId || orgsError}
+            errorId="cust-organization-error"
+          >
+            <SelectInput
+              id="cust-organization"
+              name="organizationId"
+              value={values.organizationId}
+              onChange={handleChange}
+              options={organizationOptions}
+              placeholder={
+                orgsLoading
+                  ? 'Loading organizations…'
+                  : organizationOptions.length
+                    ? 'Select organization'
+                    : 'No organizations created yet'
+              }
+              disabled={orgsLoading || !organizationOptions.length}
+              invalid={Boolean(errors.organizationId)}
+              aria-describedby={errors.organizationId ? 'cust-organization-error' : undefined}
+            />
+            {!orgsLoading && organizationOptions.length === 0 && !orgsError && (
+              <p className={styles.orgHint}>
+                Create organizations under{' '}
+                <Link to="/organizations" className={styles.orgHintLink}>
+                  Administration → Organizations
+                </Link>
+                .
+              </p>
+            )}
+          </FieldRow>
+
           {/* Customer Type */}
           <FieldRow
             label="Customer Type"
@@ -369,10 +452,10 @@ function ClientOnboardingPage() {
 
         <footer className={styles.formFooter}>
           <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
-            Reset form
+            {isEditMode ? 'Revert changes' : 'Reset form'}
           </Button>
           <Button type="submit" icon={Building2} disabled={saving}>
-            {saving ? 'Saving…' : 'Save customer'}
+            {saving ? 'Saving…' : isEditMode ? 'Update customer' : 'Save customer'}
           </Button>
         </footer>
       </form>

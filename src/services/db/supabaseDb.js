@@ -7,9 +7,11 @@
  *  users       id = Firebase uid
  *  employees   id = uuid, indexed code/email/device_person_id, payload in data jsonb
  *  attendance  id = '{date}_{employeeId}', indexed date & employee_id, payload in data jsonb
- *  projects    id = uuid, payload in data jsonb
- *  clients     id = uuid, payload in data jsonb
- *  tasks       id = uuid, indexed owner_uid, payload in data jsonb
+ *  projects       id = uuid, payload in data jsonb
+ *  clients        id = uuid, payload in data jsonb
+ *  organizations  id = uuid, payload in data jsonb
+ *  catalog_items  id = uuid, payload in data jsonb
+ *  tasks          id = uuid, indexed owner_uid, payload in data jsonb
  */
 import { auth } from '../firebase.js'
 import { supabase } from '../supabase.js'
@@ -21,6 +23,7 @@ export const TABLES = {
   projects: 'projects',
   clients: 'clients',
   organizations: 'organizations',
+  catalogItems: 'catalog_items',
   tasks: 'tasks',
   leaveRequests: 'leave_requests',
 }

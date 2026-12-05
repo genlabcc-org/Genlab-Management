@@ -89,6 +89,7 @@ export function emptyContactPerson() {
 
 export function emptyCustomerForm() {
   return {
+    organizationId: '',
     customerType: 'business',
     salutation: '',
     firstName: '',
@@ -111,6 +112,46 @@ export function emptyCustomerForm() {
   }
 }
 
+export function clientToFormValues(client) {
+  if (!client) return emptyCustomerForm()
+  const base = emptyCustomerForm()
+  const contacts = Array.isArray(client.contactPersons) && client.contactPersons.length
+    ? client.contactPersons.map((p) => ({
+        id: p.id || crypto.randomUUID(),
+        salutation: p.salutation || '',
+        firstName: p.firstName || '',
+        lastName: p.lastName || '',
+        email: p.email || '',
+        workPhone: p.workPhone || '',
+        mobile: p.mobile || '',
+      }))
+    : [emptyContactPerson()]
+
+  return {
+    ...base,
+    organizationId: client.organizationId || '',
+    customerType: client.customerType === 'individual' ? 'individual' : 'business',
+    salutation: client.primaryContact?.salutation || '',
+    firstName: client.primaryContact?.firstName ?? (client.primaryContact ? '' : client.name || ''),
+    lastName: client.primaryContact?.lastName || '',
+    companyName: client.companyName ?? client.company ?? '',
+    displayName: client.displayName || client.clientName || client.company || client.name || '',
+    currency: client.currency || 'INR',
+    email: client.email || '',
+    workPhoneCode: client.workPhone?.code || '+91',
+    workPhone: client.workPhone?.number ?? (!client.workPhone && !client.mobile ? client.phone || '' : ''),
+    mobileCode: client.mobile?.code || '+91',
+    mobile: client.mobile?.number || '',
+    language: client.language || 'English',
+    pan: client.otherDetails?.pan || '',
+    paymentTerms: client.otherDetails?.paymentTerms || 'Due on Receipt',
+    enablePortal: Boolean(client.otherDetails?.enablePortal),
+    billingAddress: { ...emptyAddress(), ...(client.billingAddress || {}) },
+    shippingAddress: { ...emptyAddress(), ...(client.shippingAddress || {}) },
+    contactPersons: contacts,
+  }
+}
+
 export function buildDisplayNameSuggestions({ salutation, firstName, lastName, companyName }) {
   const f = firstName.trim()
   const l = lastName.trim()
@@ -127,8 +168,12 @@ export function buildDisplayNameSuggestions({ salutation, firstName, lastName, c
   return [...new Set(candidates.map((v) => v.trim()).filter(Boolean))]
 }
 
-export function validateCustomerForm(values) {
+export function validateCustomerForm(values, { requireOrganization = false } = {}) {
   const errors = {}
+
+  if (requireOrganization && !values.organizationId) {
+    errors.organizationId = 'Select an organization.'
+  }
 
   if (!values.displayName.trim()) {
     errors.displayName = 'Display name is required.'
@@ -176,7 +221,8 @@ function formatPhone(code, number) {
   return trimmed ? `${code} ${trimmed}` : ''
 }
 
-export function buildClientPayload(values) {
+export function buildClientPayload(values, organizations = []) {
+  const selectedOrg = organizations.find((o) => o.id === values.organizationId) || null
   const displayName = values.displayName.trim()
   const companyName = values.companyName.trim()
   const primaryFullName = [values.salutation, values.firstName.trim(), values.lastName.trim()]
@@ -203,6 +249,7 @@ export function buildClientPayload(values) {
     clientName: displayName,
     phone: workPhoneFull || mobileFull,
     email: values.email.trim().toLowerCase(),
+    ...(selectedOrg ? { organizationId: selectedOrg.id, organization: selectedOrg.name } : {}),
 
     // Structured customer onboarding data
     customerType: values.customerType,
