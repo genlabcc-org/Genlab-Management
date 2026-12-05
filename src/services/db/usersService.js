@@ -27,20 +27,26 @@ export async function verifyPortalAccess(user, requestedPortal = 'employee') {
   const portal = requestedPortal === 'admin' ? 'admin' : 'employee'
   const emailLower = String(user?.email || '').trim().toLowerCase()
 
-  const [{ data: existingUserRow }, { data: empRow }] = await Promise.all([
+  const [{ data: existingUserRow }, { data: emailUserRows }, { data: empRow }] = await Promise.all([
     user?.id
       ? supabase.from(TABLES.users).select('data').eq('id', user.id).maybeSingle()
       : Promise.resolve({ data: null }),
+    emailLower
+      ? supabase.from(TABLES.users).select('id, data').ilike('data->>email', emailLower)
+      : Promise.resolve({ data: [] }),
     emailLower
       ? supabase.from(TABLES.employees).select('id, email, data').eq('email', emailLower).maybeSingle()
       : Promise.resolve({ data: null }),
   ])
 
   const existingUser = existingUserRow?.data || null
+  const matchedEmailAdmin = (emailUserRows || []).some((row) => row?.data?.role === 'admin')
   const isEmployee = Boolean(empRow)
   const isOffboarded = empRow?.data?.status === 'Inactive'
   const isAdmin =
-    existingUser?.role === 'admin' || (!isOffboarded && empRow?.data?.accessRole === 'admin')
+    existingUser?.role === 'admin' ||
+    matchedEmailAdmin ||
+    (!isOffboarded && empRow?.data?.accessRole === 'admin')
 
   if (portal === 'employee') {
     if (!isEmployee) {
@@ -85,15 +91,23 @@ export async function verifyPortalAccess(user, requestedPortal = 'employee') {
  */
 export async function saveUserProfile(user, accountRole) {
   if (!user?.id) return
-  const { data: existingRow } = await supabase
-    .from(TABLES.users)
-    .select('data')
-    .eq('id', user.id)
-    .maybeSingle()
+  const emailLower = String(user.email || '').trim().toLowerCase()
+  const [{ data: existingRow }, { data: emailRows }] = await Promise.all([
+    supabase.from(TABLES.users).select('data').eq('id', user.id).maybeSingle(),
+    emailLower
+      ? supabase.from(TABLES.users).select('id, data').ilike('data->>email', emailLower)
+      : Promise.resolve({ data: [] }),
+  ])
 
+  const preCreatedRows = (emailRows || []).filter((r) => r.id !== user.id)
+  const preCreatedAdmin = preCreatedRows.some((r) => r?.data?.role === 'admin')
   const existingData = existingRow?.data || {}
+  const inheritedPermissions =
+    existingData.permissions !== undefined
+      ? existingData.permissions
+      : preCreatedRows[0]?.data?.permissions
   const storedRole =
-    existingData.role === 'admin' || accountRole === 'admin'
+    existingData.role === 'admin' || preCreatedAdmin || accountRole === 'admin'
       ? 'admin'
       : existingData.role || accountRole || 'employee'
 
@@ -102,16 +116,54 @@ export async function saveUserProfile(user, accountRole) {
       id: user.id,
       data: {
         ...existingData,
-        name: user.name,
-        email: user.email,
+        name: user.name || existingData.name || preCreatedRows[0]?.data?.name || '',
+        email: emailLower || user.email,
         photoURL: user.photoURL || existingData.photoURL || null,
         provider: user.provider,
         role: storedRole,
+        ...(inheritedPermissions !== undefined ? { permissions: inheritedPermissions } : {}),
         lastLoginAt: Date.now(),
       },
       updated_at: new Date().toISOString(),
     }),
   )
+
+  if (preCreatedRows.length) {
+    await Promise.all(
+      preCreatedRows.map((row) => supabase.from(TABLES.users).delete().eq('id', row.id)),
+    )
+  }
+
+  notifyTable(TABLES.users)
+}
+
+export async function addAdminUser({ name, email }) {
+  const emailLower = String(email || '').trim().toLowerCase()
+  const cleanName = String(name || '').trim()
+  const id = `admin:${emailLower}`
+
+  assertOk(
+    await supabase.from(TABLES.users).upsert({
+      id,
+      data: {
+        name: cleanName,
+        email: emailLower,
+        role: 'admin',
+        photoURL: null,
+        provider: 'invited',
+        lastLoginAt: 0,
+        createdAt: Date.now(),
+      },
+      updated_at: new Date().toISOString(),
+    }),
+  )
+  notifyTable(TABLES.users)
+  return { id, name: cleanName, email: emailLower, role: 'admin' }
+}
+
+export async function deleteAdminUser(id) {
+  if (!id) return
+  assertOk(await supabase.from(TABLES.users).delete().eq('id', id))
   notifyTable(TABLES.users)
 }
 
@@ -120,6 +172,20 @@ export async function updateUserRole(id, role) {
     await supabase.from(TABLES.users).select('data').eq('id', id).maybeSingle(),
   )
   const merged = { ...(existingRow?.data || {}), role }
+  assertOk(
+    await supabase
+      .from(TABLES.users)
+      .update({ data: merged, updated_at: new Date().toISOString() })
+      .eq('id', id),
+  )
+  notifyTable(TABLES.users)
+}
+
+export async function updateUserPermissions(id, permissions) {
+  const existingRow = assertOk(
+    await supabase.from(TABLES.users).select('data').eq('id', id).maybeSingle(),
+  )
+  const merged = { ...(existingRow?.data || {}), permissions }
   assertOk(
     await supabase
       .from(TABLES.users)

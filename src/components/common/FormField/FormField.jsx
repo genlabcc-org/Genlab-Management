@@ -66,7 +66,8 @@ function formatDisplayTime(val) {
 function computePopoverStyle(rect, estimatedHeight, popoverWidth, matchWidth = false) {
   const gap = 6
   const margin = 10
-  const width = matchWidth ? rect.width : Math.min(popoverWidth, window.innerWidth - margin * 2)
+  const minMenuWidth = matchWidth ? Math.max(rect.width, 144) : popoverWidth
+  const width = Math.min(minMenuWidth, window.innerWidth - margin * 2)
   const spaceBelow = window.innerHeight - rect.bottom - margin
   const spaceAbove = rect.top - margin
   const openUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow
@@ -81,7 +82,7 @@ function computePopoverStyle(rect, estimatedHeight, popoverWidth, matchWidth = f
     position: 'fixed',
     left: `${Math.round(left)}px`,
     zIndex: 1200,
-    ...(matchWidth ? { width: `${Math.round(width)}px` } : {}),
+    ...(matchWidth ? { minWidth: `${Math.round(width)}px` } : {}),
   }
 
   if (openUp) {
@@ -631,13 +632,19 @@ export function SelectInput({
       if (e.key === 'Escape') setOpen(false)
     }
     const handleResize = () => setOpen(false)
+    const handleScroll = (e) => {
+      if (menuRef.current && menuRef.current.contains(e.target)) return
+      setOpen(false)
+    }
     document.addEventListener('mousedown', handlePointerDown)
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('resize', handleResize)
+    window.addEventListener('scroll', handleScroll, true)
     return () => {
       document.removeEventListener('mousedown', handlePointerDown)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('resize', handleResize)
+      window.removeEventListener('scroll', handleScroll, true)
     }
   }, [open])
 

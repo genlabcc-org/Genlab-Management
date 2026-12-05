@@ -25,8 +25,8 @@ import { errorToast } from '../../utils/toast.js'
 import { isValidEmail } from '../../utils/validators.js'
 import Button from '../../components/common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import EmployeeOffboardingPanel from '../../components/employees/EmployeeOffboarding/EmployeeOffboardingPanel.jsx'
 import styles from './EmployeeOnboardingPage.module.css'
 
@@ -448,35 +448,33 @@ function EmployeeOnboardingPage() {
     setSaving(false)
   }
 
+  const pageTitle = isEditMode
+    ? 'Edit Employee Details'
+    : activeTab === 'offboarding'
+      ? 'Employee Offboarding'
+      : 'Employee Onboarding'
+  const pageSubtitle = isEditMode
+    ? `Update profile photo, personal details, and shift setup for ${editingEmployee?.name || 'employee'}.`
+    : activeTab === 'offboarding'
+      ? 'Offboard departing team members, revoke biometric & portal access, and keep historical records.'
+      : 'Register a new team member with profile photo, personal details, and shift setup.'
+
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={
-          isEditMode
-            ? 'Edit Employee Details'
-            : activeTab === 'offboarding'
-              ? 'Employee Offboarding'
-              : 'Employee Onboarding'
-        }
-        subtitle={
-          isEditMode
-            ? `Update profile photo, personal details, and shift setup for ${editingEmployee?.name || 'employee'}.`
-            : activeTab === 'offboarding'
-              ? 'Offboard departing team members, revoke biometric & portal access, and keep historical records.'
-              : 'Register a new team member with profile photo, personal details, and shift setup.'
-        }
-        actions={
-          isEditMode ? (
-            <Button variant="surface" onClick={() => navigate(`/employees/${editId}`)}>
-              Back to profile
-            </Button>
-          ) : (
-            <Button variant="surface" onClick={() => navigate('/employees')}>
-              View all employees
-            </Button>
-          )
-        }
-      />
+      <TopbarActions slot="search">
+        <div className={styles.topbarTitle}>
+          <h1 className={styles.topbarHeading}>{pageTitle}</h1>
+          <p className={styles.topbarSub}>{pageSubtitle}</p>
+        </div>
+      </TopbarActions>
+
+      {!isEditMode && (
+        <TopbarActions>
+          <Button variant="soft" onClick={() => navigate('/employees')}>
+            View all employees
+          </Button>
+        </TopbarActions>
+      )}
 
       {!isEditMode && (
         <div className={styles.modeTabs} role="tablist" aria-label="Onboarding or Offboarding">

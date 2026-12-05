@@ -5,6 +5,35 @@
   padding-bottom: var(--space-8);
 }
 
+.topbarTitle {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.topbarHeading {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.topbarSub {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 960px) {
+  .topbarSub {
+    display: none;
+  }
+}
+
 .modeTabs {
   display: inline-flex;
   align-items: center;

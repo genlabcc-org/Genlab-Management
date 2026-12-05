@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
+import { useUsers } from '../../../hooks/useCollections.js'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
 import ConfirmDialog from '../../common/ConfirmDialog/ConfirmDialog.jsx'
 import Logo from '../../common/Logo/Logo.jsx'
@@ -24,6 +25,7 @@ const subItemClass = ({ isActive }) => `${styles.subItem} ${isActive ? styles.su
 function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const { user, logout, isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
+  const { users } = useUsers()
   const { pathname } = useLocation()
   const [openGroups, setOpenGroups] = useState({})
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -33,6 +35,26 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     const email = String(user?.email || '').trim().toLowerCase()
     return email ? employees.find((e) => String(e.email || '').toLowerCase() === email) : null
   }, [user?.email, employees])
+
+  const myPermissions = useMemo(() => {
+    const email = String(user?.email || '').trim().toLowerCase()
+    const userDoc =
+      users.find((u) => u.id === user?.id) ||
+      (email ? users.find((u) => String(u.email || '').trim().toLowerCase() === email) : null)
+    if (Array.isArray(userDoc?.permissions)) return userDoc.permissions
+    if (Array.isArray(me?.permissions)) return me.permissions
+    return null
+  }, [users, user?.id, user?.email, me?.permissions])
+
+  const adminNavItems = useMemo(() => {
+    if (!Array.isArray(myPermissions)) return NAV_ITEMS
+    const allowed = new Set(myPermissions)
+    return NAV_ITEMS.map((group) =>
+      group.children
+        ? { ...group, children: group.children.filter((child) => allowed.has(child.id)) }
+        : group,
+    ).filter((group) => !group.children || group.children.length > 0)
+  }, [myPermissions])
 
   const profilePath = me ? `/employees/${me.id}` : '/employees'
   const adminProfilePath = me ? `/employees/${me.id}` : '/my-profile'
@@ -49,7 +71,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects' },
         { id: 'profile', label: 'Profile', icon: User, path: profilePath },
       ]
-    : NAV_ITEMS
+    : adminNavItems
   const footerItems = employeeLogin ? [] : NAV_FOOTER
 
   const resolveChildPath = (child) =>
