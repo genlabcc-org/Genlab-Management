@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAttendanceByDate } from '../../hooks/useAttendance.js'
 import { useClients, useMyTasks, useProjects } from '../../hooks/useCollections.js'
@@ -8,18 +9,18 @@ import WelcomeBanner from '../../components/dashboard/WelcomeBanner/WelcomeBanne
 import StatsOverview from '../../components/dashboard/StatsOverview/StatsOverview.jsx'
 import RecentActivity from '../../components/dashboard/RecentActivity/RecentActivity.jsx'
 import AddProjectModal from '../../components/projects/AddProjectModal/AddProjectModal.jsx'
-import AddClientModal from '../../components/clients/AddClientModal/AddClientModal.jsx'
 import AddTaskModal from '../../components/tasks/AddTaskModal/AddTaskModal.jsx'
 import styles from './DashboardPage.module.css'
 
 function DashboardPage() {
+  const navigate = useNavigate()
   const { employees, loading: employeesLoading } = useEmployees()
   const { projects, loading: projectsLoading, error: projectsError } = useProjects()
   const { clients, loading: clientsLoading, error: clientsError } = useClients()
   const { tasks, loading: tasksLoading } = useMyTasks()
   const { records: todayAttendance } = useAttendanceByDate(toISODate())
 
-  const [modal, setModal] = useState(null) // 'project' | 'client' | 'task' | null
+  const [modal, setModal] = useState(null) // 'project' | 'task' | null
   const [taskCategory, setTaskCategory] = useState('general')
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
@@ -31,10 +32,13 @@ function DashboardPage() {
   }
 
   const handleQuickAction = (id) => {
-    if (id === 'add-project') setModal('project')
-    if (id === 'add-client') setModal('client')
     if (id === 'create-task') openTask()
     if (id === 'send-email') window.location.href = 'mailto:'
+  }
+
+  const goToClients = () => {
+    closeModal()
+    navigate('/clients')
   }
 
   return (
@@ -54,7 +58,7 @@ function DashboardPage() {
         employees={{ items: employees, loading: employeesLoading }}
         clients={{ items: clients, loading: clientsLoading, error: clientsError }}
         onAddProject={() => setModal('project')}
-        onAddClient={() => setModal('client')}
+        onAddClient={goToClients}
       />
 
       {/* Forms mount only while open, so every open starts with an empty form. */}
@@ -63,10 +67,9 @@ function DashboardPage() {
           open
           onClose={closeModal}
           onSaved={setToast}
-          onAddClient={() => setModal('client')}
+          onAddClient={goToClients}
         />
       )}
-      {modal === 'client' && <AddClientModal open onClose={closeModal} onSaved={setToast} />}
       {modal === 'task' && (
         <AddTaskModal open onClose={closeModal} onSaved={setToast} defaultCategory={taskCategory} />
       )}

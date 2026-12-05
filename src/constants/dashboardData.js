@@ -1,13 +1,13 @@
-import { Building2, FolderPlus, ListTodo, Send, Timer, UserPlus } from 'lucide-react'
+import { Building2, FolderKanban, ListTodo, Send, Timer, Users } from 'lucide-react'
 
 /**
  * Dashboard quick actions. Actions with a `path` navigate; the others are
- * handled by the dashboard page (they open the matching "add" form).
+ * handled by the dashboard page.
  */
 export const QUICK_ACTIONS = [
-  { id: 'add-project', label: 'Add Project', icon: FolderPlus },
-  { id: 'add-member', label: 'Add Employee', icon: UserPlus, path: '/employees?new=1' },
-  { id: 'add-client', label: 'Add Client', icon: Building2 },
+  { id: 'view-projects', label: 'Projects', icon: FolderKanban, path: '/projects' },
+  { id: 'view-employees', label: 'Employees', icon: Users, path: '/employees' },
+  { id: 'view-clients', label: 'Clients', icon: Building2, path: '/clients' },
   { id: 'attendance', label: 'Attendance', icon: Timer, path: '/attendance' },
   { id: 'send-email', label: 'Send Email', icon: Send },
   { id: 'create-task', label: 'Create Task', icon: ListTodo },
