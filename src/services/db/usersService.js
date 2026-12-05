@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js'
+import { logActivity } from './activityLogsService.js'
 import { TABLES, assertOk, notifyTable, subscribeTable } from './supabaseDb.js'
 
 export function subscribeUsers(onData, onError) {
@@ -158,13 +159,32 @@ export async function addAdminUser({ name, email }) {
     }),
   )
   notifyTable(TABLES.users)
+  logActivity({
+    action: 'Added admin',
+    module: 'Users & Roles',
+    target: cleanName,
+    details: emailLower,
+    tone: 'success',
+  })
   return { id, name: cleanName, email: emailLower, role: 'admin' }
 }
 
 export async function deleteAdminUser(id) {
   if (!id) return
+  const { data: existingRow } = await supabase
+    .from(TABLES.users)
+    .select('data')
+    .eq('id', id)
+    .maybeSingle()
   assertOk(await supabase.from(TABLES.users).delete().eq('id', id))
   notifyTable(TABLES.users)
+  logActivity({
+    action: 'Removed admin',
+    module: 'Users & Roles',
+    target: existingRow?.data?.name || existingRow?.data?.email || id,
+    details: existingRow?.data?.email || '',
+    tone: 'danger',
+  })
 }
 
 export async function updateUserRole(id, role) {
@@ -179,6 +199,12 @@ export async function updateUserRole(id, role) {
       .eq('id', id),
   )
   notifyTable(TABLES.users)
+  logActivity({
+    action: 'Changed user role',
+    module: 'Users & Roles',
+    target: merged.name || merged.email || id,
+    details: `Role set to ${role === 'admin' ? 'Admin' : 'Employee'}`,
+  })
 }
 
 export async function updateUserPermissions(id, permissions) {
@@ -193,4 +219,10 @@ export async function updateUserPermissions(id, permissions) {
       .eq('id', id),
   )
   notifyTable(TABLES.users)
+  logActivity({
+    action: 'Updated module access',
+    module: 'Users & Roles',
+    target: merged.name || merged.email || id,
+    details: `${Array.isArray(permissions) ? permissions.length : 0} pages enabled`,
+  })
 }

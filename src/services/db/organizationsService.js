@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js'
+import { logActivity } from './activityLogsService.js'
 import {
   TABLES,
   assertOk,
@@ -87,18 +88,38 @@ export async function createOrganization(input) {
     if (isMissingTableError(error)) {
       const created = { id, ...payload }
       writeLocal([...readLocal(), created])
+      logActivity({
+        action: 'Created organization',
+        module: 'Organizations',
+        target: payload.name,
+        details: payload.location || payload.email || '',
+        tone: 'success',
+      })
       return created
     }
     assertOk({ error })
   }
 
   notifyTable(TABLES.organizations)
+  logActivity({
+    action: 'Created organization',
+    module: 'Organizations',
+    target: payload.name,
+    details: payload.location || payload.email || '',
+    tone: 'success',
+  })
   return { id, ...payload }
 }
 
 export async function updateOrganization(id, patch) {
   try {
     const updated = await patchRow(TABLES.organizations, id, patch)
+    logActivity({
+      action: 'Updated organization',
+      module: 'Organizations',
+      target: updated?.name || patch.name || id,
+      details: updated?.location || '',
+    })
     return { id, ...updated }
   } catch (err) {
     if (isMissingTableError(err)) {
@@ -106,20 +127,48 @@ export async function updateOrganization(id, patch) {
         item.id === id ? { ...item, ...patch, updatedAt: Date.now() } : item,
       )
       writeLocal(next)
-      return next.find((item) => item.id === id) || null
+      const found = next.find((item) => item.id === id) || null
+      logActivity({
+        action: 'Updated organization',
+        module: 'Organizations',
+        target: found?.name || patch.name || id,
+        details: found?.location || '',
+      })
+      return found
     }
     throw err
   }
 }
 
 export async function deleteOrganization(id) {
+  const { data: existingRow } = await supabase
+    .from(TABLES.organizations)
+    .select('data')
+    .eq('id', id)
+    .maybeSingle()
+  let orgName = existingRow?.data?.name || ''
+
   const { error } = await supabase.from(TABLES.organizations).delete().eq('id', id)
   if (error) {
     if (isMissingTableError(error)) {
-      writeLocal(readLocal().filter((item) => item.id !== id))
+      const list = readLocal()
+      orgName = orgName || list.find((i) => i.id === id)?.name || ''
+      writeLocal(list.filter((item) => item.id !== id))
+      logActivity({
+        action: 'Deleted organization',
+        module: 'Organizations',
+        target: orgName || id,
+        tone: 'danger',
+      })
       return
     }
     assertOk({ error })
   }
   notifyTable(TABLES.organizations)
+  logActivity({
+    action: 'Deleted organization',
+    module: 'Organizations',
+    target: orgName || id,
+    tone: 'danger',
+  })
 }

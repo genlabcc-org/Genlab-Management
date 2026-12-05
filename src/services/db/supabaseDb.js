@@ -23,6 +23,7 @@ export const TABLES = {
   projects: 'projects',
   clients: 'clients',
   organizations: 'organizations',
+  activityLogs: 'activity_logs',
   catalogItems: 'catalog_items',
   tasks: 'tasks',
   leaveRequests: 'leave_requests',

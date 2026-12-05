@@ -1,5 +1,6 @@
 import { mergeDevicePunches } from '../../utils/devicePunches.js'
 import { supabase } from '../supabase.js'
+import { logActivity } from './activityLogsService.js'
 import {
   TABLES,
   assertOk,
@@ -44,12 +45,32 @@ export async function saveAttendance(date, employeeId, patch) {
     { insertColumns: { date, employee_id: employeeId } },
   )
   notifyTable(TABLES.attendance)
+  if (patch?.source === 'manual') {
+    logActivity({
+      action: 'Updated manual attendance',
+      module: 'Attendance',
+      target: date,
+      details: [
+        patch.status ? `Status: ${patch.status}` : '',
+        patch.checkIn ? `In ${patch.checkIn}` : '',
+        patch.checkOut ? `Out ${patch.checkOut}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    })
+  }
 }
 
 export async function clearAttendance(date, employeeId) {
   const id = attendanceId(date, employeeId)
   assertOk(await supabase.from(TABLES.attendance).delete().eq('id', id))
   notifyTable(TABLES.attendance)
+  logActivity({
+    action: 'Cleared attendance',
+    module: 'Attendance',
+    target: date,
+    tone: 'warning',
+  })
 }
 
 /** Runs `task` over `items` with at most `limit` running at once. */

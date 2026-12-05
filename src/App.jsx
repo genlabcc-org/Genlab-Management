@@ -15,6 +15,7 @@ import AttendancePage from './pages/Attendance/AttendancePage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
 import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
 import SettingsPage from './pages/Settings/SettingsPage.jsx'
+import AuditLogPage from './pages/AuditLog/AuditLogPage.jsx'
 import ComingSoonPage from './pages/ComingSoon/ComingSoonPage.jsx'
 import DashboardLayout from './layouts/DashboardLayout/DashboardLayout.jsx'
 
@@ -76,7 +77,7 @@ function App() {
             <Route path="/planner" element={<ComingSoonPage />} />
             <Route path="/organizations" element={<OrganizationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/audit-log" element={<ComingSoonPage />} />
+            <Route path="/audit-log" element={<AuditLogPage />} />
           </Route>
 
           {/* Shared routes (EmployeeDetailPage restricts employees to their own profile) */}

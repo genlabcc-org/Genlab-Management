@@ -71,7 +71,7 @@ export const NAV_ITEMS = [
     children: [
       { id: 'admin-organizations', label: 'Organizations', path: '/organizations' },
       { id: 'admin-users-role', label: 'Users & Role', path: '/settings' },
-      { id: 'admin-audit-log', label: 'Audit Log', path: '/audit-log' },
+      { id: 'admin-audit-log', label: 'Activity Logs', path: '/audit-log' },
     ],
   },
 ]

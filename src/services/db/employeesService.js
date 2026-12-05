@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js'
+import { logActivity } from './activityLogsService.js'
 import {
   TABLES,
   assertOk,
@@ -76,6 +77,13 @@ export async function createEmployee(data) {
   )
 
   notifyTable(TABLES.employees)
+  logActivity({
+    action: 'Onboarded employee',
+    module: 'Employees',
+    target: `${data.name || 'Employee'} (${code})`,
+    details: [data.role, data.department].filter(Boolean).join(' · '),
+    tone: 'success',
+  })
   return { ...payload, id }
 }
 
@@ -87,10 +95,58 @@ const employeeColumns = (data) => ({
 
 /** Merges `patch` into the employee without losing changes saved at the same moment. */
 export async function updateEmployee(id, patch) {
-  await patchRow(TABLES.employees, id, patch, { columns: employeeColumns })
+  const updated = await patchRow(TABLES.employees, id, patch, { columns: employeeColumns })
+  const target = updated?.name ? `${updated.name}${updated.code ? ` (${updated.code})` : ''}` : id
+  if (patch.status === 'Inactive' && patch.offboardedAt) {
+    logActivity({
+      action: 'Offboarded employee',
+      module: 'Employees',
+      target,
+      details: [patch.exitType, patch.lastWorkingDay ? `LWD ${patch.lastWorkingDay}` : '']
+        .filter(Boolean)
+        .join(' · '),
+      tone: 'warning',
+    })
+  } else if (patch.status === 'Active' && patch.offboardedAt === '') {
+    logActivity({
+      action: 'Reactivated employee',
+      module: 'Employees',
+      target,
+      tone: 'success',
+    })
+  } else if (patch.accessRole) {
+    logActivity({
+      action: 'Changed user role',
+      module: 'Users & Roles',
+      target,
+      details: `Role set to ${patch.accessRole === 'admin' ? 'Admin' : 'Employee'}`,
+    })
+  } else if (Array.isArray(patch.permissions)) {
+    logActivity({
+      action: 'Updated module access',
+      module: 'Users & Roles',
+      target,
+      details: `${patch.permissions.length} page${patch.permissions.length === 1 ? '' : 's'} enabled`,
+    })
+  } else if (patch.name || patch.role || patch.department || patch.salary !== undefined) {
+    logActivity({
+      action: 'Updated employee',
+      module: 'Employees',
+      target,
+      details: [updated?.role, updated?.department].filter(Boolean).join(' · '),
+    })
+  }
 }
 
 export async function deleteEmployee(id) {
+  const { data: existingRow } = await supabase
+    .from(TABLES.employees)
+    .select('code, data')
+    .eq('id', id)
+    .maybeSingle()
+  const empName = existingRow?.data?.name || 'Employee'
+  const empCode = existingRow?.code || existingRow?.data?.code || ''
+
   // Cascade-delete all attendance records and leave requests belonging to this employee.
   await Promise.all([
     supabase.from(TABLES.attendance).delete().eq('employee_id', id),
@@ -100,4 +156,11 @@ export async function deleteEmployee(id) {
   notifyTable(TABLES.attendance)
   notifyTable(TABLES.leaveRequests)
   notifyTable(TABLES.employees)
+  logActivity({
+    action: 'Deleted employee',
+    module: 'Employees',
+    target: empCode ? `${empName} (${empCode})` : empName,
+    details: 'Removed employee, attendance, and leave records',
+    tone: 'danger',
+  })
 }
