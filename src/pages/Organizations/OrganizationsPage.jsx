@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowLeft, Building2, Mail, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react'
+import { Building2, Mail, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import {
@@ -150,29 +150,6 @@ function OrganizationsPage() {
 
   return (
     <div className={styles.page}>
-      <TopbarActions slot="search">
-        <div className={styles.topbarLead}>
-          {showForm && (
-            <button
-              type="button"
-              className={styles.backBtn}
-              onClick={resetForm}
-              disabled={saving}
-              aria-label="Back to organizations"
-              title="Back to organizations"
-            >
-              <ArrowLeft size={18} />
-            </button>
-          )}
-          <div className={styles.topbarTitle}>
-            <h1 className={styles.topbarHeading}>Organizations</h1>
-            <p className={styles.topbarSub}>
-              Create and manage organizations available when onboarding employees.
-            </p>
-          </div>
-        </div>
-      </TopbarActions>
-
       {!showForm && (
         <TopbarActions>
           <Button icon={Plus} onClick={openCreate}>

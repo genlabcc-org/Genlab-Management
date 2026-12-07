@@ -448,26 +448,8 @@ function EmployeeOnboardingPage() {
     setSaving(false)
   }
 
-  const pageTitle = isEditMode
-    ? 'Edit Employee Details'
-    : activeTab === 'offboarding'
-      ? 'Employee Offboarding'
-      : 'Employee Onboarding'
-  const pageSubtitle = isEditMode
-    ? `Update profile photo, personal details, and shift setup for ${editingEmployee?.name || 'employee'}.`
-    : activeTab === 'offboarding'
-      ? 'Offboard departing team members, revoke biometric & portal access, and keep historical records.'
-      : 'Register a new team member with profile photo, personal details, and shift setup.'
-
   return (
     <div className={styles.page}>
-      <TopbarActions slot="search">
-        <div className={styles.topbarTitle}>
-          <h1 className={styles.topbarHeading}>{pageTitle}</h1>
-          <p className={styles.topbarSub}>{pageSubtitle}</p>
-        </div>
-      </TopbarActions>
-
       {!isEditMode && (
         <TopbarActions>
           <Button variant="soft" onClick={() => navigate('/employees')}>

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   CalendarCheck,
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   FolderKanban,
@@ -14,6 +15,7 @@ import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useUsers } from '../../../hooks/useCollections.js'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
+import Avatar from '../../common/Avatar/Avatar.jsx'
 import ConfirmDialog from '../../common/ConfirmDialog/ConfirmDialog.jsx'
 import Logo from '../../common/Logo/Logo.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
@@ -67,6 +69,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           label: 'Attendance',
           icon: CalendarCheck,
           path: '/employee-dashboard/attendance',
+        },
+        {
+          id: 'tasks',
+          label: 'Tasks',
+          icon: CheckSquare,
+          path: '/employee-dashboard/tasks',
         },
         { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects' },
         { id: 'profile', label: 'Profile', icon: User, path: profilePath },
@@ -196,6 +204,26 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
               </NavLink>
             </li>
           ))}
+          <li className={styles.profileRow}>
+            <NavLink
+              to={employeeLogin ? profilePath : adminProfilePath}
+              className={styles.profileLink}
+              onClick={onCloseMobile}
+              title={collapsed ? me?.name || user?.name || 'Profile' : undefined}
+            >
+              <Avatar
+                name={me?.name || user?.name}
+                size="sm"
+                tone="ink"
+                src={me?.photoURL || user?.photoURL}
+                viewable={false}
+              />
+              <span className={styles.profileInfo}>
+                <span className={styles.profileName}>{me?.name || user?.name || 'Profile'}</span>
+                <span className={styles.profileMeta}>{user?.email || (employeeLogin ? 'Employee' : 'Admin')}</span>
+              </span>
+            </NavLink>
+          </li>
           <li>
             <button
               type="button"

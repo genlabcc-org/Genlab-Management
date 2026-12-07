@@ -35,7 +35,7 @@
 
 .tabActive {
   background: var(--color-ink);
-  color: var(--color-primary);
+  color: var(--color-white);
 }
 
 .header {
@@ -210,7 +210,7 @@
   height: 42px;
   border-radius: var(--radius-full);
   background: var(--color-ink);
-  color: var(--color-primary);
+  color: var(--color-white);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   transition: background var(--transition);

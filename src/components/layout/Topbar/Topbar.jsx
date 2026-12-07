@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Bell, CalendarDays, Menu } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, ChevronRight, Menu } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
-import Avatar from '../../common/Avatar/Avatar.jsx'
+import { useEmployees } from '../../../context/EmployeesContext.jsx'
+import { NAV_ITEMS } from '../../../constants/navigation.js'
 import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
@@ -16,9 +17,88 @@ function useNow() {
   return now
 }
 
+function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees) {
+  if (isEmployeeRole) {
+    if (pathname === '/employee-dashboard') {
+      return [{ label: 'Home' }, { label: 'Dashboard' }]
+    }
+    if (pathname === '/employee-dashboard/attendance') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Attendance' }]
+    }
+    if (pathname === '/employee-dashboard/leaves') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Leaves' }]
+    }
+    if (pathname === '/employee-dashboard/tasks') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Tasks' }]
+    }
+    if (pathname === '/projects') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Projects' }]
+    }
+    if (/^\/employees\/[^/]+$/.test(pathname)) {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Profile' }]
+    }
+  }
+
+  const editEmpMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
+  if (editEmpMatch) {
+    const emp = employees.find((e) => e.id === editEmpMatch[1])
+    return [
+      { label: 'People (HRM)' },
+      { label: 'Employee Directory', to: '/employees' },
+      { label: emp?.name || 'Employee', to: `/employees/${editEmpMatch[1]}` },
+      { label: 'Edit' },
+    ]
+  }
+
+  const empDetailMatch = pathname.match(/^\/employees\/([^/]+)$/)
+  if (empDetailMatch) {
+    const emp = employees.find((e) => e.id === empDetailMatch[1])
+    return [
+      { label: 'People (HRM)' },
+      { label: 'Employee Directory', to: '/employees' },
+      { label: emp?.name || 'Profile' },
+    ]
+  }
+
+  if (pathname === '/onboarding/employee') {
+    const isOffboarding = new URLSearchParams(search).get('tab') === 'offboarding'
+    return [
+      { label: 'People (HRM)' },
+      { label: isOffboarding ? 'Offboarding' : 'Onboarding' },
+    ]
+  }
+
+  if (pathname === '/clients') {
+    return [{ label: 'Sales & Clients' }, { label: 'Clients / Customers' }]
+  }
+
+  if (/^\/onboarding\/client\/[^/]+\/edit$/.test(pathname)) {
+    return [
+      { label: 'Sales & Clients' },
+      { label: 'Clients / Customers', to: '/clients' },
+      { label: 'Edit Client' },
+    ]
+  }
+
+  for (const group of NAV_ITEMS) {
+    const child = group.children?.find((c) => c.path === pathname)
+    if (child) {
+      return [{ label: group.label }, { label: child.label }]
+    }
+  }
+
+  const segment = pathname.split('/').filter(Boolean).pop()
+  if (!segment) return [{ label: 'Home' }, { label: 'Dashboard' }]
+  const formatted = segment
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+  return [{ label: 'Home', to: '/' }, { label: formatted }]
+}
+
 function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, searchRef }) {
-  const { user, isEmployeeRole } = useAuth()
-  const { pathname } = useLocation()
+  const { isEmployeeRole } = useAuth()
+  const { employees } = useEmployees()
+  const { pathname, search } = useLocation()
   const now = useNow()
 
   const editMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
@@ -34,6 +114,11 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
       ? 'Back to dashboard'
       : 'Back to employees'
 
+  const breadcrumbs = useMemo(
+    () => resolveBreadcrumbs(pathname, search, isEmployeeRole, employees),
+    [pathname, search, isEmployeeRole, employees],
+  )
+
   const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   const time = now
     .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
@@ -44,20 +129,42 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
       {showMenuBtn && (
         <IconButton icon={Menu} label="Open menu" className={styles.menuBtn} onClick={onOpenMenu} />
       )}
-      <Avatar name={user?.name} size="lg" tone="ink" src={user?.photoURL} />
       {isEmployeeDetail && (
         <Link to={backTo} className={styles.backBtn} aria-label={backLabel} title={backLabel}>
           <ArrowLeft size={18} />
         </Link>
       )}
 
+      <nav className={styles.breadcrumbs} aria-label="Breadcrumb">
+        {breadcrumbs.map((crumb, idx) => {
+          const isLast = idx === breadcrumbs.length - 1
+          return (
+            <Fragment key={`${crumb.label}-${idx}`}>
+              {idx > 0 && <ChevronRight size={14} className={styles.crumbSep} aria-hidden="true" />}
+              {crumb.to && !isLast ? (
+                <Link to={crumb.to} className={styles.crumbLink}>
+                  {crumb.label}
+                </Link>
+              ) : (
+                <span
+                  className={isLast ? styles.crumbCurrent : styles.crumbParent}
+                  aria-current={isLast ? 'page' : undefined}
+                >
+                  {crumb.label}
+                </span>
+              )}
+            </Fragment>
+          )
+        })}
+      </nav>
+
+      <div ref={filtersRef} className={styles.filters} />
+      <div ref={actionsRef} className={styles.actions} />
+
       <div ref={searchRef} className={styles.pageSearch} />
       <div className={styles.globalSearch}>
         <ExpandableSearch placeholder="Search anything…" label="Search" width={240} />
       </div>
-
-      <div ref={filtersRef} className={styles.filters} />
-      <div ref={actionsRef} className={styles.actions} />
 
       <span className={styles.pill}>
         <CalendarDays size={15} />

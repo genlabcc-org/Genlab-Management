@@ -11,9 +11,13 @@ import ClientOnboardingPage from './pages/Onboarding/ClientOnboardingPage.jsx'
 import ClientsPage from './pages/Clients/ClientsPage.jsx'
 import ServicesCatalogPage from './pages/Services/ServicesCatalogPage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
+import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
 import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
+import ProjectsPage from './pages/Projects/ProjectsPage.jsx'
+import TasksPage from './pages/Tasks/TasksPage.jsx'
+import PlannerPage from './pages/Planner/PlannerPage.jsx'
 import SettingsPage from './pages/Settings/SettingsPage.jsx'
 import AuditLogPage from './pages/AuditLog/AuditLogPage.jsx'
 import ComingSoonPage from './pages/ComingSoon/ComingSoonPage.jsx'
@@ -48,6 +52,7 @@ function App() {
             <Route path="/employee-dashboard" element={<EmployeeDashboardPage />} />
             <Route path="/employee-dashboard/attendance" element={<EmployeeDashboardPage />} />
             <Route path="/employee-dashboard/leaves" element={<EmployeeDashboardPage />} />
+            <Route path="/employee-dashboard/tasks" element={<EmployeeTasksCalendarPage />} />
           </Route>
 
           {/* Admin-only routes */}
@@ -73,8 +78,8 @@ function App() {
             <Route path="/payments-received" element={<ComingSoonPage />} />
             <Route path="/payroll" element={<ComingSoonPage />} />
             <Route path="/finance-reports" element={<ComingSoonPage />} />
-            <Route path="/tasks" element={<ComingSoonPage />} />
-            <Route path="/planner" element={<ComingSoonPage />} />
+            <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/planner" element={<PlannerPage />} />
             <Route path="/organizations" element={<OrganizationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/audit-log" element={<AuditLogPage />} />
@@ -82,7 +87,7 @@ function App() {
 
           {/* Shared routes (EmployeeDetailPage restricts employees to their own profile) */}
           <Route path="/employees/:id" element={<EmployeeDetailPage />} />
-          <Route path="/projects" element={<ComingSoonPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
 
           <Route path="*" element={<FallbackRoute />} />
         </Route>

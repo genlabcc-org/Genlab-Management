@@ -15,6 +15,9 @@ const MODULE_FILTERS = [
   'All',
   'Employees',
   'Attendance',
+  'Projects',
+  'Tasks',
+  'Planner',
   'Users & Roles',
   'Organizations',
 ]
@@ -83,15 +86,6 @@ function AuditLogPage() {
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
-        <div className={styles.topbarTitle}>
-          <h1 className={styles.topbarHeading}>Activity Logs</h1>
-          <p className={styles.topbarSub}>
-            Track workspace actions across employees, attendance, roles, and organizations.
-          </p>
-        </div>
-      </TopbarActions>
-
-      <TopbarActions>
         <ExpandableSearch
           value={query}
           onChange={(val) => {
@@ -102,6 +96,9 @@ function AuditLogPage() {
           label="Search activity logs"
           width={240}
         />
+      </TopbarActions>
+
+      <TopbarActions>
         <Button
           variant="soft"
           icon={Download}

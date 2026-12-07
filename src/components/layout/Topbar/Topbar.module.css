@@ -27,6 +27,47 @@
   background: var(--color-surface-hover);
 }
 
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: var(--space-1);
+  overflow: hidden;
+}
+
+.crumbParent,
+.crumbLink {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbLink {
+  transition: color var(--transition);
+}
+
+.crumbLink:hover {
+  color: var(--color-ink);
+}
+
+.crumbSep {
+  flex-shrink: 0;
+  color: var(--color-text-subtle);
+}
+
+.crumbCurrent {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;

@@ -270,53 +270,26 @@ function SettingsPage() {
     const draftSet = new Set(draftPermissions)
     return (
       <div className={styles.page}>
-        <TopbarActions slot="search">
-          <div className={styles.topbarLead}>
-            <button
-              type="button"
-              className={styles.backBtn}
-              onClick={closeAccessPanel}
+        <TopbarActions>
+          <Button variant="soft" icon={ArrowLeft} onClick={closeAccessPanel} disabled={savingAccess}>
+            Back
+          </Button>
+          {canDeleteSelected && (
+            <Button
+              variant="danger"
+              icon={Trash2}
+              onClick={() => setConfirmDelete(selectedUser)}
               disabled={savingAccess}
-              aria-label="Back to Users & Roles"
-              title="Back to Users & Roles"
             >
-              <ArrowLeft size={18} />
-            </button>
-            <div className={styles.topbarTitle}>
-              <h1 className={styles.topbarHeading}>{selectedUser.name}</h1>
-              <p className={styles.topbarSub}>
-                {isEmployeeAccount
-                  ? 'This user currently has Employee portal access only.'
-                  : 'Choose which modules and pages this admin can access.'}
-              </p>
-            </div>
-          </div>
+              Delete admin
+            </Button>
+          )}
+          {!isEmployeeAccount && (
+            <Button icon={Check} onClick={handleSaveAccess} disabled={savingAccess}>
+              {savingAccess ? 'Saving…' : 'Save access'}
+            </Button>
+          )}
         </TopbarActions>
-
-        {(!isEmployeeAccount || canDeleteSelected) && (
-          <TopbarActions>
-            {canDeleteSelected && (
-              <Button
-                variant="danger"
-                icon={Trash2}
-                onClick={() => setConfirmDelete(selectedUser)}
-                disabled={savingAccess}
-              >
-                Delete admin
-              </Button>
-            )}
-            {!isEmployeeAccount && (
-              <>
-                <Button variant="soft" onClick={closeAccessPanel} disabled={savingAccess}>
-                  Cancel
-                </Button>
-                <Button icon={Check} onClick={handleSaveAccess} disabled={savingAccess}>
-                  {savingAccess ? 'Saving…' : 'Save access'}
-                </Button>
-              </>
-            )}
-          </TopbarActions>
-        )}
 
         <section className={styles.accessHero}>
           <div className={styles.accessPerson}>
@@ -469,15 +442,6 @@ function SettingsPage() {
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
-        <div className={styles.topbarTitle}>
-          <h1 className={styles.topbarHeading}>Settings</h1>
-          <p className={styles.topbarSub}>
-            Manage users, access roles, and workspace configuration.
-          </p>
-        </div>
-      </TopbarActions>
-
-      <TopbarActions>
         <ExpandableSearch
           value={query}
           onChange={setQuery}
@@ -485,6 +449,9 @@ function SettingsPage() {
           label="Search users"
           width={240}
         />
+      </TopbarActions>
+
+      <TopbarActions>
         <Button icon={UserPlus} onClick={openAddAdmin}>
           Add admin
         </Button>

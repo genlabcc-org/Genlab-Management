@@ -27,7 +27,7 @@ import styles from './EmployeeDashboardPage.module.css'
 const DASHBOARD_ITEMS = [
   { label: 'Payslips', icon: BriefcaseBusiness },
   { label: 'Attendance', icon: CalendarCheck, action: 'calendar' },
-  { label: 'Tasks', icon: ListTodo },
+  { label: 'Tasks', icon: ListTodo, action: 'tasks' },
   { label: 'HR Requests', icon: MessageSquareText },
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
 ]
@@ -394,7 +394,9 @@ function EmployeeDashboardPage() {
                       ? openAttendanceCalendar
                       : action === 'leaves'
                         ? openLeavesForm
-                        : showUnderProgress
+                        : action === 'tasks'
+                          ? () => navigate('/employee-dashboard/tasks')
+                          : showUnderProgress
                   }
                 >
                   <span className={styles.tileIcon}>

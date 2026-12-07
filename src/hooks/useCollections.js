@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeCatalogItems } from '../services/db/catalogService.js'
-import { subscribeMyTasks } from '../services/db/tasksService.js'
+import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { subscribeUsers } from '../services/db/usersService.js'
 import { useSubscription } from './useSubscription.js'
@@ -43,7 +43,7 @@ export function useUsers() {
   return { users, loading, error }
 }
 
-/** The signed-in user's own tasks, soonest due date first. */
+/** The signed-in user's own tasks (excludes calendar-only events), soonest due date first. */
 export function useMyTasks() {
   const { user } = useAuth()
   const uid = user?.id
@@ -54,11 +54,29 @@ export function useMyTasks() {
   const { data, loading, error } = useSubscription(uid ? subscribe : null)
   const tasks = useMemo(
     () =>
-      [...data].sort((a, b) => {
-        if (a.done !== b.done) return a.done ? 1 : -1
-        return (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1
-      }),
+      data
+        .filter((item) => item.kind !== 'event')
+        .sort((a, b) => {
+          if (a.done !== b.done) return a.done ? 1 : -1
+          return (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1
+        }),
     [data],
   )
   return { tasks, loading, error }
+}
+
+/** All workspace tasks and planner events. */
+export function useAllTasks() {
+  const { data, loading, error } = useSubscription(subscribeAllTasks)
+  const items = useMemo(
+    () =>
+      [...data].sort((a, b) => {
+        if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1
+        return (a.dueDate || a.date || '9999').localeCompare(b.dueDate || b.date || '9999')
+      }),
+    [data],
+  )
+  const tasks = useMemo(() => items.filter((i) => i.kind !== 'event'), [items])
+  const events = useMemo(() => items.filter((i) => i.kind === 'event'), [items])
+  return { items, tasks, events, loading, error }
 }

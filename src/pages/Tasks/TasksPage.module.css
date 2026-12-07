@@ -1,0 +1,308 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-8);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  flex-wrap: wrap;
+}
+
+.tab {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition: background var(--transition), color var(--transition);
+}
+
+.tab:hover {
+  color: var(--color-ink);
+}
+
+.tabActive,
+.tabActive:hover {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.filterSelect {
+  width: 156px;
+}
+
+.filterSelect > button {
+  height: 34px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+}
+
+.empty {
+  padding: var(--space-6) 0;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  padding: 10px var(--space-3);
+  border-bottom: 1px solid rgba(20, 20, 20, 0.07);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 12px var(--space-3);
+  border-bottom: 1px solid rgba(20, 20, 20, 0.045);
+  font-size: var(--font-size-sm);
+  vertical-align: middle;
+  transition: background var(--transition);
+}
+
+.table tbody tr:hover td {
+  background: var(--color-surface-alt);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rowDone .taskTitle {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.taskCell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 200px;
+}
+
+.checkBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid rgba(20, 20, 20, 0.25);
+  background: transparent;
+  color: var(--color-white);
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.checkBtn:hover {
+  border-color: var(--color-ink);
+}
+
+.checkBtnDone {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+.taskText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.taskTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.taskNotes {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  max-width: 340px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.projectPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.assignee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.assigneeName {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.statusSelect {
+  width: 118px;
+}
+
+.statusSelect > button {
+  height: 30px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.statusSelect > button svg {
+  color: currentColor;
+}
+
+.statusSelect.statusTodo > button {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.statusSelect.statusProgress > button {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.statusSelect.statusDone > button {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.statusSelect.statusDropped > button {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.dueDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.overdue {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+
+.muted {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-subtle);
+}
+
+.actionsCol {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.iconBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition: background var(--transition), color var(--transition);
+}
+
+.iconBtn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+
+.iconBtnDanger:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.formError {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger);
+}
+
+@media (max-width: 640px) {
+  .formRow {
+    grid-template-columns: 1fr;
+  }
+}

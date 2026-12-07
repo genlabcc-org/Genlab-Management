@@ -28,7 +28,7 @@
 
 .ink {
   background: var(--color-ink);
-  color: var(--color-primary);
+  color: var(--color-white);
 }
 
 .ink:hover {
