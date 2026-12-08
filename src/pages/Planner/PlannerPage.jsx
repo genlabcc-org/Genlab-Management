@@ -390,6 +390,8 @@ function PlannerPage() {
     }
     const project = form.projectId ? projectById[form.projectId] : null
     const assignee = form.assigneeId ? employeeById[form.assigneeId] : null
+    const existingItem = editingId ? taskItems.find((t) => t.id === editingId) : null
+    const assigneeChanged = Boolean(form.assigneeId && form.assigneeId !== existingItem?.assigneeId)
     const payload = {
       kind: form.kind,
       title: cleanTitle,
@@ -400,6 +402,9 @@ function PlannerPage() {
       projectName: project?.name || '',
       assigneeId: form.assigneeId || '',
       assigneeName: assignee?.name || '',
+      ...(assigneeChanged
+        ? { assignedByRole: 'admin', assignedAt: Date.now(), seenByAssigneeAt: null }
+        : {}),
       notes: form.notes.trim(),
     }
 

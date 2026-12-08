@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useUsers } from '../../../hooks/useCollections.js'
+import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import ConfirmDialog from '../../common/ConfirmDialog/ConfirmDialog.jsx'
@@ -27,6 +28,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const { user, logout, isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { users } = useUsers()
+  const { unreadCount: unreadTasksCount } = useEmployeeTaskNotifications()
   const { pathname } = useLocation()
   const [openGroups, setOpenGroups] = useState({})
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -73,6 +75,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           id: 'tasks',
           label: 'Tasks',
           icon: CheckSquare,
+          badge: unreadTasksCount > 0 ? unreadTasksCount : undefined,
           children: [
             { id: 'emp-tasks-list', label: 'Tasks List', path: '/employee-dashboard/tasks/list' },
             { id: 'emp-tasks-calendar', label: 'Calendar View', path: '/employee-dashboard/tasks' },
@@ -162,6 +165,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                   >
                     <Icon size={18} strokeWidth={2} className={styles.icon} />
                     <span className={styles.label}>{item.label}</span>
+                    {item.badge && <span className={styles.count}>{item.badge}</span>}
                     <ChevronDown
                       size={16}
                       className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ''}`}

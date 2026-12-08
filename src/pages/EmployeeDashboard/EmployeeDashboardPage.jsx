@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  Bell,
   BriefcaseBusiness,
   CalendarCheck,
   CalendarDays,
@@ -12,6 +13,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
+import { useEmployeeTaskNotifications } from '../../hooks/useEmployeeTaskNotifications.js'
 import { createLeaveRequest, getMyLeaveRequests } from '../../services/db/leaveRequestsService.js'
 import Button from '../../components/common/Button/Button.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -47,6 +49,7 @@ function nameFromEmail(email = '') {
 function EmployeeDashboardPage() {
   const { user } = useAuth()
   const { employees, loading: employeesLoading, error: employeesError } = useEmployees()
+  const { unreadTasks, unreadCount, markTaskSeen, markAllSeen } = useEmployeeTaskNotifications()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [toast, setToast] = useState('')
@@ -383,6 +386,69 @@ function EmployeeDashboardPage() {
             subtitle="Your profile and employee services."
           />
           <div className={styles.dashboard}>
+            {unreadCount > 0 && (
+              <section className={styles.taskNotice} aria-label="New task notifications">
+                <header className={styles.taskNoticeHead}>
+                  <div className={styles.taskNoticeLead}>
+                    <span className={styles.taskNoticeIcon} aria-hidden="true">
+                      <Bell size={15} />
+                    </span>
+                    <span className={styles.taskNoticeTitle}>
+                      {unreadCount === 1
+                        ? '1 new task assigned to you'
+                        : `${unreadCount} new tasks assigned to you`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.taskNoticeClear}
+                    onClick={markAllSeen}
+                  >
+                    Mark all read
+                  </button>
+                </header>
+                <ul className={styles.taskNoticeList}>
+                  {unreadTasks.slice(0, 4).map((task) => {
+                    const due = task.dueDate || task.date || ''
+                    return (
+                      <li key={task.id} className={styles.taskNoticeRow}>
+                        <button
+                          type="button"
+                          className={styles.taskNoticeItem}
+                          onClick={() => {
+                            markTaskSeen(task.id)
+                            navigate('/employee-dashboard/tasks')
+                          }}
+                        >
+                          <span className={styles.taskNoticeDot} aria-hidden="true" />
+                          <span className={styles.taskNoticeText}>
+                            <strong>{task.title || 'Untitled task'}</strong>
+                            {(task.projectName || due) && (
+                              <small>
+                                {[task.projectName, due ? `Due ${formatDate(due)}` : '']
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </small>
+                            )}
+                          </span>
+                          <ChevronRight size={14} className={styles.taskNoticeArrow} />
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {unreadCount > 4 && (
+                  <button
+                    type="button"
+                    className={styles.taskNoticeMore}
+                    onClick={() => navigate('/employee-dashboard/tasks/list')}
+                  >
+                    View all {unreadCount} new tasks
+                  </button>
+                )}
+              </section>
+            )}
+
             <section className={styles.tileGrid} aria-label="Employee services">
               {DASHBOARD_ITEMS.map(({ label, icon: Icon, action }) => (
                 <button
@@ -399,6 +465,11 @@ function EmployeeDashboardPage() {
                           : showUnderProgress
                   }
                 >
+                  {action === 'tasks' && unreadCount > 0 && (
+                    <span className={styles.tileBadge} aria-label={`${unreadCount} new tasks`}>
+                      {unreadCount}
+                    </span>
+                  )}
                   <span className={styles.tileIcon}>
                     <Icon size={20} strokeWidth={2} />
                   </span>

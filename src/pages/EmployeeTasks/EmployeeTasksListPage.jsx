@@ -252,6 +252,7 @@ function EmployeeTasksListPage() {
       await updateTask(task.id, {
         done: nextDone,
         status: nextDone ? 'done' : 'todo',
+        seenByAssigneeAt: Date.now(),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -268,6 +269,7 @@ function EmployeeTasksListPage() {
       await updateTask(task.id, {
         status: nextStatus,
         done: nextStatus === 'done',
+        seenByAssigneeAt: Date.now(),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))

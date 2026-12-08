@@ -94,6 +94,7 @@ export async function claimTask(id, employee) {
     ...current,
     assigneeId: empId,
     assigneeName: empName,
+    assignedByRole: 'employee',
     status: current.status || 'todo',
     done: Boolean(current.done || current.status === 'done'),
     startedAt: nowIso,

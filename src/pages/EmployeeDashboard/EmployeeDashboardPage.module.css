@@ -163,6 +163,7 @@
 }
 
 .tile {
+  position: relative;
   min-height: 148px;
   display: flex;
   flex-direction: column;
@@ -187,6 +188,151 @@
 .tileIcon {
   width: 44px;
   height: 44px;
+}
+
+.tileBadge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  color: var(--color-white);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.taskNotice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+.taskNoticeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+}
+
+.taskNoticeLead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.taskNoticeIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  flex-shrink: 0;
+}
+
+.taskNoticeTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.taskNoticeClear {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition: color var(--transition);
+}
+
+.taskNoticeClear:hover {
+  color: var(--color-ink);
+}
+
+.taskNoticeList {
+  display: flex;
+  flex-direction: column;
+}
+
+.taskNoticeRow {
+  border-bottom: 1px solid rgba(20, 20, 20, 0.045);
+}
+
+.taskNoticeRow:last-child {
+  border-bottom: none;
+}
+
+.taskNoticeItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  background: transparent;
+  text-align: left;
+  transition: opacity var(--transition);
+}
+
+.taskNoticeItem:hover {
+  opacity: 0.72;
+}
+
+.taskNoticeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  flex-shrink: 0;
+}
+
+.taskNoticeText {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.taskNoticeText strong {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.taskNoticeText small {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.taskNoticeArrow {
+  color: var(--color-text-subtle);
+  flex-shrink: 0;
+}
+
+.taskNoticeMore {
+  align-self: flex-start;
+  padding-top: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  background: transparent;
+}
+
+.taskNoticeMore:hover {
+  opacity: 0.72;
 }
 
 .attendanceLayout {

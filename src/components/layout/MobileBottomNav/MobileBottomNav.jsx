@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { CalendarCheck, CheckSquare, Home, User } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
+import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import styles from './MobileBottomNav.module.css'
 
 const navClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active : ''}`
@@ -10,6 +11,7 @@ const navClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active : 
 function MobileBottomNav() {
   const { user } = useAuth()
   const { employees } = useEmployees()
+  const { unreadCount } = useEmployeeTaskNotifications()
 
   const profilePath = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
@@ -20,16 +22,24 @@ function MobileBottomNav() {
   const items = [
     { id: 'home', label: 'Home', icon: Home, path: '/employee-dashboard', end: true },
     { id: 'attendance', label: 'Attendance', icon: CalendarCheck, path: '/employee-dashboard/attendance', end: false },
-    { id: 'tasks', label: 'Tasks', icon: CheckSquare, path: '/employee-dashboard/tasks', end: false },
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      icon: CheckSquare,
+      path: '/employee-dashboard/tasks',
+      end: false,
+      badge: unreadCount > 0 ? unreadCount : undefined,
+    },
     { id: 'profile', label: 'Profile', icon: User, path: profilePath, end: false },
   ]
 
   return (
     <nav className={styles.nav} aria-label="Mobile navigation">
-      {items.map(({ id, label, icon: Icon, path, end }) => (
+      {items.map(({ id, label, icon: Icon, path, end, badge }) => (
         <NavLink key={id} to={path} end={end} className={navClass}>
           <span className={styles.iconWrap}>
             <Icon size={19} strokeWidth={2.1} />
+            {badge && <span className={styles.badge}>{badge > 99 ? '99+' : badge}</span>}
           </span>
           <span className={styles.label}>{label}</span>
         </NavLink>

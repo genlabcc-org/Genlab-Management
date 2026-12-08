@@ -367,6 +367,8 @@ function TasksPage() {
     }
     const project = form.projectId ? projectById[form.projectId] : null
     const assignee = form.assigneeId ? employeeById[form.assigneeId] : null
+    const existingTask = editingId ? tasks.find((t) => t.id === editingId) : null
+    const assigneeChanged = Boolean(form.assigneeId && form.assigneeId !== existingTask?.assigneeId)
     const payload = {
       kind: 'task',
       title: cleanTitle,
@@ -374,6 +376,9 @@ function TasksPage() {
       projectName: project?.name || '',
       assigneeId: form.assigneeId || '',
       assigneeName: assignee?.name || '',
+      ...(assigneeChanged
+        ? { assignedByRole: 'admin', assignedAt: Date.now(), seenByAssigneeAt: null }
+        : {}),
       status: form.status,
       done: form.status === 'done',
       priority: form.priority,

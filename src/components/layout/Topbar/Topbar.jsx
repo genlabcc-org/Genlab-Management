@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bell, CalendarDays, ChevronRight, Menu } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
+import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
+import { formatDate } from '../../../utils/date.js'
 import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
@@ -106,8 +108,30 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees) {
 function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, searchRef }) {
   const { isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
+  const { unreadTasks, unreadCount, markTaskSeen, markAllSeen } = useEmployeeTaskNotifications()
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const now = useNow()
+  const [notifOpen, setNotifOpen] = useState(false)
+  const notifRef = useRef(null)
+
+  useEffect(() => {
+    if (!notifOpen) return undefined
+    const onDown = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false)
+      }
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setNotifOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [notifOpen])
 
   const editMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
   const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname) || Boolean(editMatch)
@@ -179,7 +203,77 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
         {date}
       </span>
       <span className={`${styles.pill} ${styles.time}`}>{time}</span>
-      <IconButton icon={Bell} label="Notifications" />
+      <div ref={notifRef} className={styles.notifWrap}>
+        <button
+          type="button"
+          className={styles.bellBtn}
+          aria-label="Notifications"
+          aria-expanded={notifOpen}
+          onClick={() => isEmployeeRole && setNotifOpen((v) => !v)}
+        >
+          <Bell size={18} strokeWidth={2} />
+          {isEmployeeRole && unreadCount > 0 && (
+            <span className={styles.bellBadge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
+          )}
+        </button>
+
+        {isEmployeeRole && notifOpen && (
+          <div className={styles.notifPopover} role="dialog" aria-label="Task notifications">
+            <div className={styles.notifHead}>
+              <span className={styles.notifTitle}>Notifications</span>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  className={styles.notifClear}
+                  onClick={() => {
+                    markAllSeen()
+                    setNotifOpen(false)
+                  }}
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
+
+            {unreadCount === 0 ? (
+              <p className={styles.notifEmpty}>You’re all caught up.</p>
+            ) : (
+              <ul className={styles.notifList}>
+                {unreadTasks.slice(0, 6).map((task) => {
+                  const due = task.dueDate || task.date || ''
+                  return (
+                    <li key={task.id} className={styles.notifRow}>
+                      <button
+                        type="button"
+                        className={styles.notifItem}
+                        onClick={() => {
+                          markTaskSeen(task.id)
+                          setNotifOpen(false)
+                          navigate('/employee-dashboard/tasks')
+                        }}
+                      >
+                        <span className={styles.notifDot} aria-hidden="true" />
+                        <span className={styles.notifText}>
+                          <strong>{task.title || 'New task'}</strong>
+                          <small>
+                            {[
+                              'Assigned to you',
+                              task.projectName,
+                              due ? `Due ${formatDate(due)}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
     </header>
   )
 }
