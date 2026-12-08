@@ -19,7 +19,7 @@
   height: 48px;
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.12);
-  color: var(--color-white);
+  color: var(--color-ink);
   transition: background var(--transition), color var(--transition);
 }
 
@@ -31,7 +31,7 @@
 .label {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
-  color: var(--color-white);
+  color: var(--color-ink);
   text-align: center;
   white-space: nowrap;
 }
