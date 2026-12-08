@@ -475,6 +475,20 @@ function EmployeeDetailPage() {
           },
         ]
       : []),
+    ...(employee.status === 'Inactive' && (employee.noticePeriodFrom || employee.noticePeriodTo)
+      ? [
+          {
+            icon: CalendarDays,
+            label: 'Notice period',
+            value: [
+              employee.noticePeriodFrom ? formatDate(employee.noticePeriodFrom) : '',
+              employee.noticePeriodTo ? formatDate(employee.noticePeriodTo) : '',
+            ]
+              .filter(Boolean)
+              .join(' – '),
+          },
+        ]
+      : []),
     ...(employee.status === 'Inactive' && employee.exitType
       ? [
           {
