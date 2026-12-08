@@ -14,6 +14,7 @@ import {
   buildDisplayNameSuggestions,
   clientToFormValues,
   CURRENCIES,
+  CUSTOMER_TYPES,
   emptyContactPerson,
   emptyCustomerForm,
   LANGUAGES,
@@ -247,35 +248,28 @@ function ClientOnboardingPage() {
           {/* Customer Type */}
           <FieldRow
             label="Customer Type"
-            info="Select Business for organizations or Individual for standalone customers."
+            info="Select Business for organizations, Individual for standalone customers, or Edutech for educational partners."
             asFieldset
           >
             <div className={styles.radioGroup}>
-              <label htmlFor="cust-type-business" className={styles.radioOption}>
-                <input
-                  id="cust-type-business"
-                  name="customerType"
-                  type="radio"
-                  value="business"
-                  checked={values.customerType === 'business'}
-                  onChange={handleChange}
-                  className={styles.radioInput}
-                />
-                <span>Business</span>
-              </label>
-
-              <label htmlFor="cust-type-individual" className={styles.radioOption}>
-                <input
-                  id="cust-type-individual"
-                  name="customerType"
-                  type="radio"
-                  value="individual"
-                  checked={values.customerType === 'individual'}
-                  onChange={handleChange}
-                  className={styles.radioInput}
-                />
-                <span>Individual</span>
-              </label>
+              {CUSTOMER_TYPES.map((typeOption) => (
+                <label
+                  key={typeOption.value}
+                  htmlFor={`cust-type-${typeOption.value}`}
+                  className={styles.radioOption}
+                >
+                  <input
+                    id={`cust-type-${typeOption.value}`}
+                    name="customerType"
+                    type="radio"
+                    value={typeOption.value}
+                    checked={values.customerType === typeOption.value}
+                    onChange={handleChange}
+                    className={styles.radioInput}
+                  />
+                  <span>{typeOption.label}</span>
+                </label>
+              ))}
             </div>
           </FieldRow>
 

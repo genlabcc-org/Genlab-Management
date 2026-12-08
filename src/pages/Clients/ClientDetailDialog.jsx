@@ -3,6 +3,7 @@ import { Building2, Mail, MapPin, Pencil, Phone, ShieldCheck, Users, X } from 'l
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import { customerTypeMeta } from '../Onboarding/customerOnboardingConstants.js'
 import styles from './ClientsPage.module.css'
 
 function formatAddress(addr) {
@@ -71,6 +72,7 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
   const billingText = formatAddress(client?.billingAddress)
   const shippingText = formatAddress(client?.shippingAddress)
   const contactPersons = Array.isArray(client?.contactPersons) ? client.contactPersons : []
+  const typeMeta = customerTypeMeta(client?.customerType)
 
   return (
     <dialog
@@ -88,9 +90,7 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
                 {displayName}
               </h1>
               <div className={styles.dialogBadges}>
-                <Badge tone={client.customerType === 'individual' ? 'info' : 'purple'}>
-                  {client.customerType === 'individual' ? 'Individual' : 'Business'}
-                </Badge>
+                <Badge tone={typeMeta.tone}>{typeMeta.label}</Badge>
                 <Badge tone={organizationName ? 'success' : 'neutral'}>
                   <Building2 size={12} aria-hidden="true" />
                   {organizationName || 'Unassigned'}

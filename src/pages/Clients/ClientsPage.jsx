@@ -1,9 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, Building2, Eye, Mail, Pencil, Phone, Plus, Trash2, UserCheck } from 'lucide-react'
+import { Briefcase, Building2, Eye, GraduationCap, Mail, Pencil, Phone, Plus, Trash2, UserCheck } from 'lucide-react'
 import { useClients, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { deleteClient } from '../../services/db/clientsService.js'
+import {
+  CUSTOMER_TYPES,
+  customerTypeMeta,
+  normalizeCustomerType,
+} from '../Onboarding/customerOnboardingConstants.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
@@ -23,8 +28,7 @@ import styles from './ClientsPage.module.css'
 
 const TYPE_OPTIONS = [
   { value: 'all', label: 'All types' },
-  { value: 'business', label: 'Business' },
-  { value: 'individual', label: 'Individual' },
+  ...CUSTOMER_TYPES.map(({ value, label }) => ({ value, label })),
 ]
 
 function clientDisplayName(c) {
@@ -95,21 +99,19 @@ function ClientsPage() {
   }, [projects])
 
   const stats = useMemo(() => {
-    let business = 0
-    let individual = 0
+    const counts = { business: 0, individual: 0, edutech: 0 }
     let assigned = 0
     clients.forEach((c) => {
-      if (c.customerType === 'individual') individual += 1
-      else business += 1
+      counts[normalizeCustomerType(c.customerType)] += 1
       if (resolveOrgName(c)) assigned += 1
     })
-    return { total: clients.length, business, individual, assigned }
+    return { total: clients.length, ...counts, assigned }
   }, [clients, resolveOrgName])
 
   const filteredClients = useMemo(() => {
     const q = query.trim().toLowerCase()
     return clients.filter((c) => {
-      const cType = c.customerType === 'individual' ? 'individual' : 'business'
+      const cType = normalizeCustomerType(c.customerType)
       if (typeFilter !== 'all' && cType !== typeFilter) return false
 
       const orgName = resolveOrgName(c)
@@ -223,6 +225,15 @@ function ClientsPage() {
           </div>
         </div>
         <div className={styles.statCard}>
+          <span className={`${styles.statIcon} ${styles.statIconWarning}`}>
+            <GraduationCap size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.statValue}>{stats.edutech}</p>
+            <p className={styles.statLabel}>Edutech</p>
+          </div>
+        </div>
+        <div className={styles.statCard}>
           <span className={`${styles.statIcon} ${styles.statIconSuccess}`}>
             <Building2 size={18} aria-hidden="true" />
           </span>
@@ -303,7 +314,7 @@ function ClientsPage() {
                   const orgName = resolveOrgName(client)
                   const phone = clientPhone(client)
                   const clientProjects = projectsByClient.get(client.id) || []
-                  const isIndividual = client.customerType === 'individual'
+                  const typeMeta = customerTypeMeta(client.customerType)
 
                   return (
                     <tr
@@ -328,9 +339,7 @@ function ClientsPage() {
                       </td>
 
                       <td>
-                        <Badge tone={isIndividual ? 'info' : 'purple'}>
-                          {isIndividual ? 'Individual' : 'Business'}
-                        </Badge>
+                        <Badge tone={typeMeta.tone}>{typeMeta.label}</Badge>
                       </td>
 
                       <td>

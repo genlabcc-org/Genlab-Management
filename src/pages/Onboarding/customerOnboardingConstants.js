@@ -1,5 +1,19 @@
 import { isValidEmail } from '../../utils/validators.js'
 
+export const CUSTOMER_TYPES = [
+  { value: 'business', label: 'Business', tone: 'purple' },
+  { value: 'individual', label: 'Individual', tone: 'info' },
+  { value: 'edutech', label: 'Edutech', tone: 'warning' },
+]
+
+export function normalizeCustomerType(value) {
+  return CUSTOMER_TYPES.some((t) => t.value === value) ? value : 'business'
+}
+
+export function customerTypeMeta(value) {
+  return CUSTOMER_TYPES.find((t) => t.value === value) || CUSTOMER_TYPES[0]
+}
+
 export const SALUTATIONS = ['Mr.', 'Mrs.', 'Ms.', 'Miss', 'Dr.']
 
 export const CURRENCIES = [
@@ -130,7 +144,7 @@ export function clientToFormValues(client) {
   return {
     ...base,
     organizationId: client.organizationId || '',
-    customerType: client.customerType === 'individual' ? 'individual' : 'business',
+    customerType: normalizeCustomerType(client.customerType),
     salutation: client.primaryContact?.salutation || '',
     firstName: client.primaryContact?.firstName ?? (client.primaryContact ? '' : client.name || ''),
     lastName: client.primaryContact?.lastName || '',
