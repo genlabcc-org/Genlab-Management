@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
+import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createProject, deleteProject, updateProject } from '../../services/db/projectsService.js'
 import { formatDate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -39,9 +40,20 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './ProjectsPage.module.css'
 
-const STATUS_TABS = ['All', 'Active', 'Planning', 'On hold', 'Completed', 'Dropped']
 const STATUS_OPTIONS = ['Planning', 'Active', 'On hold', 'Completed', 'Dropped']
+const STATUS_FILTER_OPTIONS = [
+  { value: 'All', label: 'All statuses' },
+  { value: 'Active', label: 'Active' },
+  { value: 'Planning', label: 'Planning' },
+  { value: 'On hold', label: 'On hold' },
+  { value: 'Completed', label: 'Completed' },
+  { value: 'Dropped', label: 'Dropped' },
+]
 const PRIORITY_OPTIONS = ['High', 'Medium', 'Low']
+const PRIORITY_FILTER_OPTIONS = [
+  { value: 'all', label: 'All priorities' },
+  ...PRIORITY_OPTIONS.map((p) => ({ value: p, label: p })),
+]
 
 const statusTone = (status) => {
   if (status === 'Active') return 'success'
@@ -375,11 +387,15 @@ function PeopleMultiSelect({ employees, selectedIds, onChange, disabled = false 
 function ProjectsPage() {
   const { isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
+  const { organizations } = useOrganizations()
   const { projects, loading, error } = useProjects()
   const { clients } = useClients()
   const { tasks } = useAllTasks()
 
   const [statusFilter, setStatusFilter] = useState('All')
+  const [orgFilter, setOrgFilter] = useState('all')
+  const [clientFilter, setClientFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState('')
@@ -432,6 +448,68 @@ function ProjectsPage() {
     ]
   }, [clients])
 
+  const organizationById = useMemo(
+    () => Object.fromEntries(organizations.map((o) => [o.id, o])),
+    [organizations],
+  )
+
+  const clientByName = useMemo(() => {
+    const map = {}
+    clients.forEach((c) => {
+      const label = String(c.displayName || c.company || c.name || '').trim().toLowerCase()
+      if (label) map[label] = c
+    })
+    return map
+  }, [clients])
+
+  const organizationFilterOptions = useMemo(() => {
+    const opts = [{ value: 'all', label: 'All organizations' }]
+    const seen = new Set()
+    organizations.forEach((org) => {
+      opts.push({ value: org.id, label: org.name })
+      if (org.name) seen.add(String(org.name).trim().toLowerCase())
+    })
+    employees.forEach((emp) => {
+      const name = String(emp.organization || '').trim()
+      if (!name) return
+      const key = name.toLowerCase()
+      if (seen.has(key)) return
+      seen.add(key)
+      opts.push({ value: `name:${key}`, label: name })
+    })
+    return opts
+  }, [organizations, employees])
+
+  const recordMatchesOrg = useCallback(
+    (record, orgVal) => {
+      if (orgVal === 'all') return true
+      if (!record) return false
+      if (orgVal.startsWith('name:')) {
+        return String(record.organization || '').trim().toLowerCase() === orgVal.slice(5)
+      }
+      if (record.organizationId && record.organizationId === orgVal) return true
+      const orgName = String(organizationById[orgVal]?.name || '').trim().toLowerCase()
+      return Boolean(orgName && String(record.organization || '').trim().toLowerCase() === orgName)
+    },
+    [organizationById],
+  )
+
+  const clientFilterOptions = useMemo(() => {
+    const names = new Set()
+    clients.forEach((c) => {
+      const label = c.displayName || c.company || c.name
+      if (label) names.add(label)
+    })
+    projects.forEach((p) => {
+      if (p.client) names.add(p.client)
+    })
+    return [
+      { value: 'all', label: 'All clients' },
+      { value: '__internal__', label: 'Internal / No client' },
+      ...[...names].sort().map((label) => ({ value: label, label })),
+    ]
+  }, [clients, projects])
+
   const taskStatsByProject = useMemo(() => {
     const map = new Map()
     tasks.forEach((t) => {
@@ -449,16 +527,56 @@ function ProjectsPage() {
     return projects.filter((p) => {
       const st = p.status || 'Active'
       if (statusFilter !== 'All' && st !== statusFilter) return false
+      if (priorityFilter !== 'all' && (p.priority || 'Medium') !== priorityFilter) return false
+
+      if (clientFilter === '__internal__') {
+        if (String(p.client || '').trim()) return false
+      } else if (clientFilter !== 'all' && String(p.client || '').trim() !== clientFilter) {
+        return false
+      }
+
+      const memberIds = resolveProjectMemberIds(p)
+
+      if (orgFilter !== 'all') {
+        const clientRec = p.client ? clientByName[String(p.client).trim().toLowerCase()] : null
+        const memberOrgMatch = memberIds.some((id) => recordMatchesOrg(employeeById[id], orgFilter))
+        const clientOrgMatch = recordMatchesOrg(clientRec, orgFilter)
+        if (!memberOrgMatch && !clientOrgMatch) return false
+      }
+
       if (!q) return true
       const lead = p.leadId ? employeeById[p.leadId] : null
-      const memberNames = resolveProjectMemberIds(p)
+      const memberNames = memberIds
         .map((id) => employeeById[id]?.name)
         .filter(Boolean)
       return [p.name, p.client, p.description, lead?.name, ...memberNames, st].some((v) =>
         String(v || '').toLowerCase().includes(q),
       )
     })
-  }, [projects, statusFilter, query, employeeById])
+  }, [
+    projects,
+    statusFilter,
+    orgFilter,
+    clientFilter,
+    priorityFilter,
+    query,
+    employeeById,
+    clientByName,
+    recordMatchesOrg,
+  ])
+
+  const hasExtraFilters =
+    statusFilter !== 'All' ||
+    orgFilter !== 'all' ||
+    clientFilter !== 'all' ||
+    priorityFilter !== 'all'
+
+  const clearFilters = () => {
+    setStatusFilter('All')
+    setOrgFilter('all')
+    setClientFilter('all')
+    setPriorityFilter('all')
+  }
 
   const openCreate = () => {
     setEditingId('')
@@ -613,22 +731,40 @@ function ProjectsPage() {
       )}
 
       <div className={styles.toolbar}>
-        <div className={styles.tabs} role="tablist" aria-label="Filter projects by status">
-          {STATUS_TABS.map((tab) => {
-            const active = statusFilter === tab
-            return (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`${styles.tab} ${active ? styles.tabActive : ''}`}
-                onClick={() => setStatusFilter(tab)}
-              >
-                {tab}
-              </button>
-            )
-          })}
+        <div className={styles.filters}>
+          <SelectInput
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={STATUS_FILTER_OPTIONS}
+            className={styles.filterSelect}
+          />
+          <SelectInput
+            aria-label="Filter by organization"
+            value={orgFilter}
+            onChange={(e) => setOrgFilter(e.target.value)}
+            options={organizationFilterOptions}
+            className={styles.filterSelect}
+          />
+          <SelectInput
+            aria-label="Filter by client"
+            value={clientFilter}
+            onChange={(e) => setClientFilter(e.target.value)}
+            options={clientFilterOptions}
+            className={styles.filterSelect}
+          />
+          <SelectInput
+            aria-label="Filter by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            options={PRIORITY_FILTER_OPTIONS}
+            className={styles.filterSelect}
+          />
+          {hasExtraFilters && (
+            <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+              Clear
+            </button>
+          )}
         </div>
         <span className={styles.countMeta}>
           {filtered.length} {filtered.length === 1 ? 'project' : 'projects'}

@@ -33,15 +33,6 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './TasksPage.module.css'
 
-const STATUS_TABS = [
-  { id: 'all', label: 'All' },
-  { id: 'todo', label: 'To do' },
-  { id: 'in-progress', label: 'In progress' },
-  { id: 'on-hold', label: 'On hold' },
-  { id: 'done', label: 'Done' },
-  { id: 'dropped', label: 'Dropped' },
-]
-
 const STATUS_OPTIONS = [
   { value: 'todo', label: 'To do' },
   { value: 'in-progress', label: 'In progress' },
@@ -49,6 +40,8 @@ const STATUS_OPTIONS = [
   { value: 'done', label: 'Done' },
   { value: 'dropped', label: 'Dropped' },
 ]
+
+const STATUS_FILTER = [{ value: 'all', label: 'All statuses' }, ...STATUS_OPTIONS]
 
 const statusClassKey = (status) => {
   if (status === 'in-progress') return 'statusProgress'
@@ -415,6 +408,21 @@ function TasksPage() {
     }
   }
 
+  const hasFilters =
+    statusFilter !== 'all' ||
+    orgFilter !== 'all' ||
+    assigneeFilter !== 'all' ||
+    projectFilter !== 'all' ||
+    priorityFilter !== 'all'
+
+  const clearFilters = () => {
+    setStatusFilter('all')
+    setOrgFilter('all')
+    setAssigneeFilter('all')
+    setProjectFilter('all')
+    setPriorityFilter('all')
+  }
+
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
@@ -435,25 +443,14 @@ function TasksPage() {
 
       <section className={styles.card}>
         <div className={styles.toolbar}>
-          <div className={styles.tabs} role="tablist" aria-label="Filter tasks by status">
-            {STATUS_TABS.map((tab) => {
-              const active = statusFilter === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`${styles.tab} ${active ? styles.tabActive : ''}`}
-                  onClick={() => setStatusFilter(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
-
           <div className={styles.filters}>
+            <SelectInput
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={STATUS_FILTER}
+              className={styles.filterSelect}
+            />
             <SelectInput
               aria-label="Filter by organization"
               value={orgFilter}
@@ -482,7 +479,15 @@ function TasksPage() {
               options={PRIORITY_FILTER}
               className={styles.filterSelect}
             />
+            {hasFilters && (
+              <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+                Clear
+              </button>
+            )}
           </div>
+          <span className={styles.countMeta}>
+            {filtered.length} {filtered.length === 1 ? 'task' : 'tasks'}
+          </span>
         </div>
 
         {loading || error ? (
