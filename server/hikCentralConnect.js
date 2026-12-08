@@ -19,11 +19,22 @@ let tokenCache = {
 
 export function resolveHccCredentials(config = {}) {
   loadLocalEnv()
-  const appKey = String(config.appKey || process.env.HIK_CLOUD_APP_KEY || '').trim()
-  const secretKey = String(config.secretKey || process.env.HIK_CLOUD_SECRET_KEY || '').trim()
-  const domain = String(config.cloudApiDomain || process.env.HIK_CLOUD_DOMAIN || DEFAULT_HCC_DOMAIN)
+  const appKey = String(
+    config.appKey || process.env.HIK_CLOUD_APP_KEY || process.env.HIKCLOUD_APP_KEY || '',
+  ).trim()
+  const secretKey = String(
+    config.secretKey || process.env.HIK_CLOUD_SECRET_KEY || process.env.HIKCLOUD_SECRET_KEY || '',
+  ).trim()
+  const rawDomain = String(
+    config.cloudApiDomain ||
+      process.env.HIK_CLOUD_DOMAIN ||
+      process.env.HIKCLOUD_HOST ||
+      DEFAULT_HCC_DOMAIN,
+  )
     .trim()
     .replace(/\/+$/, '')
+  const domain =
+    rawDomain && !/^https?:\/\//i.test(rawDomain) ? `https://${rawDomain}` : rawDomain
 
   return {
     enabled: Boolean(appKey && secretKey),
