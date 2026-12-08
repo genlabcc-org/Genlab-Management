@@ -9,6 +9,8 @@ import EmployeeDetailPage from './pages/EmployeeDetail/EmployeeDetailPage.jsx'
 import EmployeeOnboardingPage from './pages/Onboarding/EmployeeOnboardingPage.jsx'
 import ClientOnboardingPage from './pages/Onboarding/ClientOnboardingPage.jsx'
 import ClientsPage from './pages/Clients/ClientsPage.jsx'
+import LeadsPage from './pages/Leads/LeadsPage.jsx'
+import DealsPage from './pages/Deals/DealsPage.jsx'
 import ServicesCatalogPage from './pages/Services/ServicesCatalogPage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
 import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
@@ -71,7 +73,8 @@ function App() {
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/onboarding/client" element={<ClientOnboardingPage />} />
             <Route path="/onboarding/client/:id/edit" element={<ClientOnboardingPage />} />
-            <Route path="/leads" element={<ComingSoonPage />} />
+            <Route path="/leads" element={<LeadsPage />} />
+            <Route path="/deals" element={<DealsPage />} />
             <Route path="/services" element={<ServicesCatalogPage />} />
             <Route path="/quotes" element={<ComingSoonPage />} />
             <Route path="/invoices" element={<ComingSoonPage />} />

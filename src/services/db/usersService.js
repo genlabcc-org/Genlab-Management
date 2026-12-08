@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js'
+import { PERMISSIONS_VERSION } from '../../constants/permissions.js'
 import { logActivity } from './activityLogsService.js'
 import { TABLES, assertOk, notifyTable, subscribeTable } from './supabaseDb.js'
 
@@ -107,6 +108,10 @@ export async function saveUserProfile(user, accountRole) {
     existingData.permissions !== undefined
       ? existingData.permissions
       : preCreatedRows[0]?.data?.permissions
+  const inheritedPermissionsVersion =
+    existingData.permissions !== undefined
+      ? existingData.permissionsVersion
+      : preCreatedRows[0]?.data?.permissionsVersion
   const storedRole =
     existingData.role === 'admin' || preCreatedAdmin || accountRole === 'admin'
       ? 'admin'
@@ -123,6 +128,9 @@ export async function saveUserProfile(user, accountRole) {
         provider: user.provider,
         role: storedRole,
         ...(inheritedPermissions !== undefined ? { permissions: inheritedPermissions } : {}),
+        ...(inheritedPermissionsVersion !== undefined
+          ? { permissionsVersion: inheritedPermissionsVersion }
+          : {}),
         lastLoginAt: Date.now(),
       },
       updated_at: new Date().toISOString(),
@@ -207,11 +215,11 @@ export async function updateUserRole(id, role) {
   })
 }
 
-export async function updateUserPermissions(id, permissions) {
+export async function updateUserPermissions(id, permissions, permissionsVersion = PERMISSIONS_VERSION) {
   const existingRow = assertOk(
     await supabase.from(TABLES.users).select('data').eq('id', id).maybeSingle(),
   )
-  const merged = { ...(existingRow?.data || {}), permissions }
+  const merged = { ...(existingRow?.data || {}), permissions, permissionsVersion }
   assertOk(
     await supabase
       .from(TABLES.users)

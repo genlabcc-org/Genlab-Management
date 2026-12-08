@@ -130,6 +130,7 @@ export function SelectOrTypeCombobox({
   placeholder = 'Select or type to add',
   emptyMessage = 'Type a custom value above',
   ariaLabel = 'Suggestions',
+  autoComplete,
   required = false,
   onChange,
   invalid = false,
@@ -155,10 +156,33 @@ export function SelectOrTypeCombobox({
     }
   }, [open])
 
-  const filtered = options.filter(
-    (opt) => !value.trim() || opt.toLowerCase().includes(value.trim().toLowerCase()),
-  )
-  const visibleOptions = filtered.length ? filtered : options
+  const normalizedOptions = options
+    .map((opt) =>
+      typeof opt === 'string'
+        ? { value: opt, label: opt, sublabel: '' }
+        : {
+            value: String(opt?.value ?? opt?.label ?? ''),
+            label: String(opt?.label ?? opt?.value ?? ''),
+            sublabel: opt?.sublabel ? String(opt.sublabel) : '',
+          },
+    )
+    .filter((opt) => opt.value)
+
+  const trimmed = value.trim().toLowerCase()
+  const exactMatch =
+    Boolean(trimmed) &&
+    normalizedOptions.some(
+      (opt) => opt.value.toLowerCase() === trimmed || opt.label.toLowerCase() === trimmed,
+    )
+  const filtered =
+    !trimmed || exactMatch
+      ? normalizedOptions
+      : normalizedOptions.filter(
+          (opt) =>
+            opt.label.toLowerCase().includes(trimmed) ||
+            opt.sublabel.toLowerCase().includes(trimmed),
+        )
+  const visibleOptions = filtered.length ? filtered : normalizedOptions
 
   const pickOption = (nextVal) => {
     onChange({ target: { name, value: nextVal } })
@@ -166,13 +190,20 @@ export function SelectOrTypeCombobox({
   }
 
   return (
-    <div ref={wrapRef} className={styles.comboWrap}>
+    <div
+      ref={wrapRef}
+      className={styles.comboWrap}
+      onBlur={(e) => {
+        if (!wrapRef.current?.contains(e.relatedTarget)) setOpen(false)
+      }}
+    >
       <div className={`${styles.comboBox} ${invalid ? styles.controlInvalid : ''}`}>
         <input
           id={id}
           name={name}
           type="text"
           role="combobox"
+          autoComplete={autoComplete}
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listId}
@@ -183,7 +214,7 @@ export function SelectOrTypeCombobox({
           value={value}
           onChange={onChange}
           onFocus={() => {
-            if (options.length) setOpen(true)
+            if (normalizedOptions.length) setOpen(true)
           }}
           className={styles.comboInput}
         />
@@ -206,15 +237,18 @@ export function SelectOrTypeCombobox({
         <ul id={listId} role="listbox" aria-label={ariaLabel} className={styles.comboMenu}>
           {visibleOptions.length ? (
             visibleOptions.map((opt) => {
-              const isSelected = opt === value
+              const isSelected = opt.value === value
               return (
-                <li key={opt} role="option" aria-selected={isSelected}>
+                <li key={opt.value} role="option" aria-selected={isSelected}>
                   <button
                     type="button"
-                    onClick={() => pickOption(opt)}
+                    onClick={() => pickOption(opt.value)}
                     className={`${styles.comboOption} ${isSelected ? styles.comboOptionActive : ''}`}
                   >
-                    <span>{opt}</span>
+                    <span className={styles.comboOptionMain}>
+                      <span>{opt.label}</span>
+                      {opt.sublabel && <span className={styles.comboOptionSub}>{opt.sublabel}</span>}
+                    </span>
                     {isSelected && <Check size={14} aria-hidden="true" />}
                   </button>
                 </li>

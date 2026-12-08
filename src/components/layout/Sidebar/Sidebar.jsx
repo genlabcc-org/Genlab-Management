@@ -15,6 +15,7 @@ import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useUsers } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
+import { normalizePermissions } from '../../../constants/permissions.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import ConfirmDialog from '../../common/ConfirmDialog/ConfirmDialog.jsx'
 import Logo from '../../common/Logo/Logo.jsx'
@@ -44,10 +45,14 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     const userDoc =
       users.find((u) => u.id === user?.id) ||
       (email ? users.find((u) => String(u.email || '').trim().toLowerCase() === email) : null)
-    if (Array.isArray(userDoc?.permissions)) return userDoc.permissions
-    if (Array.isArray(me?.permissions)) return me.permissions
+    if (Array.isArray(userDoc?.permissions)) {
+      return normalizePermissions(userDoc.permissions, userDoc.permissionsVersion)
+    }
+    if (Array.isArray(me?.permissions)) {
+      return normalizePermissions(me.permissions, me.permissionsVersion)
+    }
     return null
-  }, [users, user?.id, user?.email, me?.permissions])
+  }, [users, user?.id, user?.email, me?.permissions, me?.permissionsVersion])
 
   const adminNavItems = useMemo(() => {
     const base = !Array.isArray(myPermissions)

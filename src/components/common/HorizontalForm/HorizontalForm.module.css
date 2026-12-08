@@ -221,6 +221,22 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.comboOptionMain {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.comboOptionSub {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-muted);
+}
+
 .comboEmpty {
   padding: 10px 12px;
   font-size: var(--font-size-xs);

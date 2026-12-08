@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Building2, Mail, RotateCcw } from 'lucide-react'
-import { useClients } from '../../hooks/useCollections.js'
+import { useClients, useDeals } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createClient, updateClient } from '../../services/db/clientsService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -22,7 +22,12 @@ import {
   tabForErrorKey,
   validateCustomerForm,
 } from './customerOnboardingConstants.js'
-import { DisplayNameCombobox, FieldRow, PhoneSplitInput } from './CustomerFormControls.jsx'
+import {
+  CompanyNameCombobox,
+  DisplayNameCombobox,
+  FieldRow,
+  PhoneSplitInput,
+} from './CustomerFormControls.jsx'
 import CustomerTabPanels from './CustomerTabPanels.jsx'
 import styles from './ClientOnboardingPage.module.css'
 
@@ -47,6 +52,7 @@ function ClientOnboardingPage() {
   const isEditMode = Boolean(editId)
   const navigate = useNavigate()
   const { clients } = useClients()
+  const { deals, loading: dealsLoading } = useDeals()
   const { organizations, loading: orgsLoading, error: orgsError } = useOrganizations()
   const editingClient = useMemo(
     () => (editId ? clients.find((c) => c.id === editId) || null : null),
@@ -80,6 +86,32 @@ function ClientOnboardingPage() {
     [organizations],
   )
 
+  const dealCompanyOptions = useMemo(() => {
+    const orgMap = new Map(organizations.map((o) => [o.id, o.name]))
+    const sorted = [...deals].sort((a, b) => {
+      if (!values.organizationId) return 0
+      const aMatch = a.organizationId === values.organizationId ? 0 : 1
+      const bMatch = b.organizationId === values.organizationId ? 0 : 1
+      return aMatch - bMatch
+    })
+    const seen = new Set()
+    const options = []
+    sorted.forEach((deal) => {
+      const name = String(deal.companyName || deal.clientName || '').trim()
+      if (!name) return
+      const key = name.toLowerCase()
+      if (seen.has(key)) return
+      seen.add(key)
+      const orgName = (deal.organizationId && orgMap.get(deal.organizationId)) || deal.organization || ''
+      options.push({
+        value: name,
+        label: name,
+        sublabel: [orgName, deal.status].filter(Boolean).join(' · '),
+      })
+    })
+    return options
+  }, [deals, organizations, values.organizationId])
+
   const displayNameOptions = useMemo(
     () =>
       buildDisplayNameSuggestions({
@@ -97,6 +129,41 @@ function ClientOnboardingPage() {
     setValues((prev) => ({ ...prev, [name]: nextValue }))
     setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
   }, [])
+
+  const handleCompanyNameChange = useCallback(
+    (event) => {
+      const nextValue = event.target.value
+      const trimmed = nextValue.trim()
+      const matchedDeal = trimmed
+        ? deals.find(
+            (d) =>
+              String(d.companyName || d.clientName || '')
+                .trim()
+                .toLowerCase() === trimmed.toLowerCase(),
+          )
+        : null
+      const matchedOrgId =
+        matchedDeal?.organizationId &&
+        organizations.some((o) => o.id === matchedDeal.organizationId)
+          ? matchedDeal.organizationId
+          : ''
+
+      setValues((prev) => ({
+        ...prev,
+        companyName: nextValue,
+        organizationId: prev.organizationId || matchedOrgId,
+      }))
+      setErrors((prev) => {
+        if (!prev.companyName && !(matchedOrgId && prev.organizationId)) return prev
+        return {
+          ...prev,
+          ...(prev.companyName ? { companyName: undefined } : {}),
+          ...(matchedOrgId && prev.organizationId ? { organizationId: undefined } : {}),
+        }
+      })
+    },
+    [deals, organizations],
+  )
 
   const handleAddressChange = useCallback((scope, field, value) => {
     setValues((prev) => ({
@@ -310,14 +377,29 @@ function ClientOnboardingPage() {
           </FieldRow>
 
           {/* Company Name */}
-          <FieldRow label="Company Name" htmlFor="cust-companyName">
-            <TextInput
+          <FieldRow
+            label="Company Name"
+            htmlFor="cust-companyName"
+            info="Select a saved deal company name or type a custom company name."
+          >
+            <CompanyNameCombobox
               id="cust-companyName"
               name="companyName"
-              autoComplete="organization"
-              placeholder="Enter company name"
               value={values.companyName}
-              onChange={handleChange}
+              options={dealCompanyOptions}
+              onChange={handleCompanyNameChange}
+              placeholder={
+                dealsLoading
+                  ? 'Loading saved deals…'
+                  : dealCompanyOptions.length
+                    ? 'Select from saved deals or enter company name'
+                    : 'Enter company name'
+              }
+              emptyMessage={
+                dealsLoading
+                  ? 'Loading saved deals…'
+                  : 'No saved deals yet — type a company name above'
+              }
             />
           </FieldRow>
 

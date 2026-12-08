@@ -77,6 +77,22 @@ create table if not exists public.catalog_items (
   updated_at timestamptz not null default now()
 );
 
+-- 7b. Leads
+create table if not exists public.leads (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 7c. Deals
+create table if not exists public.deals (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- 7. Personal Tasks (scoped per Firebase Auth uid)
 create table if not exists public.tasks (
   id text primary key,
@@ -110,6 +126,8 @@ alter table public.clients enable row level security;
 alter table public.organizations enable row level security;
 alter table public.activity_logs enable row level security;
 alter table public.catalog_items enable row level security;
+alter table public.leads enable row level security;
+alter table public.deals enable row level security;
 alter table public.tasks enable row level security;
 alter table public.leave_requests enable row level security;
 
@@ -117,7 +135,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
   loop
     execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
     execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
@@ -140,6 +158,8 @@ grant select, insert, update, delete on table
   public.organizations,
   public.activity_logs,
   public.catalog_items,
+  public.leads,
+  public.deals,
   public.tasks
 to anon, authenticated;
 
@@ -148,7 +168,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);

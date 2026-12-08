@@ -3,6 +3,8 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeCatalogItems } from '../services/db/catalogService.js'
+import { subscribeLeads } from '../services/db/leadsService.js'
+import { subscribeDeals } from '../services/db/dealsService.js'
 import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { subscribeUsers } from '../services/db/usersService.js'
@@ -26,6 +28,18 @@ export function useCatalogItems() {
   const { data, loading, error } = useSubscription(subscribeCatalogItems)
   const items = useMemo(() => [...data].sort(byNewest), [data])
   return { items, loading, error }
+}
+
+export function useLeads() {
+  const { data, loading, error } = useSubscription(subscribeLeads)
+  const leads = useMemo(() => [...data].sort(byNewest), [data])
+  return { leads, loading, error }
+}
+
+export function useDeals() {
+  const { data, loading, error } = useSubscription(subscribeDeals)
+  const deals = useMemo(() => [...data].sort(byNewest), [data])
+  return { deals, loading, error }
 }
 
 export function useLeaveRequests() {

@@ -15,6 +15,7 @@ import { isValidEmail } from '../../utils/validators.js'
 import {
   ACCESS_PRESETS,
   MODULE_GROUPS,
+  PERMISSIONS_VERSION,
   resolvePermissionIds,
 } from '../../constants/permissions.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
@@ -76,6 +77,7 @@ function SettingsPage() {
         designation: emp.role || '',
         status: emp.status || 'Active',
         permissions: Array.isArray(emp.permissions) ? emp.permissions : null,
+        permissionsVersion: emp.permissionsVersion || 0,
         lastLoginAt: 0,
       }
       list.push(entry)
@@ -91,7 +93,10 @@ function SettingsPage() {
         matched.lastLoginAt = u.lastLoginAt || matched.lastLoginAt
         if (!matched.photoURL && u.photoURL) matched.photoURL = u.photoURL
         if (u.role === 'admin' || u.role === 'employee') matched.accountRole = u.role
-        if (Array.isArray(u.permissions)) matched.permissions = u.permissions
+        if (Array.isArray(u.permissions)) {
+          matched.permissions = u.permissions
+          matched.permissionsVersion = u.permissionsVersion || 0
+        }
       } else {
         const entry = {
           key: `usr:${u.id}`,
@@ -106,6 +111,7 @@ function SettingsPage() {
           designation: u.role === 'employee' ? 'Employee' : 'Admin',
           status: 'Active',
           permissions: Array.isArray(u.permissions) ? u.permissions : null,
+          permissionsVersion: u.permissionsVersion || 0,
           lastLoginAt: u.lastLoginAt || 0,
         }
         list.push(entry)
@@ -219,7 +225,9 @@ function SettingsPage() {
 
   const openAccessPanel = (item) => {
     setSelectedUserKey(item.key)
-    setDraftPermissions(resolvePermissionIds(item.permissions, item.accountRole))
+    setDraftPermissions(
+      resolvePermissionIds(item.permissions, item.accountRole, item.permissionsVersion),
+    )
   }
 
   const closeAccessPanel = () => {
@@ -247,9 +255,18 @@ function SettingsPage() {
     setSavingAccess(true)
     try {
       const updates = []
-      if (selectedUser.userId) updates.push(updateUserPermissions(selectedUser.userId, draftPermissions))
+      if (selectedUser.userId) {
+        updates.push(
+          updateUserPermissions(selectedUser.userId, draftPermissions, PERMISSIONS_VERSION),
+        )
+      }
       if (selectedUser.employeeId) {
-        updates.push(updateEmployee(selectedUser.employeeId, { permissions: draftPermissions }))
+        updates.push(
+          updateEmployee(selectedUser.employeeId, {
+            permissions: draftPermissions,
+            permissionsVersion: PERMISSIONS_VERSION,
+          }),
+        )
       }
       await Promise.all(updates)
       setToast(`Updated access permissions for ${selectedUser.name}.`)
@@ -360,7 +377,13 @@ function SettingsPage() {
               disabled={savingKey === selectedUser.key}
               onClick={async () => {
                 await handleRoleChange(selectedUser, 'admin')
-                setDraftPermissions(resolvePermissionIds(selectedUser.permissions, 'admin'))
+                setDraftPermissions(
+                  resolvePermissionIds(
+                    selectedUser.permissions,
+                    'admin',
+                    selectedUser.permissionsVersion,
+                  ),
+                )
               }}
             >
               {savingKey === selectedUser.key ? 'Updating…' : 'Give Admin access'}
