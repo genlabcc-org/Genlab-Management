@@ -93,11 +93,11 @@ export function emptyContactPerson() {
   return {
     id: crypto.randomUUID(),
     salutation: '',
-    firstName: '',
-    lastName: '',
-    email: '',
-    workPhone: '',
+    name: '',
+    department: '',
+    designation: '',
     mobile: '',
+    email: '',
   }
 }
 
@@ -133,11 +133,11 @@ export function clientToFormValues(client) {
     ? client.contactPersons.map((p) => ({
         id: p.id || crypto.randomUUID(),
         salutation: p.salutation || '',
-        firstName: p.firstName || '',
-        lastName: p.lastName || '',
+        name: p.name ?? [p.firstName, p.lastName].filter(Boolean).join(' '),
+        department: p.department || '',
+        designation: p.designation || '',
+        mobile: p.mobile || p.workPhone || '',
         email: p.email || '',
-        workPhone: p.workPhone || '',
-        mobile: p.mobile || '',
       }))
     : [emptyContactPerson()]
 
@@ -210,14 +210,11 @@ export function validateCustomerForm(values, { requireOrganization = false } = {
   }
 
   values.contactPersons.forEach((person, index) => {
-    if (person.email.trim() && !isValidEmail(person.email)) {
-      errors[`contactEmail_${index}`] = 'Enter a valid contact email address.'
-    }
-    if (person.workPhone.trim() && !PHONE_PATTERN.test(person.workPhone.trim())) {
-      errors[`contactWorkPhone_${index}`] = 'Enter a valid work phone.'
-    }
     if (person.mobile.trim() && !PHONE_PATTERN.test(person.mobile.trim())) {
       errors[`contactMobile_${index}`] = 'Enter a valid mobile number.'
+    }
+    if (person.email.trim() && !isValidEmail(person.email)) {
+      errors[`contactEmail_${index}`] = 'Enter a valid contact email address.'
     }
   })
 
@@ -248,13 +245,13 @@ export function buildClientPayload(values, organizations = []) {
   const contactPersons = values.contactPersons
     .map((p) => ({
       salutation: p.salutation.trim(),
-      firstName: p.firstName.trim(),
-      lastName: p.lastName.trim(),
-      email: p.email.trim().toLowerCase(),
-      workPhone: p.workPhone.trim(),
+      name: p.name.trim(),
+      department: p.department.trim(),
+      designation: p.designation.trim(),
       mobile: p.mobile.trim(),
+      email: p.email.trim().toLowerCase(),
     }))
-    .filter((p) => p.firstName || p.lastName || p.email || p.workPhone || p.mobile)
+    .filter((p) => p.name || p.department || p.designation || p.mobile || p.email)
 
   return {
     // Top-level compatibility fields used by dashboard cards and project assignment

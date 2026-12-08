@@ -33,10 +33,10 @@ function fieldIdForErrorKey(key) {
   if (key === 'workPhone') return 'cust-workPhone'
   if (key === 'mobile') return 'cust-mobile'
   if (key === 'pan') return 'cust-pan'
-  const match = /^contact(Email|WorkPhone|Mobile)_(\d+)$/.exec(key)
+  const match = /^contact(Email|Mobile)_(\d+)$/.exec(key)
   if (match) {
     const [, field, index] = match
-    const map = { Email: 'email', WorkPhone: 'work', Mobile: 'mobile' }
+    const map = { Email: 'email', Mobile: 'mobile' }
     return `cp-${map[field]}-${index}`
   }
   return null
@@ -121,7 +121,6 @@ function ClientOnboardingPage() {
     }))
     const errKeyMap = {
       email: `contactEmail_${index}`,
-      workPhone: `contactWorkPhone_${index}`,
       mobile: `contactMobile_${index}`,
     }
     const errKey = errKeyMap[field]
