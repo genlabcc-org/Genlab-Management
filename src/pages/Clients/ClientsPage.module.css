@@ -18,7 +18,7 @@
 /* Stats strip */
 .statsGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: var(--space-3);
 }
 
@@ -55,6 +55,11 @@
 .statIconSuccess {
   background: var(--color-success-soft);
   color: var(--color-success);
+}
+
+.statIconWarning {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
 }
 
 .statValue {

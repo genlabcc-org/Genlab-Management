@@ -305,7 +305,6 @@ function CustomerTabPanels({
           <div className={styles.contactList}>
             {values.contactPersons.map((person, index) => {
               const emailErr = errors[`contactEmail_${index}`]
-              const workErr = errors[`contactWorkPhone_${index}`]
               const mobileErr = errors[`contactMobile_${index}`]
 
               return (
@@ -341,62 +340,41 @@ function CustomerTabPanels({
                     </div>
 
                     <div className={styles.addressRow}>
-                      <label htmlFor={`cp-first-${index}`} className={styles.subLabel}>
-                        First Name
+                      <label htmlFor={`cp-name-${index}`} className={styles.subLabel}>
+                        Name
                       </label>
                       <TextInput
-                        id={`cp-first-${index}`}
-                        placeholder="First Name"
-                        value={person.firstName}
-                        onChange={(e) => onContactChange(index, 'firstName', e.target.value)}
+                        id={`cp-name-${index}`}
+                        placeholder="Full Name"
+                        autoComplete="name"
+                        value={person.name}
+                        onChange={(e) => onContactChange(index, 'name', e.target.value)}
                       />
                     </div>
 
                     <div className={styles.addressRow}>
-                      <label htmlFor={`cp-last-${index}`} className={styles.subLabel}>
-                        Last Name
+                      <label htmlFor={`cp-department-${index}`} className={styles.subLabel}>
+                        Department
                       </label>
                       <TextInput
-                        id={`cp-last-${index}`}
-                        placeholder="Last Name"
-                        value={person.lastName}
-                        onChange={(e) => onContactChange(index, 'lastName', e.target.value)}
+                        id={`cp-department-${index}`}
+                        placeholder="Department"
+                        value={person.department}
+                        onChange={(e) => onContactChange(index, 'department', e.target.value)}
                       />
                     </div>
 
                     <div className={styles.addressRow}>
-                      <label htmlFor={`cp-email-${index}`} className={styles.subLabel}>
-                        Email Address
+                      <label htmlFor={`cp-designation-${index}`} className={styles.subLabel}>
+                        Designation
                       </label>
                       <TextInput
-                        id={`cp-email-${index}`}
-                        type="email"
-                        inputMode="email"
-                        autoCorrect="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        placeholder="name@company.com"
-                        value={person.email}
-                        onChange={(e) => onContactChange(index, 'email', e.target.value)}
-                        invalid={Boolean(emailErr)}
+                        id={`cp-designation-${index}`}
+                        placeholder="Designation"
+                        autoComplete="organization-title"
+                        value={person.designation}
+                        onChange={(e) => onContactChange(index, 'designation', e.target.value)}
                       />
-                      {emailErr && <p className={styles.errorText}>{emailErr}</p>}
-                    </div>
-
-                    <div className={styles.addressRow}>
-                      <label htmlFor={`cp-work-${index}`} className={styles.subLabel}>
-                        Work Phone
-                      </label>
-                      <TextInput
-                        id={`cp-work-${index}`}
-                        type="tel"
-                        inputMode="tel"
-                        placeholder="Work Phone"
-                        value={person.workPhone}
-                        onChange={(e) => onContactChange(index, 'workPhone', e.target.value)}
-                        invalid={Boolean(workErr)}
-                      />
-                      {workErr && <p className={styles.errorText}>{workErr}</p>}
                     </div>
 
                     <div className={styles.addressRow}>
@@ -413,6 +391,25 @@ function CustomerTabPanels({
                         invalid={Boolean(mobileErr)}
                       />
                       {mobileErr && <p className={styles.errorText}>{mobileErr}</p>}
+                    </div>
+
+                    <div className={styles.addressRow}>
+                      <label htmlFor={`cp-email-${index}`} className={styles.subLabel}>
+                        Email
+                      </label>
+                      <TextInput
+                        id={`cp-email-${index}`}
+                        type="email"
+                        inputMode="email"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        placeholder="name@company.com"
+                        value={person.email}
+                        onChange={(e) => onContactChange(index, 'email', e.target.value)}
+                        invalid={Boolean(emailErr)}
+                      />
+                      {emailErr && <p className={styles.errorText}>{emailErr}</p>}
                     </div>
                   </div>
                 </div>

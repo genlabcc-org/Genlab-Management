@@ -3,6 +3,7 @@ import { Building2, Mail, MapPin, Pencil, Phone, ShieldCheck, Users, X } from 'l
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import { customerTypeMeta } from '../Onboarding/customerOnboardingConstants.js'
 import styles from './ClientsPage.module.css'
 
 function formatAddress(addr) {
@@ -71,6 +72,7 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
   const billingText = formatAddress(client?.billingAddress)
   const shippingText = formatAddress(client?.shippingAddress)
   const contactPersons = Array.isArray(client?.contactPersons) ? client.contactPersons : []
+  const typeMeta = customerTypeMeta(client?.customerType)
 
   return (
     <dialog
@@ -88,9 +90,7 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
                 {displayName}
               </h1>
               <div className={styles.dialogBadges}>
-                <Badge tone={client.customerType === 'individual' ? 'info' : 'purple'}>
-                  {client.customerType === 'individual' ? 'Individual' : 'Business'}
-                </Badge>
+                <Badge tone={typeMeta.tone}>{typeMeta.label}</Badge>
                 <Badge tone={organizationName ? 'success' : 'neutral'}>
                   <Building2 size={12} aria-hidden="true" />
                   {organizationName || 'Unassigned'}
@@ -213,12 +213,19 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
                 </h2>
                 <ul className={styles.subList}>
                   {contactPersons.map((cp, idx) => {
-                    const cpName = [cp.salutation, cp.firstName, cp.lastName].filter(Boolean).join(' ')
+                    const cpName = [cp.salutation, cp.name || cp.firstName, cp.lastName]
+                      .filter(Boolean)
+                      .join(' ')
+                    const roleMeta = [cp.designation, cp.department].filter(Boolean).join(' · ')
+                    const reachMeta = [cp.mobile || cp.workPhone, cp.email].filter(Boolean).join(' · ')
                     return (
                       <li key={cp.id || idx} className={styles.subListItem}>
-                        <strong>{cpName || `Contact ${idx + 1}`}</strong>
+                        <div>
+                          <strong>{cpName || `Contact ${idx + 1}`}</strong>
+                          {roleMeta && <p className={styles.subListMeta}>{roleMeta}</p>}
+                        </div>
                         <span className={styles.subListMeta}>
-                          {[cp.email, cp.workPhone, cp.mobile].filter(Boolean).join(' · ') || 'No contact info'}
+                          {reachMeta || 'No contact info'}
                         </span>
                       </li>
                     )
