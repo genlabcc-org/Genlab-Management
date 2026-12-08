@@ -60,12 +60,21 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
 
   const [employeeId, setEmployeeId] = useState(initialEmployeeId)
   const [lastWorkingDay, setLastWorkingDay] = useState(today)
+  const [noticePeriodFrom, setNoticePeriodFrom] = useState('')
+  const [noticePeriodTo, setNoticePeriodTo] = useState('')
   const [exitType, setExitType] = useState('Resignation')
   const [exitNotes, setExitNotes] = useState('')
   const [checklist, setChecklist] = useState(defaultChecklist)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [confirmState, setConfirmState] = useState(null)
+
+  const noticeDays = useMemo(() => {
+    if (!noticePeriodFrom || !noticePeriodTo || noticePeriodTo < noticePeriodFrom) return 0
+    const start = new Date(`${noticePeriodFrom}T00:00:00`)
+    const end = new Date(`${noticePeriodTo}T00:00:00`)
+    return Math.round((end - start) / 86_400_000) + 1
+  }, [noticePeriodFrom, noticePeriodTo])
 
   const resolvedEmployeeId = useMemo(() => {
     if (employeeId && activeEmployees.some((e) => e.id === employeeId)) return employeeId
@@ -106,10 +115,22 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
       setError('Select the last working day.')
       return
     }
+    if (noticePeriodFrom && noticePeriodTo && noticePeriodTo < noticePeriodFrom) {
+      setError('Notice period "To" date cannot be before "From" date.')
+      return
+    }
     setError('')
+    const noticeSummary =
+      noticePeriodFrom && noticePeriodTo
+        ? ` Notice period: ${formatDate(noticePeriodFrom)} – ${formatDate(noticePeriodTo)}.`
+        : noticePeriodFrom
+          ? ` Notice period from ${formatDate(noticePeriodFrom)}.`
+          : noticePeriodTo
+            ? ` Notice period until ${formatDate(noticePeriodTo)}.`
+            : ''
     setConfirmState({
       title: `Offboard ${selectedEmployee.name}`,
-      message: `Mark ${selectedEmployee.name} (${selectedEmployee.code}) as Ex-Employee effective ${formatDate(lastWorkingDay)}? Their past attendance, payslips, and leave records will be preserved${
+      message: `Mark ${selectedEmployee.name} (${selectedEmployee.code}) as Ex-Employee effective ${formatDate(lastWorkingDay)}?${noticeSummary} Their past attendance, payslips, and leave records will be preserved${
         checklist.removeFromDevice ? ', and they will be removed from the biometric terminal' : ''
       }.`,
       confirmLabel: 'Confirm offboarding',
@@ -133,6 +154,8 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
           await updateEmployee(selectedEmployee.id, {
             status: 'Inactive',
             lastWorkingDay,
+            noticePeriodFrom: noticePeriodFrom || '',
+            noticePeriodTo: noticePeriodTo || '',
             exitType,
             exitNotes: exitNotes.trim(),
             offboardingChecklist: { ...checklist },
@@ -150,6 +173,8 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
           )
           setEmployeeId('')
           setLastWorkingDay(today)
+          setNoticePeriodFrom('')
+          setNoticePeriodTo('')
           setExitType('Resignation')
           setExitNotes('')
           setChecklist(defaultChecklist())
@@ -253,6 +278,38 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
               </FormField>
             </div>
 
+            <div className={styles.row}>
+              <FormField label="Notice period from" htmlFor="offboard-notice-from">
+                <TextInput
+                  id="offboard-notice-from"
+                  type="date"
+                  value={noticePeriodFrom}
+                  onChange={(e) => {
+                    setNoticePeriodFrom(e.target.value)
+                    if (error) setError('')
+                  }}
+                  disabled={saving}
+                />
+              </FormField>
+
+              <FormField
+                label="Notice period to"
+                htmlFor="offboard-notice-to"
+                hint={noticeDays > 0 ? `${noticeDays} ${noticeDays === 1 ? 'day' : 'days'} notice period` : undefined}
+              >
+                <TextInput
+                  id="offboard-notice-to"
+                  type="date"
+                  value={noticePeriodTo}
+                  onChange={(e) => {
+                    setNoticePeriodTo(e.target.value)
+                    if (error) setError('')
+                  }}
+                  disabled={saving}
+                />
+              </FormField>
+            </div>
+
             <FormField label="Exit notes" htmlFor="offboard-notes" hint="Optional handover or exit remarks">
               <TextareaInput
                 id="offboard-notes"
@@ -345,6 +402,14 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
                     <p className={styles.personSub}>
                       {emp.exitType || 'Offboarded'}
                       {emp.lastWorkingDay ? ` · LWD ${formatDate(emp.lastWorkingDay)}` : ''}
+                      {emp.noticePeriodFrom || emp.noticePeriodTo
+                        ? ` · Notice ${[
+                            emp.noticePeriodFrom ? formatDate(emp.noticePeriodFrom) : '',
+                            emp.noticePeriodTo ? formatDate(emp.noticePeriodTo) : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' – ')}`
+                        : ''}
                     </p>
                   </div>
                 </Link>
