@@ -8,6 +8,8 @@ import {
   CheckSquare,
   ChevronDown,
   FolderKanban,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   Search,
@@ -458,6 +460,21 @@ function ProjectsPage() {
   const [orgFilter, setOrgFilter] = useState('all')
   const [clientFilter, setClientFilter] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('projects:viewMode') === 'list' ? 'list' : 'grid'
+    } catch {
+      return 'grid'
+    }
+  })
+  const handleViewMode = useCallback((mode) => {
+    setViewMode(mode)
+    try {
+      window.localStorage.setItem('projects:viewMode', mode)
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
   const [query, setQuery] = useState('')
   const [taskStatusFilter, setTaskStatusFilter] = useState('all')
   const [taskQuery, setTaskQuery] = useState('')
@@ -933,11 +950,11 @@ function ProjectsPage() {
       ...assigneePayload,
       ...(newlyAddedIds.length > 0
         ? {
-            assignedByRole: 'admin',
-            assignedAt: Date.now(),
-            seenByAssigneeAt: null,
-            seenByAssignees: prevSeenMap,
-          }
+          assignedByRole: 'admin',
+          assignedAt: Date.now(),
+          seenByAssigneeAt: null,
+          seenByAssignees: prevSeenMap,
+        }
         : {}),
       status: taskForm.status,
       done: taskForm.status === 'done',
@@ -979,9 +996,14 @@ function ProjectsPage() {
   const handleDelete = async () => {
     if (!confirmDelete) return
     try {
-      await deleteProject(confirmDelete.id)
+      const result = await deleteProject(confirmDelete.id)
+      const count = result?.deletedTasksCount || 0
       if (routeProjectId === confirmDelete.id) navigate('/projects', { replace: true })
-      setToast(`Deleted project "${confirmDelete.name}".`)
+      setToast(
+        count > 0
+          ? `Deleted project "${confirmDelete.name}" and ${count} related ${count === 1 ? 'task' : 'tasks'}.`
+          : `Deleted project "${confirmDelete.name}".`,
+      )
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
@@ -1444,9 +1466,33 @@ function ProjectsPage() {
                 </button>
               )}
             </div>
-            <span className={styles.countMeta}>
-              {filtered.length} {filtered.length === 1 ? 'project' : 'projects'}
-            </span>
+            <div className={styles.toolbarRight}>
+              <span className={styles.countMeta}>
+                {filtered.length} {filtered.length === 1 ? 'project' : 'projects'}
+              </span>
+              <div className={styles.viewToggle} role="group" aria-label="Projects layout">
+                <button
+                  type="button"
+                  className={`${styles.viewBtn} ${viewMode === 'grid' ? styles.viewBtnActive : ''}`}
+                  onClick={() => handleViewMode('grid')}
+                  aria-pressed={viewMode === 'grid'}
+                  aria-label="Grid view"
+                  title="Grid view"
+                >
+                  <LayoutGrid size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.viewBtn} ${viewMode === 'list' ? styles.viewBtnActive : ''}`}
+                  onClick={() => handleViewMode('list')}
+                  aria-pressed={viewMode === 'list'}
+                  aria-label="List view"
+                  title="List view"
+                >
+                  <List size={14} />
+                </button>
+              </div>
+            </div>
           </div>
 
           {loading || error ? (
@@ -1470,6 +1516,180 @@ function ProjectsPage() {
                 }
               />
             </div>
+          ) : viewMode === 'list' ? (
+            <section className={styles.listCard}>
+              <div className={styles.tableWrap}>
+                <table className={styles.projectTable}>
+                  <thead>
+                    <tr>
+                      <th>Project</th>
+                      <th>Client</th>
+                      <th>Status</th>
+                      <th>Priority</th>
+                      <th>Team</th>
+                      <th>Progress</th>
+                      <th>Due date</th>
+                      {!isEmployeeRole && <th className={styles.actionsCol} />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((project) => {
+                      const members = resolveProjectMemberIds(project)
+                        .map((id) => employeeById[id])
+                        .filter(Boolean)
+                      const tStats = taskStatsByProject.get(project.id)
+                      const progress = tStats?.total
+                        ? Math.round((tStats.done / tStats.total) * 100)
+                        : Number(project.progress || 0)
+
+                      return (
+                        <tr
+                          key={project.id}
+                          className={styles.projectRow}
+                          onClick={() => openProjectTasks(project)}
+                        >
+                          <td>
+                            <div className={styles.listProjectCell}>
+                              <span className={styles.listProjectName}>{project.name}</span>
+                              {project.status === 'Dropped' && project.dropNote ? (
+                                <span className={styles.dropNoteText}>Dropped: {project.dropNote}</span>
+                              ) : project.description ? (
+                                <span className={styles.listProjectDesc}>{project.description}</span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td>
+                            {project.client ? (
+                              <span className={styles.listClient}>
+                                <Building2 size={12} />
+                                <span>{project.client}</span>
+                              </span>
+                            ) : (
+                              <span className={styles.muted}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            <Badge tone={statusTone(project.status || 'Active')}>
+                              {project.status || 'Active'}
+                            </Badge>
+                          </td>
+                          <td>
+                            {project.priority ? (
+                              <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
+                            ) : (
+                              <span className={styles.muted}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className={styles.membersBtn}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                if (!isEmployeeRole) openAssignModal(project)
+                              }}
+                              disabled={isEmployeeRole}
+                              title={
+                                members.length
+                                  ? `Assigned: ${members.map((m) => m.name).join(', ')}`
+                                  : 'Assign people'
+                              }
+                            >
+                              {members.length === 1 ? (
+                                <>
+                                  <Avatar
+                                    name={members[0].name}
+                                    src={members[0].photoURL}
+                                    size="sm"
+                                    viewable={false}
+                                  />
+                                  <span className={styles.leadName}>{members[0].name}</span>
+                                </>
+                              ) : members.length > 1 ? (
+                                <>
+                                  <span className={styles.avatarStack}>
+                                    {members.slice(0, 3).map((m) => (
+                                      <span key={m.id} className={styles.stackItem}>
+                                        <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
+                                      </span>
+                                    ))}
+                                    {members.length > 3 && (
+                                      <span className={styles.stackMore}>+{members.length - 3}</span>
+                                    )}
+                                  </span>
+                                  <span className={styles.memberCount}>{members.length}</span>
+                                </>
+                              ) : (
+                                <span className={styles.muted}>Unassigned</span>
+                              )}
+                            </button>
+                          </td>
+                          <td>
+                            <div className={styles.listProgress}>
+                              <div className={styles.listProgressTrack}>
+                                <div className={styles.progressFill} style={{ width: `${progress}%` }} />
+                              </div>
+                              <span className={styles.listProgressText}>
+                                {progress}%
+                                {tStats?.total ? (
+                                  <span className={styles.listTaskCount}>
+                                    {' '}
+                                    ({tStats.done}/{tStats.total})
+                                  </span>
+                                ) : null}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            {project.dueDate ? (
+                              <span className={styles.dueDate}>
+                                <CalendarDays size={12} />
+                                {formatDate(project.dueDate)}
+                              </span>
+                            ) : (
+                              <span className={styles.muted}>—</span>
+                            )}
+                          </td>
+                          {!isEmployeeRole && (
+                            <td className={styles.actionsCol} onClick={(e) => e.stopPropagation()}>
+                              <div className={styles.rowActions}>
+                                <button
+                                  type="button"
+                                  className={styles.iconBtn}
+                                  onClick={() => openAssignModal(project)}
+                                  aria-label={`Assign people to ${project.name}`}
+                                  title="Assign people"
+                                >
+                                  <Users size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.iconBtn}
+                                  onClick={() => openEdit(project)}
+                                  aria-label={`Edit ${project.name}`}
+                                  title="Edit project"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                  onClick={() => setConfirmDelete(project)}
+                                  aria-label={`Delete ${project.name}`}
+                                  title="Delete project"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           ) : (
             <div className={styles.grid}>
               {filtered.map((project) => {
@@ -1979,7 +2199,23 @@ function ProjectsPage() {
         onClose={() => setConfirmDelete(null)}
         onConfirm={handleDelete}
         title="Delete project"
-        message={`Delete "${confirmDelete?.name}"? Tasks linked to it will remain unlinked.`}
+        message={
+          confirmDelete
+            ? (() => {
+                const projNameKey = String(confirmDelete.name || '').trim().toLowerCase()
+                const count = tasks.filter(
+                  (t) =>
+                    t.projectId === confirmDelete.id ||
+                    (!t.projectId &&
+                      projNameKey &&
+                      String(t.projectName || '').trim().toLowerCase() === projNameKey),
+                ).length
+                return count > 0
+                  ? `Delete "${confirmDelete.name}" and its ${count} related ${count === 1 ? 'task' : 'tasks'}? This cannot be undone.`
+                  : `Delete "${confirmDelete.name}"? Any tasks linked to this project will also be deleted.`
+              })()
+            : ''
+        }
         confirmLabel="Delete"
         variant="danger"
         icon={Trash2}
