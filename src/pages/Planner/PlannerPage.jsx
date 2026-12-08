@@ -10,12 +10,17 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import { buildTaskAssigneePayload, resolveTaskAssignees } from '../../utils/taskAssignees.js'
+import {
+  buildTaskAssigneePayload,
+  buildTaskAssignmentNotificationPatch,
+  resolveTaskAssignees,
+} from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Button from '../../components/common/Button/Button.jsx'
@@ -109,6 +114,7 @@ const emptyEventForm = (date, projectId = '') => ({
 })
 
 function PlannerPage() {
+  const { user } = useAuth()
   const { employees } = useEmployees()
   const { projects, loading: projectsLoading, error: projectsError } = useProjects()
   const { items: taskItems, loading: tasksLoading, error: tasksError } = useAllTasks()
@@ -404,15 +410,20 @@ function PlannerPage() {
     const project = form.projectId ? projectById[form.projectId] : null
     const assigneePayload = buildTaskAssigneePayload(form.assigneeIds, employeeById)
     const existingItem = editingId ? taskItems.find((t) => t.id === editingId) : null
-    const prevIds = new Set(resolveTaskAssignees(existingItem, employees).ids)
-    const newlyAddedIds = assigneePayload.assigneeIds.filter((id) => !prevIds.has(id))
-    const prevSeenMap =
-      existingItem?.seenByAssignees && typeof existingItem.seenByAssignees === 'object'
-        ? { ...existingItem.seenByAssignees }
-        : {}
-    newlyAddedIds.forEach((id) => {
-      delete prevSeenMap[id]
-    })
+    const assignedByName =
+      employees.find(
+        (emp) =>
+          user?.email &&
+          String(emp.email || '').trim().toLowerCase() === String(user.email).trim().toLowerCase(),
+      )?.name ||
+      user?.name ||
+      ''
+    const notificationPatch = buildTaskAssignmentNotificationPatch(
+      existingItem,
+      assigneePayload.assigneeIds,
+      employees,
+      assignedByName,
+    )
     const payload = {
       kind: form.kind,
       title: cleanTitle,
@@ -423,14 +434,7 @@ function PlannerPage() {
       projectId: form.projectId || '',
       projectName: project?.name || '',
       ...assigneePayload,
-      ...(newlyAddedIds.length > 0
-        ? {
-            assignedByRole: 'admin',
-            assignedAt: Date.now(),
-            seenByAssigneeAt: null,
-            seenByAssignees: prevSeenMap,
-          }
-        : {}),
+      ...notificationPatch,
       notes: form.notes.trim(),
     }
 

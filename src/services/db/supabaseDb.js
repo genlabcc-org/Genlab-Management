@@ -201,6 +201,14 @@ export function subscribeTable(table, { filter, onData, onError } = {}) {
   window.addEventListener('focus', onFocus)
   document.addEventListener('visibilitychange', onVisibility)
 
+  // Periodic background refresh for tasks so assignment notifications arrive even without Realtime
+  const pollTimer =
+    table === TABLES.tasks
+      ? window.setInterval(() => {
+          if (document.visibilityState === 'visible') fetchRows()
+        }, 20_000)
+      : null
+
   // Live Realtime updates from other devices / tabs
   channelSeq += 1
   const channelName = `realtime:${table}:${filter?.column || 'all'}:${filter?.value || 'all'}:${channelSeq}`
@@ -218,6 +226,7 @@ export function subscribeTable(table, { filter, onData, onError } = {}) {
 
   return () => {
     active = false
+    if (pollTimer !== null) window.clearInterval(pollTimer)
     window.removeEventListener('focus', onFocus)
     document.removeEventListener('visibilitychange', onVisibility)
     tableListeners.get(table)?.delete(fetchRows)

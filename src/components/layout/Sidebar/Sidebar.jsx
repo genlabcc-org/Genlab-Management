@@ -50,14 +50,27 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   }, [users, user?.id, user?.email, me?.permissions])
 
   const adminNavItems = useMemo(() => {
-    if (!Array.isArray(myPermissions)) return NAV_ITEMS
-    const allowed = new Set(myPermissions)
-    return NAV_ITEMS.map((group) =>
-      group.children
-        ? { ...group, children: group.children.filter((child) => allowed.has(child.id)) }
-        : group,
-    ).filter((group) => !group.children || group.children.length > 0)
-  }, [myPermissions])
+    const base = !Array.isArray(myPermissions)
+      ? NAV_ITEMS
+      : NAV_ITEMS.map((group) =>
+          group.children
+            ? { ...group, children: group.children.filter((child) => myPermissions.includes(child.id)) }
+            : group,
+        ).filter((group) => !group.children || group.children.length > 0)
+
+    if (unreadTasksCount <= 0) return base
+
+    return base.map((group) => {
+      if (group.id !== 'projects-work') return group
+      return {
+        ...group,
+        badge: unreadTasksCount,
+        children: group.children?.map((child) =>
+          child.id === 'work-tasks' ? { ...child, badge: unreadTasksCount } : child,
+        ),
+      }
+    })
+  }, [myPermissions, unreadTasksCount])
 
   const profilePath = me ? `/employees/${me.id}` : '/employees'
   const adminProfilePath = me ? `/employees/${me.id}` : '/my-profile'
@@ -77,7 +90,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           icon: CheckSquare,
           badge: unreadTasksCount > 0 ? unreadTasksCount : undefined,
           children: [
-            { id: 'emp-tasks-list', label: 'Tasks List', path: '/employee-dashboard/tasks/list' },
+            {
+              id: 'emp-tasks-list',
+              label: 'Tasks List',
+              path: '/employee-dashboard/tasks/list',
+              badge: unreadTasksCount > 0 ? unreadTasksCount : undefined,
+            },
             { id: 'emp-tasks-calendar', label: 'Calendar View', path: '/employee-dashboard/tasks' },
           ],
         },
@@ -148,7 +166,9 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                     >
                       <Icon size={18} strokeWidth={2} className={styles.icon} />
                       <span className={styles.label}>{item.label}</span>
-                      {item.badge && <span className={styles.count}>{item.badge}</span>}
+                      {item.badge > 0 && (
+                        <span className={styles.count}>{item.badge > 99 ? '99+' : item.badge}</span>
+                      )}
                     </NavLink>
                   </li>
                 )
@@ -166,7 +186,9 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                   >
                     <Icon size={18} strokeWidth={2} className={styles.icon} />
                     <span className={styles.label}>{item.label}</span>
-                    {item.badge && <span className={styles.count}>{item.badge}</span>}
+                    {item.badge > 0 && (
+                      <span className={styles.count}>{item.badge > 99 ? '99+' : item.badge}</span>
+                    )}
                     <ChevronDown
                       size={16}
                       className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ''}`}
@@ -183,7 +205,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                             className={subItemClass}
                             onClick={onCloseMobile}
                           >
-                            {child.label}
+                            <span className={styles.subLabel}>{child.label}</span>
+                            {child.badge > 0 && (
+                              <span className={styles.subCount}>
+                                {child.badge > 99 ? '99+' : child.badge}
+                              </span>
+                            )}
                             {child.tag && <span className={styles.tag}>{child.tag}</span>}
                           </NavLink>
                         </li>

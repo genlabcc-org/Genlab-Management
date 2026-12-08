@@ -317,7 +317,6 @@ function EmployeeTasksCalendarPage() {
       await updateTask(task.id, {
         done: nextDone,
         status: nextDone ? 'done' : 'todo',
-        seenByAssigneeAt: now,
         ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
@@ -336,7 +335,6 @@ function EmployeeTasksCalendarPage() {
       await updateTask(task.id, {
         status: nextStatus,
         done: nextStatus === 'done',
-        seenByAssigneeAt: now,
         ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
@@ -682,9 +680,8 @@ function EmployeeTasksCalendarPage() {
                             setSelectedDate(cell.iso)
                           }
                         }}
-                        className={`${styles.dayCell} ${!cell.inMonth ? styles.dayOutside : ''} ${
-                          isSelected ? styles.daySelected : ''
-                        }`}
+                        className={`${styles.dayCell} ${!cell.inMonth ? styles.dayOutside : ''} ${isSelected ? styles.daySelected : ''
+                          }`}
                       >
                         <div className={styles.dayTop}>
                           <span
@@ -698,9 +695,8 @@ function EmployeeTasksCalendarPage() {
                           {dayTasks.slice(0, 2).map((t) => (
                             <span
                               key={t.id}
-                              className={`${styles.chip} ${
-                                t.done || t.status === 'dropped' ? styles.chipDone : ''
-                              }`}
+                              className={`${styles.chip} ${t.done || t.status === 'dropped' ? styles.chipDone : ''
+                                }`}
                               title={`${t.title}${t.assigneeName ? ` — ${t.assigneeName}` : ''}`}
                             >
                               <span className={`${styles.chipDot} ${dotClassFor(t)}`} aria-hidden="true" />
@@ -744,9 +740,8 @@ function EmployeeTasksCalendarPage() {
                           dayTasks.map((t) => (
                             <div
                               key={t.id}
-                              className={`${styles.weekCard} ${
-                                t.done || t.status === 'dropped' ? styles.chipDone : ''
-                              }`}
+                              className={`${styles.weekCard} ${t.done || t.status === 'dropped' ? styles.chipDone : ''
+                                }`}
                             >
                               <span className={styles.weekCardTitle}>{t.title}</span>
                               {(t.assigneeName || t.projectName) && (

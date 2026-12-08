@@ -30,22 +30,27 @@ function writeLocalSeen(key, map) {
 }
 
 /**
- * Tracks unread tasks assigned by an admin to the signed-in employee.
- * Combines Supabase `seenByAssigneeAt` with instant localStorage sync across Sidebar,
- * Topbar Bell, and Employee Dashboard.
+ * Tracks unread tasks assigned to the signed-in user (works on both Employee and Admin/Manager portals).
+ * Combines per-assignee `seenByAssignees[empId]` in Supabase with instant localStorage sync across
+ * Sidebar, Topbar Bell, MobileBottomNav, and Employee Dashboard.
  */
 export function useEmployeeTaskNotifications() {
-  const { user, isEmployeeRole } = useAuth()
+  const { user } = useAuth()
   const { employees } = useEmployees()
   const { tasks } = useAllTasks()
 
   const me = useMemo(() => {
-    if (!isEmployeeRole) return null
     const email = String(user?.email || '').trim().toLowerCase()
-    return email
-      ? employees.find((e) => String(e.email || '').trim().toLowerCase() === email) || null
-      : null
-  }, [employees, user?.email, isEmployeeRole])
+    if (email) {
+      const byEmail = employees.find((e) => String(e.email || '').trim().toLowerCase() === email)
+      if (byEmail) return byEmail
+    }
+    const nameKey = String(user?.name || '').trim().toLowerCase()
+    if (nameKey) {
+      return employees.find((e) => String(e.name || '').trim().toLowerCase() === nameKey) || null
+    }
+    return null
+  }, [employees, user?.email, user?.name])
 
   const storageKey = me?.id ? `${STORAGE_PREFIX}${me.id}` : ''
   const [localSeen, setLocalSeen] = useState(() => readLocalSeen(storageKey))
@@ -63,7 +68,7 @@ export function useEmployeeTaskNotifications() {
   }, [storageKey])
 
   const unreadTasks = useMemo(() => {
-    if (!isEmployeeRole || !me) return []
+    if (!me) return []
     const myId = me.id
     const myUid = user?.id || ''
 
@@ -74,14 +79,18 @@ export function useEmployeeTaskNotifications() {
 
         if (!isTaskAssignedToEmployee(t, me, employees)) return false
 
-        // Ignore tasks created or self-claimed by the employee
+        // Ignore tasks created or self-claimed by the employee themselves
         if (t.assignedByRole === 'employee') return false
         if (t.createdByRole === 'employee' && t.assignedByRole !== 'admin') return false
         if (myUid && t.ownerUid === myUid && t.assignedByRole !== 'admin') return false
 
-        const assignedTs = Number(t.assignedAt || t.createdAt || 0)
-        const remoteMapTs = Number(t.seenByAssignees?.[myId] || 0)
-        const remoteSeenTs = remoteMapTs || Number(t.seenByAssigneeAt || 0)
+        const assignedTs = Number(
+          t.assignedAtByAssignee?.[myId] || t.assignedAt || t.createdAt || 0,
+        )
+        const hasSeenMap = Boolean(t.seenByAssignees && typeof t.seenByAssignees === 'object')
+        const remoteSeenTs = hasSeenMap
+          ? Number(t.seenByAssignees[myId] || 0)
+          : Number(t.seenByAssigneeAt || 0)
         const localSeenTs = Number(localSeen[t.id] || 0)
         const seenTs = Math.max(remoteSeenTs, localSeenTs)
 
@@ -90,10 +99,10 @@ export function useEmployeeTaskNotifications() {
       })
       .sort(
         (a, b) =>
-          Number(b.assignedAt || b.updatedAt || b.createdAt || 0) -
-          Number(a.assignedAt || a.updatedAt || a.createdAt || 0),
+          Number(b.assignedAtByAssignee?.[myId] || b.assignedAt || b.updatedAt || b.createdAt || 0) -
+          Number(a.assignedAtByAssignee?.[myId] || a.assignedAt || a.updatedAt || a.createdAt || 0),
       )
-  }, [isEmployeeRole, me, employees, user?.id, tasks, localSeen])
+  }, [me, employees, user?.id, tasks, localSeen])
 
   const markTaskSeen = useCallback(
     async (taskId) => {

@@ -239,7 +239,6 @@ function EmployeeTasksListPage() {
       await updateTask(task.id, {
         done: nextDone,
         status: nextDone ? 'done' : 'todo',
-        seenByAssigneeAt: now,
         ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
@@ -258,7 +257,6 @@ function EmployeeTasksListPage() {
       await updateTask(task.id, {
         status: nextStatus,
         done: nextStatus === 'done',
-        seenByAssigneeAt: now,
         ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {

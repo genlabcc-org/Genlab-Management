@@ -59,6 +59,7 @@
 }
 
 .item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -151,6 +152,26 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.subLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.subCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  color: var(--color-white);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
 .tag {
   padding: 1px 8px;
   border-radius: var(--radius-full);
@@ -213,10 +234,20 @@
 
 /* Collapsed (icon-only) */
 .collapsed .label,
-.collapsed .count,
 .collapsed .chevron,
 .collapsed .profileInfo {
   display: none;
+}
+
+.collapsed .count {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 9px;
+  box-shadow: 0 0 0 2px var(--color-surface);
 }
 
 .collapsed .item,
@@ -264,9 +295,17 @@
   }
 
   .collapsed .label,
-  .collapsed .count,
   .collapsed .chevron {
     display: initial;
+  }
+
+  .collapsed .count {
+    position: static;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    font-size: 11px;
+    box-shadow: none;
   }
 
   .collapsed .profileInfo {

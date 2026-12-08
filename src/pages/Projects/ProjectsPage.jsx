@@ -25,7 +25,11 @@ import { createProject, deleteProject, updateProject } from '../../services/db/p
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import { buildTaskAssigneePayload, resolveTaskAssignees } from '../../utils/taskAssignees.js'
+import {
+  buildTaskAssigneePayload,
+  buildTaskAssignmentNotificationPatch,
+  resolveTaskAssignees,
+} from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -449,7 +453,7 @@ function PeopleMultiSelect({ employees, selectedIds, onChange, disabled = false 
 function ProjectsPage() {
   const { id: routeProjectId = '' } = useParams()
   const navigate = useNavigate()
-  const { isEmployeeRole } = useAuth()
+  const { user, isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { organizations } = useOrganizations()
   const { projects, loading, error } = useProjects()
@@ -933,29 +937,27 @@ function ProjectsPage() {
     }
     const assigneePayload = buildTaskAssigneePayload(taskForm.assigneeIds, employeeById)
     const existingTask = editingTaskId ? tasks.find((t) => t.id === editingTaskId) : null
-    const prevIds = new Set(resolveTaskAssignees(existingTask, employees).ids)
-    const newlyAddedIds = assigneePayload.assigneeIds.filter((id) => !prevIds.has(id))
-    const prevSeenMap =
-      existingTask?.seenByAssignees && typeof existingTask.seenByAssignees === 'object'
-        ? { ...existingTask.seenByAssignees }
-        : {}
-    newlyAddedIds.forEach((id) => {
-      delete prevSeenMap[id]
-    })
+    const assignedByName =
+      employees.find(
+        (emp) =>
+          user?.email &&
+          String(emp.email || '').trim().toLowerCase() === String(user.email).trim().toLowerCase(),
+      )?.name ||
+      user?.name ||
+      ''
+    const notificationPatch = buildTaskAssignmentNotificationPatch(
+      existingTask,
+      assigneePayload.assigneeIds,
+      employees,
+      assignedByName,
+    )
     const payload = {
       kind: 'task',
       title: cleanTitle,
       projectId: selectedProject.id,
       projectName: selectedProject.name,
       ...assigneePayload,
-      ...(newlyAddedIds.length > 0
-        ? {
-          assignedByRole: 'admin',
-          assignedAt: Date.now(),
-          seenByAssigneeAt: null,
-          seenByAssignees: prevSeenMap,
-        }
-        : {}),
+      ...notificationPatch,
       status: taskForm.status,
       done: taskForm.status === 'done',
       priority: taskForm.priority,

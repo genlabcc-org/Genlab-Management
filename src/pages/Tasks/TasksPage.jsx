@@ -8,13 +8,18 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import { buildTaskAssigneePayload, resolveTaskAssignees } from '../../utils/taskAssignees.js'
+import {
+  buildTaskAssigneePayload,
+  buildTaskAssignmentNotificationPatch,
+  resolveTaskAssignees,
+} from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -104,6 +109,7 @@ const emptyForm = () => ({
 })
 
 function TasksPage() {
+  const { user } = useAuth()
   const { employees } = useEmployees()
   const { organizations } = useOrganizations()
   const { projects } = useProjects()
@@ -152,19 +158,19 @@ function TasksPage() {
       avatar: e.photoURL || '',
       avatarName: e.name,
     }))
-    ;(form.assigneeIds || []).forEach((id) => {
-      if (!id || list.some((o) => o.value === id)) return
-      const existing = employeeById[id]
-      if (existing) {
-        list.push({
-          value: existing.id,
-          label: `${existing.name} (Inactive)`,
-          sublabel: [existing.code, existing.department].filter(Boolean).join(' · '),
-          avatar: existing.photoURL || '',
-          avatarName: existing.name,
-        })
-      }
-    })
+      ; (form.assigneeIds || []).forEach((id) => {
+        if (!id || list.some((o) => o.value === id)) return
+        const existing = employeeById[id]
+        if (existing) {
+          list.push({
+            value: existing.id,
+            label: `${existing.name} (Inactive)`,
+            sublabel: [existing.code, existing.department].filter(Boolean).join(' · '),
+            avatar: existing.photoURL || '',
+            avatarName: existing.name,
+          })
+        }
+      })
     return list
   }, [employees, employeeById, form.assigneeIds])
 
@@ -404,29 +410,27 @@ function TasksPage() {
     const project = form.projectId ? projectById[form.projectId] : null
     const assigneePayload = buildTaskAssigneePayload(form.assigneeIds, employeeById)
     const existingTask = editingId ? tasks.find((t) => t.id === editingId) : null
-    const prevIds = new Set(resolveTaskAssignees(existingTask, employees).ids)
-    const newlyAddedIds = assigneePayload.assigneeIds.filter((id) => !prevIds.has(id))
-    const prevSeenMap =
-      existingTask?.seenByAssignees && typeof existingTask.seenByAssignees === 'object'
-        ? { ...existingTask.seenByAssignees }
-        : {}
-    newlyAddedIds.forEach((id) => {
-      delete prevSeenMap[id]
-    })
+    const assignedByName =
+      employees.find(
+        (emp) =>
+          user?.email &&
+          String(emp.email || '').trim().toLowerCase() === String(user.email).trim().toLowerCase(),
+      )?.name ||
+      user?.name ||
+      ''
+    const notificationPatch = buildTaskAssignmentNotificationPatch(
+      existingTask,
+      assigneePayload.assigneeIds,
+      employees,
+      assignedByName,
+    )
     const payload = {
       kind: 'task',
       title: cleanTitle,
       projectId: form.projectId || '',
       projectName: project?.name || '',
       ...assigneePayload,
-      ...(newlyAddedIds.length > 0
-        ? {
-            assignedByRole: 'admin',
-            assignedAt: Date.now(),
-            seenByAssigneeAt: null,
-            seenByAssignees: prevSeenMap,
-          }
-        : {}),
+      ...notificationPatch,
       status: form.status,
       done: form.status === 'done',
       priority: form.priority,

@@ -227,15 +227,15 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
           className={styles.bellBtn}
           aria-label="Notifications"
           aria-expanded={notifOpen}
-          onClick={() => isEmployeeRole && setNotifOpen((v) => !v)}
+          onClick={() => setNotifOpen((v) => !v)}
         >
           <Bell size={18} strokeWidth={2} />
-          {isEmployeeRole && unreadCount > 0 && (
+          {unreadCount > 0 && (
             <span className={styles.bellBadge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
           )}
         </button>
 
-        {isEmployeeRole && notifOpen && (
+        {notifOpen && (
           <div className={styles.notifPopover} role="dialog" aria-label="Task notifications">
             <div className={styles.notifHead}>
               <span className={styles.notifTitle}>Notifications</span>
@@ -257,7 +257,7 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
               <p className={styles.notifEmpty}>You’re all caught up.</p>
             ) : (
               <ul className={styles.notifList}>
-                {unreadTasks.slice(0, 6).map((task) => {
+                {unreadTasks.slice(0, 8).map((task) => {
                   const due = task.dueDate || task.date || ''
                   return (
                     <li key={task.id} className={styles.notifRow}>
@@ -267,7 +267,13 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                         onClick={() => {
                           markTaskSeen(task.id)
                           setNotifOpen(false)
-                          navigate('/employee-dashboard/tasks')
+                          if (isEmployeeRole) {
+                            navigate('/employee-dashboard/tasks/list')
+                          } else if (task.projectId) {
+                            navigate(`/projects/${task.projectId}`)
+                          } else {
+                            navigate('/tasks')
+                          }
                         }}
                       >
                         <span className={styles.notifDot} aria-hidden="true" />
@@ -275,7 +281,9 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                           <strong>{task.title || 'New task'}</strong>
                           <small>
                             {[
-                              'Assigned to you',
+                              task.assignedByName
+                                ? `Assigned by ${task.assignedByName}`
+                                : 'Assigned to you',
                               task.projectName,
                               due ? `Due ${formatDate(due)}` : '',
                             ]

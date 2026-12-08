@@ -117,3 +117,38 @@ export function isTaskAssignedToAny(task, idSet, nameSet, employees = []) {
   if (names.some((n) => nameSet.has(n.toLowerCase()))) return true
   return false
 }
+
+export function buildTaskAssignmentNotificationPatch(
+  existingTask,
+  nextAssigneeIds = [],
+  employees = [],
+  assignedByName = '',
+) {
+  const prevIds = new Set(resolveTaskAssignees(existingTask, employees).ids)
+  const newlyAddedIds = (nextAssigneeIds || []).filter((id) => id && !prevIds.has(id))
+  if (newlyAddedIds.length === 0) return {}
+
+  const now = Date.now()
+  const prevSeenMap =
+    existingTask?.seenByAssignees && typeof existingTask.seenByAssignees === 'object'
+      ? { ...existingTask.seenByAssignees }
+      : {}
+  const prevAssignedMap =
+    existingTask?.assignedAtByAssignee && typeof existingTask.assignedAtByAssignee === 'object'
+      ? { ...existingTask.assignedAtByAssignee }
+      : {}
+
+  newlyAddedIds.forEach((id) => {
+    delete prevSeenMap[id]
+    prevAssignedMap[id] = now
+  })
+
+  return {
+    assignedByRole: 'admin',
+    ...(assignedByName ? { assignedByName } : {}),
+    assignedAt: now,
+    assignedAtByAssignee: prevAssignedMap,
+    seenByAssigneeAt: null,
+    seenByAssignees: prevSeenMap,
+  }
+}
