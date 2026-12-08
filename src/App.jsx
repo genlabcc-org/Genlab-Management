@@ -81,6 +81,7 @@ function App() {
             <Route path="/payroll" element={<ComingSoonPage />} />
             <Route path="/finance-reports" element={<ComingSoonPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:id" element={<ProjectsPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/planner" element={<PlannerPage />} />
             <Route path="/organizations" element={<OrganizationsPage />} />

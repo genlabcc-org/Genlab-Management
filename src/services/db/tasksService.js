@@ -77,21 +77,31 @@ export async function claimTask(id, employee) {
   if (!existingRow) throw new Error('Task not found.')
 
   const current = existingRow.data || {}
+  const existingIds = Array.isArray(current.assigneeIds)
+    ? current.assigneeIds.filter((v) => String(v || '').trim())
+    : []
   const alreadyAssigned =
+    existingIds.length > 0 ||
     Boolean(String(current.assigneeId || '').trim()) ||
     Boolean(String(current.assigneeName || '').trim())
 
   if (alreadyAssigned) {
     notifyTable(TABLES.tasks)
+    const claimedLabel =
+      (Array.isArray(current.assigneeNames) && current.assigneeNames.filter(Boolean).join(', ')) ||
+      current.assigneeName ||
+      'another team member'
     return {
       claimed: false,
-      claimedBy: current.assigneeName || 'another team member',
+      claimedBy: claimedLabel,
     }
   }
 
   const nowIso = new Date().toISOString()
   const nextData = {
     ...current,
+    assigneeIds: [empId],
+    assigneeNames: empName ? [empName] : [],
     assigneeId: empId,
     assigneeName: empName,
     assignedByRole: 'employee',
@@ -133,23 +143,66 @@ export async function claimTask(id, employee) {
   return { claimed: true, task: { ...nextData, id } }
 }
 
-/** Releases a task back to the unassigned pool so another team member can start it. */
-export async function unassignTask(id, employeeName = '') {
+/**
+ * Releases `employee` from a task. If other assignees remain, keeps the task assigned
+ * to them; otherwise moves it back to the unassigned pool.
+ */
+export async function unassignTask(id, employeeOrName = '') {
+  const empId = typeof employeeOrName === 'object' ? String(employeeOrName?.id || '').trim() : ''
+  const empName =
+    typeof employeeOrName === 'object'
+      ? String(employeeOrName?.name || '').trim()
+      : String(employeeOrName || '').trim()
+
+  const existingRow = assertOk(
+    await supabase.from(TABLES.tasks).select('data').eq('id', id).maybeSingle(),
+  )
+  const current = existingRow?.data || {}
+
+  const curIds = []
+  if (Array.isArray(current.assigneeIds)) {
+    current.assigneeIds.forEach((v) => {
+      const clean = String(v || '').trim()
+      if (clean && !curIds.includes(clean)) curIds.push(clean)
+    })
+  }
+  if (current.assigneeId && !curIds.includes(String(current.assigneeId).trim())) {
+    curIds.push(String(current.assigneeId).trim())
+  }
+
+  const curNames = Array.isArray(current.assigneeNames)
+    ? current.assigneeNames.map((n) => String(n || '').trim())
+    : current.assigneeName
+      ? [String(current.assigneeName).trim()]
+      : []
+
+  const remainingIds = []
+  const remainingNames = []
+  if (empId && curIds.length > 1) {
+    curIds.forEach((cid, idx) => {
+      if (cid !== empId) {
+        remainingIds.push(cid)
+        if (curNames[idx]) remainingNames.push(curNames[idx])
+      }
+    })
+  }
+
+  const isNowUnassigned = remainingIds.length === 0
   const updated = await patchRow(TABLES.tasks, id, {
-    assigneeId: '',
-    assigneeName: '',
-    startedAt: '',
-    status: 'todo',
-    done: false,
+    assigneeIds: remainingIds,
+    assigneeNames: remainingNames,
+    assigneeId: remainingIds[0] || '',
+    assigneeName: remainingNames[0] || '',
+    ...(isNowUnassigned ? { startedAt: '', status: 'todo', done: false } : {}),
   })
   logActivity({
     action: 'Unassigned task',
     module: 'Tasks',
     target: updated?.title || id,
-    details: [employeeName, updated?.projectName].filter(Boolean).join(' · '),
+    details: [empName, updated?.projectName].filter(Boolean).join(' · '),
     tone: 'neutral',
   })
-  return updated
+  return { updated, isNowUnassigned }
 }
 
 export async function deleteTask(id) {

@@ -229,6 +229,37 @@
   white-space: nowrap;
 }
 
+.avatarStack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.stackItem {
+  display: inline-flex;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.stackItem + .stackItem {
+  margin-left: -8px;
+}
+
+.stackMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  margin-left: -8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
 .assigneeName {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);

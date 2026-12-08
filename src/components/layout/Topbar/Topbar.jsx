@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bell, CalendarDays, ChevronRight, Menu } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
+import { useProjects } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
 import { formatDate } from '../../../utils/date.js'
@@ -19,7 +20,7 @@ function useNow() {
   return now
 }
 
-function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees) {
+function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, projects = []) {
   if (isEmployeeRole) {
     if (pathname === '/employee-dashboard') {
       return [{ label: 'Home' }, { label: 'Dashboard' }]
@@ -90,6 +91,16 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees) {
     ]
   }
 
+  const projectDetailMatch = pathname.match(/^\/projects\/([^/]+)$/)
+  if (projectDetailMatch) {
+    const proj = projects.find((p) => p.id === projectDetailMatch[1])
+    return [
+      { label: 'Work & Projects' },
+      { label: 'Projects', to: '/projects' },
+      { label: proj?.name || 'Project' },
+    ]
+  }
+
   for (const group of NAV_ITEMS) {
     const child = group.children?.find((c) => c.path === pathname)
     if (child) {
@@ -108,6 +119,7 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees) {
 function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, searchRef }) {
   const { isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
+  const { projects } = useProjects()
   const { unreadTasks, unreadCount, markTaskSeen, markAllSeen } = useEmployeeTaskNotifications()
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
@@ -134,21 +146,27 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
   }, [notifOpen])
 
   const editMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
+  const isProjectDetail = /^\/projects\/[^/]+$/.test(pathname)
   const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname) || Boolean(editMatch)
-  const backTo = editMatch
-    ? `/employees/${editMatch[1]}`
-    : isEmployeeRole
-      ? '/employee-dashboard'
-      : '/employees'
-  const backLabel = editMatch
-    ? 'Back to profile'
-    : isEmployeeRole
-      ? 'Back to dashboard'
-      : 'Back to employees'
+  const showBackBtn = isEmployeeDetail || isProjectDetail
+  const backTo = isProjectDetail
+    ? '/projects'
+    : editMatch
+      ? `/employees/${editMatch[1]}`
+      : isEmployeeRole
+        ? '/employee-dashboard'
+        : '/employees'
+  const backLabel = isProjectDetail
+    ? 'Back to projects'
+    : editMatch
+      ? 'Back to profile'
+      : isEmployeeRole
+        ? 'Back to dashboard'
+        : 'Back to employees'
 
   const breadcrumbs = useMemo(
-    () => resolveBreadcrumbs(pathname, search, isEmployeeRole, employees),
-    [pathname, search, isEmployeeRole, employees],
+    () => resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, projects),
+    [pathname, search, isEmployeeRole, employees, projects],
   )
 
   const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
@@ -161,7 +179,7 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
       {showMenuBtn && (
         <IconButton icon={Menu} label="Open menu" className={styles.menuBtn} onClick={onOpenMenu} />
       )}
-      {isEmployeeDetail && (
+      {showBackBtn && (
         <Link to={backTo} className={styles.backBtn} aria-label={backLabel} title={backLabel}>
           <ArrowLeft size={18} />
         </Link>

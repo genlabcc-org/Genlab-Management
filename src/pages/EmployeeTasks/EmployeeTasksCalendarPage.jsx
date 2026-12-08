@@ -13,6 +13,11 @@ import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { claimTask, createTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
 import { formatTime12h, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import {
+  isTaskAssignedToAny,
+  isTaskAssignedToEmployee,
+  resolveTaskAssignees,
+} from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Button from '../../components/common/Button/Button.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
@@ -131,20 +136,6 @@ function EmployeeTasksCalendarPage() {
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
-  const employeeById = useMemo(
-    () => Object.fromEntries(employees.map((e) => [e.id, e])),
-    [employees],
-  )
-
-  const employeeByName = useMemo(() => {
-    const map = {}
-    employees.forEach((e) => {
-      const key = String(e.name || '').trim().toLowerCase()
-      if (key) map[key] = e
-    })
-    return map
-  }, [employees])
-
   const me = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
     return email ? employees.find((e) => String(e.email || '').trim().toLowerCase() === email) : null
@@ -209,11 +200,9 @@ function EmployeeTasksCalendarPage() {
     const myNameKey = String(me?.name || '').trim().toLowerCase()
     return allItems
       .filter((item) => {
-        const assigneeNameKey = String(item.assigneeName || '').trim().toLowerCase()
-        const unassigned = !item.assigneeId && !assigneeNameKey
-        if (unassigned) return true
-        if (item.assigneeId && teamMemberIds.has(item.assigneeId)) return true
-        if (!item.assigneeId && assigneeNameKey && teamMemberNames.has(assigneeNameKey)) return true
+        const resolved = resolveTaskAssignees(item, employees)
+        if (resolved.isUnassigned) return true
+        if (isTaskAssignedToAny(item, teamMemberIds, teamMemberNames, employees)) return true
         if (myTeamKey) {
           const itemTeam = String(item.department || item.team || '').trim().toLowerCase()
           if (itemTeam && itemTeam === myTeamKey) return true
@@ -222,15 +211,10 @@ function EmployeeTasksCalendarPage() {
       })
       .map((item) => {
         const status = item.status || (item.done ? 'done' : 'todo')
-        const assigneeNameKey = String(item.assigneeName || '').trim().toLowerCase()
-        const isUnassigned = !item.assigneeId && !assigneeNameKey
-        const assignee =
-          (item.assigneeId && employeeById[item.assigneeId]) ||
-          (assigneeNameKey && employeeByName[assigneeNameKey]) ||
-          null
-        const isMine = Boolean(
-          (me?.id && item.assigneeId === me.id) ||
-            (myNameKey && !item.assigneeId && assigneeNameKey === myNameKey),
+        const resolved = resolveTaskAssignees(item, employees)
+        const isMine = isTaskAssignedToEmployee(item, me, employees)
+        const displayNames = resolved.names.map((n) =>
+          myNameKey && n.toLowerCase() === myNameKey ? `${n} (You)` : n,
         )
         return {
           id: item.id,
@@ -243,20 +227,22 @@ function EmployeeTasksCalendarPage() {
           priority: item.priority || 'Medium',
           projectName:
             (item.projectId && projectById[item.projectId]?.name) || item.projectName || '',
-          assignee,
-          assigneeName: assignee?.name || item.assigneeName || '',
+          assignees: resolved.members,
+          assigneeNames: resolved.names,
+          assigneeDisplay: displayNames.join(', '),
+          assignee: resolved.members[0] || null,
+          assigneeName: resolved.names.join(', '),
+          seenByAssignees: item.seenByAssignees || {},
           isMine,
-          isUnassigned,
+          isUnassigned: resolved.isUnassigned,
           notes: item.notes || '',
           dropNote: item.dropNote || '',
         }
       })
   }, [
     allItems,
-    employeeById,
-    employeeByName,
-    me?.id,
-    me?.name,
+    employees,
+    me,
     myTeamKey,
     projectById,
     teamMemberIds,
@@ -326,11 +312,13 @@ function EmployeeTasksCalendarPage() {
   const handleToggleDone = async (task) => {
     if (!task.isMine || task.status === 'dropped') return
     const nextDone = !task.done
+    const now = Date.now()
     try {
       await updateTask(task.id, {
         done: nextDone,
         status: nextDone ? 'done' : 'todo',
-        seenByAssigneeAt: Date.now(),
+        seenByAssigneeAt: now,
+        ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -343,11 +331,13 @@ function EmployeeTasksCalendarPage() {
       setDropPrompt({ task, note: task.dropNote || '', error: '', saving: false })
       return
     }
+    const now = Date.now()
     try {
       await updateTask(task.id, {
         status: nextStatus,
         done: nextStatus === 'done',
-        seenByAssigneeAt: Date.now(),
+        seenByAssigneeAt: now,
+        ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -399,8 +389,12 @@ function EmployeeTasksCalendarPage() {
     }
     setUnassigningId(task.id)
     try {
-      await unassignTask(task.id, me?.name || '')
-      setToast(`Moved "${task.title}" to Unassigned.`)
+      const result = await unassignTask(task.id, me || me?.name || '')
+      setToast(
+        result?.remainingCount > 0
+          ? `Removed you from "${task.title}".`
+          : `Moved "${task.title}" to Unassigned.`,
+      )
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     } finally {
@@ -433,14 +427,17 @@ function EmployeeTasksCalendarPage() {
       return
     }
     const project = form.projectId ? projectById[form.projectId] : null
+    const myName = me?.name || user?.name || ''
     const payload = {
       kind: 'task',
       title: cleanTitle,
       projectId: form.projectId || '',
       projectName: project?.name || '',
+      assigneeIds: me?.id ? [me.id] : [],
+      assigneeNames: myName ? [myName] : [],
       assigneeId: me?.id || '',
-      assigneeName: me?.name || user?.name || '',
-      createdByName: me?.name || user?.name || '',
+      assigneeName: myName,
+      createdByName: myName,
       createdByRole: 'employee',
       status: form.status,
       done: form.status === 'done',
@@ -501,7 +498,7 @@ function EmployeeTasksCalendarPage() {
 
   const renderTaskRow = (t) => {
     const isClosed = t.done || t.status === 'dropped'
-    const ownerLabel = t.assigneeName ? (t.isMine ? `${t.assigneeName} (You)` : t.assigneeName) : 'Unassigned'
+    const ownerLabel = t.assigneeDisplay || 'Unassigned'
     const canClaim = t.isUnassigned && me?.id && !isClosed
 
     return (

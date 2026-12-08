@@ -94,7 +94,8 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       const target = resolveChildPath(child)
       return (
         target === pathname ||
-        (target === '/employees' && pathname.startsWith('/employees/'))
+        (target === '/employees' && pathname.startsWith('/employees/')) ||
+        (target === '/projects' && pathname.startsWith('/projects/'))
       )
     })
 

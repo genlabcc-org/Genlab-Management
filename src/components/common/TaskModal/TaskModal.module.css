@@ -1,0 +1,293 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(15, 15, 15, 0.32);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 540px;
+  max-height: calc(100vh - var(--space-8));
+  background: var(--color-surface);
+  border-radius: 14px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.16),
+    0 0 0 1px rgba(20, 20, 20, 0.08);
+  overflow: hidden;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px 16px;
+  overflow-y: auto;
+}
+
+.contextRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contextChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.contextLabel {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-subtle);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.titleInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+
+.titleInput::placeholder {
+  color: var(--color-text-subtle);
+  opacity: 0.5;
+  font-weight: var(--font-weight-medium);
+}
+
+.closeBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: -1px;
+  margin-right: -4px;
+  border-radius: var(--radius-full);
+  color: var(--color-text-subtle);
+  background: transparent;
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition);
+}
+
+.closeBtn:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.notesInput {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text);
+  resize: vertical;
+}
+
+.notesInput::placeholder {
+  color: var(--color-text-subtle);
+  opacity: 0.55;
+}
+
+.dropBox {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-danger-soft);
+}
+
+.dropTextarea {
+  width: 100%;
+  min-height: 36px;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-ink);
+  resize: vertical;
+}
+
+.dropTextarea::placeholder {
+  color: var(--color-danger);
+  opacity: 0.65;
+}
+
+.pillBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.pill {
+  width: auto !important;
+  flex: 0 0 auto;
+}
+
+.pill > button {
+  width: auto;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 7px;
+  background: var(--color-surface);
+  border: 1px solid rgba(20, 20, 20, 0.1);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition:
+    border-color var(--transition),
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.pill > button:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+  border-color: rgba(20, 20, 20, 0.18);
+  color: var(--color-ink);
+}
+
+.pill > button:focus,
+.pill > button:focus-visible {
+  background: var(--color-surface);
+  border-color: rgba(20, 20, 20, 0.28);
+}
+
+.pill > button[aria-expanded='true'] {
+  background: var(--color-surface-alt);
+  border-color: rgba(20, 20, 20, 0.24);
+  color: var(--color-ink);
+}
+
+.pill > button svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.pillActive > button {
+  color: var(--color-ink);
+  border-color: rgba(20, 20, 20, 0.14);
+}
+
+.pillIcon {
+  color: var(--color-text-subtle);
+  flex-shrink: 0;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.dotTodo {
+  background: var(--color-info);
+}
+
+.dotProgress {
+  background: var(--color-warning);
+}
+
+.dotHold {
+  background: var(--color-purple);
+}
+
+.dotDone {
+  background: var(--color-success);
+}
+
+.dotDropped {
+  background: var(--color-danger);
+}
+
+.prioHigh {
+  color: var(--color-danger);
+}
+
+.prioMedium {
+  color: var(--color-warning);
+}
+
+.prioLow {
+  color: var(--color-text-subtle);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 11px 20px;
+  border-top: 1px solid rgba(20, 20, 20, 0.06);
+  background: var(--color-surface);
+}
+
+.footerLeft {
+  min-width: 0;
+  flex: 1;
+}
+
+.error {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger);
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .body {
+    padding: 16px 16px 14px;
+  }
+
+  .footer {
+    padding: 10px 16px;
+  }
+}

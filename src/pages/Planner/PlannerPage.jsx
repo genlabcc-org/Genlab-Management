@@ -15,6 +15,7 @@ import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import { buildTaskAssigneePayload, resolveTaskAssignees } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Button from '../../components/common/Button/Button.jsx'
@@ -22,6 +23,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.j
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import {
   FormField,
+  MultiSelectInput,
   SelectInput,
   TextareaInput,
   TextInput,
@@ -102,7 +104,7 @@ const emptyEventForm = (date, projectId = '') => ({
   dueTime: '',
   endTime: '',
   projectId,
-  assigneeId: '',
+  assigneeIds: [],
   notes: '',
 })
 
@@ -139,21 +141,29 @@ function PlannerPage() {
     [projects],
   )
 
-  const assigneeOptions = useMemo(
-    () => [
-      { value: '', label: 'Unassigned' },
-      ...employees
-        .filter((e) => e.status !== 'Inactive')
-        .map((e) => ({
+  const assigneeOptions = useMemo(() => {
+    const active = employees.filter((e) => e.status !== 'Inactive')
+    const list = active.map((e) => ({
+      value: e.id,
+      label: e.name,
+      sublabel: [e.code, e.department].filter(Boolean).join(' · '),
+      avatar: e.photoURL || '',
+      avatarName: e.name,
+    }))
+    ;(form.assigneeIds || []).forEach((id) => {
+      if (id && !list.some((opt) => opt.value === id) && employeeById[id]) {
+        const e = employeeById[id]
+        list.push({
           value: e.id,
-          label: e.name,
+          label: `${e.name} (Inactive)`,
           sublabel: [e.code, e.department].filter(Boolean).join(' · '),
           avatar: e.photoURL || '',
           avatarName: e.name,
-        })),
-    ],
-    [employees],
-  )
+        })
+      }
+    })
+    return list
+  }, [employees, form.assigneeIds, employeeById])
 
   const projectOptions = useMemo(
     () => [
@@ -172,6 +182,7 @@ function PlannerPage() {
       taskItems.map((item) => {
         const status = item.status || (item.done ? 'done' : 'todo')
         const done = Boolean(item.done || status === 'done')
+        const resolved = resolveTaskAssignees(item, employees)
         return {
           id: item.id,
           kind: item.kind === 'event' ? 'event' : 'task',
@@ -184,14 +195,15 @@ function PlannerPage() {
           projectId: item.projectId || '',
           projectName:
             (item.projectId && projectById[item.projectId]?.name) || item.projectName || '',
-          assignee: item.assigneeId ? employeeById[item.assigneeId] : null,
-          assigneeName:
-            (item.assigneeId && employeeById[item.assigneeId]?.name) || item.assigneeName || '',
+          assignees: resolved.members,
+          assigneeNames: resolved.names,
+          assignee: resolved.members[0] || null,
+          assigneeName: resolved.names.join(', '),
           notes: item.notes || '',
           raw: item,
         }
       }),
-    [taskItems, projectById, employeeById],
+    [taskItems, projectById, employees],
   )
 
   // Compute the projects active/scheduled on a given ISO date, along with their tasks for that date.
@@ -343,6 +355,7 @@ function PlannerPage() {
   const openEdit = (entry) => {
     if (!entry.raw) return
     const item = entry.raw
+    const resolved = resolveTaskAssignees(item, employees)
     setEditingId(item.id)
     setForm({
       kind: item.kind === 'event' ? 'event' : 'task',
@@ -351,7 +364,7 @@ function PlannerPage() {
       dueTime: item.dueTime || '',
       endTime: item.endTime || '',
       projectId: item.projectId || '',
-      assigneeId: item.assigneeId || '',
+      assigneeIds: resolved.ids,
       notes: item.notes || '',
     })
     setFormError('')
@@ -389,21 +402,34 @@ function PlannerPage() {
       return
     }
     const project = form.projectId ? projectById[form.projectId] : null
-    const assignee = form.assigneeId ? employeeById[form.assigneeId] : null
+    const assigneePayload = buildTaskAssigneePayload(form.assigneeIds, employeeById)
     const existingItem = editingId ? taskItems.find((t) => t.id === editingId) : null
-    const assigneeChanged = Boolean(form.assigneeId && form.assigneeId !== existingItem?.assigneeId)
+    const prevIds = new Set(resolveTaskAssignees(existingItem, employees).ids)
+    const newlyAddedIds = assigneePayload.assigneeIds.filter((id) => !prevIds.has(id))
+    const prevSeenMap =
+      existingItem?.seenByAssignees && typeof existingItem.seenByAssignees === 'object'
+        ? { ...existingItem.seenByAssignees }
+        : {}
+    newlyAddedIds.forEach((id) => {
+      delete prevSeenMap[id]
+    })
     const payload = {
       kind: form.kind,
       title: cleanTitle,
       dueDate: form.dueDate,
+      date: form.dueDate,
       dueTime: form.dueTime || '',
       endTime: form.endTime || '',
       projectId: form.projectId || '',
       projectName: project?.name || '',
-      assigneeId: form.assigneeId || '',
-      assigneeName: assignee?.name || '',
-      ...(assigneeChanged
-        ? { assignedByRole: 'admin', assignedAt: Date.now(), seenByAssigneeAt: null }
+      ...assigneePayload,
+      ...(newlyAddedIds.length > 0
+        ? {
+            assignedByRole: 'admin',
+            assignedAt: Date.now(),
+            seenByAssigneeAt: null,
+            seenByAssignees: prevSeenMap,
+          }
         : {}),
       notes: form.notes.trim(),
     }
@@ -731,17 +757,25 @@ function PlannerPage() {
 
                         <div className={styles.agendaSubRow}>
                           <span className={styles.agendaAssignee}>
-                            {ev.assignee && (
+                            {ev.assignees?.length > 0 && (
                               <Avatar
-                                name={ev.assignee.name}
-                                src={ev.assignee.photoURL}
+                                name={ev.assignees[0].name}
+                                src={ev.assignees[0].photoURL}
                                 size="sm"
                                 viewable={false}
                                 className={styles.miniAvatar}
                               />
                             )}
-                            <span className={ev.assignee ? styles.assigneeName : styles.unassignedText}>
-                              {ev.assignee?.name || ev.assigneeName || 'Unassigned'}
+                            <span
+                              className={
+                                ev.assigneeNames?.length || ev.assignee
+                                  ? styles.assigneeName
+                                  : styles.unassignedText
+                              }
+                            >
+                              {ev.assigneeNames?.length
+                                ? ev.assigneeNames.join(', ')
+                                : ev.assignee?.name || ev.assigneeName || 'Unassigned'}
                             </span>
                           </span>
                           <span className={styles.subDot}>·</span>
@@ -909,12 +943,14 @@ function PlannerPage() {
             </FormField>
 
             <FormField label="Assigned to" htmlFor="plan-assignee">
-              <SelectInput
+              <MultiSelectInput
                 id="plan-assignee"
-                name="assigneeId"
-                value={form.assigneeId}
+                name="assigneeIds"
+                value={form.assigneeIds}
                 onChange={handleField}
                 options={assigneeOptions}
+                placeholder="Unassigned"
+                searchPlaceholder="Search employee…"
                 disabled={saving}
               />
             </FormField>

@@ -104,7 +104,15 @@
   padding: var(--space-5);
   background: var(--color-surface);
   border-radius: var(--radius-xl);
-  transition: background var(--transition);
+  transition: background var(--transition), transform var(--transition);
+}
+
+.cardClickable {
+  cursor: pointer;
+}
+
+.cardClickable:hover {
+  background: var(--color-surface-alt);
 }
 
 .cardTop {
@@ -604,6 +612,409 @@
   flex-direction: column;
   max-height: 196px;
   overflow-y: auto;
+}
+
+/* Selected Project Detail Overview + Tasks Table */
+.overviewCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 26px;
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+}
+
+.overviewHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.overviewTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.overviewTitle {
+  font-size: 20px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.overviewClient {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+}
+
+.overviewBadges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.overviewDesc {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  line-height: 1.55;
+  max-width: 760px;
+}
+
+.overviewDropBanner {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.overviewMetaGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(20, 20, 20, 0.06);
+}
+
+.overviewMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.overviewMetricLabel {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-subtle);
+}
+
+.overviewMetricValue {
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overviewMuted {
+  font-size: 13px;
+  color: var(--color-text-subtle);
+}
+
+.overviewProgressHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overviewProgressPct {
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.overviewProgressTrack {
+  height: 6px;
+  margin-top: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  overflow: hidden;
+}
+
+.overviewProgressFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  transition: width 220ms ease;
+}
+
+.overviewLead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.overviewLead > span:first-child {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+}
+
+.overviewTeamBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 0;
+  background: transparent;
+  transition: opacity var(--transition);
+}
+
+.overviewTeamBtn:hover:not(:disabled) {
+  opacity: 0.78;
+}
+
+@media (max-width: 960px) {
+  .overviewMetaGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .overviewMetaGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tasksCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+}
+
+.tasksToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.tasksHeading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tasksTitle {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+}
+
+.emptyTasks {
+  padding: var(--space-5) 0;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-subtle);
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 12px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.05);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rowDone .taskTitle {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.taskCell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.checkBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid rgba(20, 20, 20, 0.25);
+  background: transparent;
+  color: var(--color-white);
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.checkBtn:hover {
+  border-color: var(--color-ink);
+}
+
+.checkBtnDone {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+.droppedDotWrap {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.droppedDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+}
+
+.taskText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.taskTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  line-height: 1.35;
+}
+
+.taskNotes {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  line-height: 1.35;
+}
+
+.dropNoteText {
+  font-size: 11px;
+  color: var(--color-danger);
+  line-height: 1.35;
+}
+
+.assignee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.assigneeName {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.statusSelect {
+  width: fit-content;
+  background: transparent;
+  border-radius: 999px;
+}
+
+.statusSelect > button {
+  width: auto;
+  height: 26px;
+  padding: 0 9px 0 11px;
+  gap: 5px;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.statusSelect > button svg {
+  width: 12px;
+  height: 12px;
+  color: currentColor;
+}
+
+.statusSelect.statusTodo > button,
+.statusSelect.statusTodo > button:focus {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.statusSelect.statusProgress > button,
+.statusSelect.statusProgress > button:focus {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.statusSelect.statusHold > button,
+.statusSelect.statusHold > button:focus {
+  background: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.statusSelect.statusDone > button,
+.statusSelect.statusDone > button:focus {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.statusSelect.statusDropped > button,
+.statusSelect.statusDropped > button:focus {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.dueDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.overdue {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+
+.actionsCol {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 @media (max-width: 1180px) {

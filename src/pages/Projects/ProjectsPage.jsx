@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   Building2,
   CalendarDays,
@@ -19,8 +20,10 @@ import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createProject, deleteProject, updateProject } from '../../services/db/projectsService.js'
-import { formatDate } from '../../utils/date.js'
+import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
+import { formatDate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import { buildTaskAssigneePayload, resolveTaskAssignees } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -31,6 +34,7 @@ import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import {
   FormField,
+  MultiSelectInput,
   SelectInput,
   TextareaInput,
   TextInput,
@@ -54,6 +58,62 @@ const PRIORITY_FILTER_OPTIONS = [
   { value: 'all', label: 'All priorities' },
   ...PRIORITY_OPTIONS.map((p) => ({ value: p, label: p })),
 ]
+
+const TASK_STATUS_OPTIONS = [
+  { value: 'todo', label: 'To do' },
+  { value: 'in-progress', label: 'In progress' },
+  { value: 'on-hold', label: 'On hold' },
+  { value: 'done', label: 'Done' },
+  { value: 'dropped', label: 'Dropped' },
+]
+
+const TASK_STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'All statuses' },
+  ...TASK_STATUS_OPTIONS,
+]
+
+const taskStatusClassKey = (status) => {
+  if (status === 'in-progress') return 'statusProgress'
+  if (status === 'on-hold') return 'statusHold'
+  if (status === 'done') return 'statusDone'
+  if (status === 'dropped') return 'statusDropped'
+  return 'statusTodo'
+}
+
+const VALID_TASK_STATUSES = new Set(['todo', 'in-progress', 'on-hold', 'done', 'dropped'])
+
+const resolveTaskStatus = (task) => {
+  const raw = String(task?.status || '').trim().toLowerCase()
+  if (VALID_TASK_STATUSES.has(raw)) return raw
+  if (raw === 'completed' || raw === 'complete' || task?.done) return 'done'
+  if (raw === 'in progress' || raw === 'inprogress' || raw === 'active') return 'in-progress'
+  if (raw === 'hold' || raw === 'on hold') return 'on-hold'
+  if (raw === 'drop' || raw === 'cancelled' || raw === 'canceled') return 'dropped'
+  return 'todo'
+}
+
+const normalizePriority = (priority) => {
+  const raw = String(priority || '').trim().toLowerCase()
+  if (raw === 'high') return 'High'
+  if (raw === 'low') return 'Low'
+  return 'Medium'
+}
+
+const normalizeIsoDate = (raw) => {
+  const match = String(raw || '').match(/^\d{4}-\d{2}-\d{2}/)
+  return match ? match[0] : ''
+}
+
+const emptyTaskForm = () => ({
+  title: '',
+  assigneeIds: [],
+  status: 'todo',
+  priority: 'Medium',
+  dueDate: '',
+  dueTime: '',
+  notes: '',
+  dropNote: '',
+})
 
 const statusTone = (status) => {
   if (status === 'Active') return 'success'
@@ -385,6 +445,8 @@ function PeopleMultiSelect({ employees, selectedIds, onChange, disabled = false 
 }
 
 function ProjectsPage() {
+  const { id: routeProjectId = '' } = useParams()
+  const navigate = useNavigate()
   const { isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { organizations } = useOrganizations()
@@ -397,17 +459,27 @@ function ProjectsPage() {
   const [clientFilter, setClientFilter] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
   const [query, setQuery] = useState('')
+  const [taskStatusFilter, setTaskStatusFilter] = useState('all')
+  const [taskQuery, setTaskQuery] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState(emptyForm)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [taskModalOpen, setTaskModalOpen] = useState(false)
+  const [editingTaskId, setEditingTaskId] = useState('')
+  const [taskForm, setTaskForm] = useState(emptyTaskForm)
+  const [taskFormError, setTaskFormError] = useState('')
+  const [taskSaving, setTaskSaving] = useState(false)
+  const [dropPrompt, setDropPrompt] = useState(null)
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState(null)
   const [assignModalProject, setAssignModalProject] = useState(null)
   const [assignIds, setAssignIds] = useState([])
   const [assignSaving, setAssignSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
+  const today = toISODate()
 
   const employeeById = useMemo(
     () => Object.fromEntries(employees.map((e) => [e.id, e])),
@@ -422,8 +494,8 @@ function ProjectsPage() {
     [employees],
   )
 
-  const leadOptions = useMemo(
-    () => [
+  const leadOptions = useMemo(() => {
+    const list = [
       { value: '', label: 'Unassigned' },
       ...activeEmployees.map((e) => ({
         value: e.id,
@@ -432,9 +504,23 @@ function ProjectsPage() {
         avatar: e.photoURL || '',
         avatarName: e.name,
       })),
-    ],
-    [activeEmployees],
-  )
+    ]
+    const extraIds = [form.leadId, ...(taskForm.assigneeIds || [])].filter(Boolean)
+    extraIds.forEach((id) => {
+      if (list.some((o) => o.value === id)) return
+      const existing = employeeById[id]
+      if (existing) {
+        list.push({
+          value: existing.id,
+          label: `${existing.name} (Inactive)`,
+          sublabel: [existing.code, existing.department].filter(Boolean).join(' · '),
+          avatar: existing.photoURL || '',
+          avatarName: existing.name,
+        })
+      }
+    })
+    return list
+  }, [activeEmployees, employeeById, form.leadId, taskForm.assigneeIds])
 
   const clientOptions = useMemo(() => {
     const names = new Set()
@@ -442,11 +528,12 @@ function ProjectsPage() {
       const label = c.displayName || c.company || c.name
       if (label) names.add(label)
     })
+    if (form.client && form.client.trim()) names.add(form.client.trim())
     return [
       { value: '', label: 'Internal / No client' },
       ...[...names].sort().map((label) => ({ value: label, label })),
     ]
-  }, [clients])
+  }, [clients, form.client])
 
   const organizationById = useMemo(
     () => Object.fromEntries(organizations.map((o) => [o.id, o])),
@@ -700,236 +787,836 @@ function ProjectsPage() {
     }
   }
 
+  const selectedProject = useMemo(
+    () => (routeProjectId ? projects.find((p) => p.id === routeProjectId) || null : null),
+    [projects, routeProjectId],
+  )
+
+  const selectedProjectTasks = useMemo(() => {
+    if (!selectedProject) return []
+    const projNameKey = String(selectedProject.name || '').trim().toLowerCase()
+    const q = taskQuery.trim().toLowerCase()
+    return tasks.filter((t) => {
+      const matchesProject =
+        t.projectId === selectedProject.id ||
+        (!t.projectId &&
+          projNameKey &&
+          String(t.projectName || '').trim().toLowerCase() === projNameKey)
+      if (!matchesProject) return false
+      const st = resolveTaskStatus(t)
+      if (taskStatusFilter !== 'all' && st !== taskStatusFilter) return false
+      if (!q) return true
+      const resolved = resolveTaskAssignees(t, employees)
+      return [t.title, t.notes, t.dropNote, ...resolved.names, t.createdByName].some((v) =>
+        String(v || '').toLowerCase().includes(q),
+      )
+    })
+  }, [selectedProject, tasks, employees, taskStatusFilter, taskQuery])
+
+  const openProjectTasks = (project) => {
+    setTaskStatusFilter('all')
+    setTaskQuery('')
+    navigate(`/projects/${project.id}`)
+  }
+
+  const openCreateTask = () => {
+    setEditingTaskId('')
+    setTaskForm(emptyTaskForm())
+    setTaskFormError('')
+    setTaskModalOpen(true)
+  }
+
+  const openEditTask = (task) => {
+    const resolved = resolveTaskAssignees(task, employees)
+    setEditingTaskId(task.id)
+    setTaskForm({
+      title: task.title || '',
+      assigneeIds: resolved.ids,
+      status: resolveTaskStatus(task),
+      priority: normalizePriority(task.priority),
+      dueDate: normalizeIsoDate(task.dueDate || task.date),
+      dueTime: task.dueTime || task.time || '',
+      notes: task.notes || task.description || '',
+      dropNote: task.dropNote || '',
+    })
+    setTaskFormError('')
+    setTaskModalOpen(true)
+  }
+
+  const handleTaskField = (e) => {
+    const { name, value } = e.target
+    setTaskForm((prev) => ({ ...prev, [name]: value }))
+    if (taskFormError) setTaskFormError('')
+  }
+
+  const handleToggleTaskDone = async (task) => {
+    if (resolveTaskStatus(task) === 'dropped') return
+    const nextDone = !(task.done || resolveTaskStatus(task) === 'done')
+    try {
+      await updateTask(task.id, {
+        done: nextDone,
+        status: nextDone ? 'done' : 'todo',
+      })
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
+  const handleTaskStatusChange = async (task, nextStatus) => {
+    if (nextStatus === 'dropped') {
+      setDropPrompt({ task, note: task.dropNote || '', error: '', saving: false })
+      return
+    }
+    try {
+      await updateTask(task.id, {
+        status: nextStatus,
+        done: nextStatus === 'done',
+      })
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
+  const handleConfirmTaskDrop = async (e) => {
+    e.preventDefault()
+    if (!dropPrompt) return
+    const cleanNote = dropPrompt.note.trim()
+    if (!cleanNote) {
+      setDropPrompt((prev) =>
+        prev ? { ...prev, error: 'Please add a reason for dropping this task.' } : null,
+      )
+      return
+    }
+    setDropPrompt((prev) => (prev ? { ...prev, saving: true, error: '' } : null))
+    try {
+      await updateTask(dropPrompt.task.id, {
+        status: 'dropped',
+        done: false,
+        dropNote: cleanNote,
+      })
+      setToast(`Marked "${dropPrompt.task.title}" as Dropped.`)
+      setDropPrompt(null)
+    } catch (err) {
+      setDropPrompt((prev) => (prev ? { ...prev, saving: false, error: dbErrorMessage(err) } : null))
+    }
+  }
+
+  const handleTaskSubmit = async (e) => {
+    e.preventDefault()
+    if (!selectedProject) return
+    const cleanTitle = taskForm.title.trim()
+    if (!cleanTitle) {
+      setTaskFormError('Task title is required.')
+      return
+    }
+    const cleanDropNote = taskForm.dropNote.trim()
+    if (taskForm.status === 'dropped' && !cleanDropNote) {
+      setTaskFormError('Please add a reason for dropping this task.')
+      return
+    }
+    const assigneePayload = buildTaskAssigneePayload(taskForm.assigneeIds, employeeById)
+    const existingTask = editingTaskId ? tasks.find((t) => t.id === editingTaskId) : null
+    const prevIds = new Set(resolveTaskAssignees(existingTask, employees).ids)
+    const newlyAddedIds = assigneePayload.assigneeIds.filter((id) => !prevIds.has(id))
+    const prevSeenMap =
+      existingTask?.seenByAssignees && typeof existingTask.seenByAssignees === 'object'
+        ? { ...existingTask.seenByAssignees }
+        : {}
+    newlyAddedIds.forEach((id) => {
+      delete prevSeenMap[id]
+    })
+    const payload = {
+      kind: 'task',
+      title: cleanTitle,
+      projectId: selectedProject.id,
+      projectName: selectedProject.name,
+      ...assigneePayload,
+      ...(newlyAddedIds.length > 0
+        ? {
+            assignedByRole: 'admin',
+            assignedAt: Date.now(),
+            seenByAssigneeAt: null,
+            seenByAssignees: prevSeenMap,
+          }
+        : {}),
+      status: taskForm.status,
+      done: taskForm.status === 'done',
+      priority: taskForm.priority,
+      dueDate: taskForm.dueDate || '',
+      date: taskForm.dueDate || '',
+      dueTime: taskForm.dueTime || '',
+      notes: taskForm.notes.trim(),
+      dropNote: taskForm.status === 'dropped' ? cleanDropNote : '',
+    }
+
+    setTaskSaving(true)
+    try {
+      if (editingTaskId) {
+        await updateTask(editingTaskId, payload)
+        setToast(`Updated task "${cleanTitle}".`)
+      } else {
+        await createTask(payload)
+        setToast(`Created task "${cleanTitle}".`)
+      }
+      setTaskModalOpen(false)
+    } catch (err) {
+      setTaskFormError(dbErrorMessage(err))
+    } finally {
+      setTaskSaving(false)
+    }
+  }
+
+  const handleDeleteTask = async () => {
+    if (!confirmDeleteTask) return
+    try {
+      await deleteTask(confirmDeleteTask.id)
+      setToast(`Deleted task "${confirmDeleteTask.title}".`)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
   const handleDelete = async () => {
     if (!confirmDelete) return
     try {
       await deleteProject(confirmDelete.id)
+      if (routeProjectId === confirmDelete.id) navigate('/projects', { replace: true })
       setToast(`Deleted project "${confirmDelete.name}".`)
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
   }
 
+  const selectedLead = selectedProject?.leadId ? employeeById[selectedProject.leadId] : null
+  const selectedMembers = useMemo(
+    () =>
+      selectedProject
+        ? resolveProjectMemberIds(selectedProject)
+          .map((id) => employeeById[id])
+          .filter(Boolean)
+        : [],
+    [selectedProject, employeeById],
+  )
+  const selectedStats = selectedProject ? taskStatsByProject.get(selectedProject.id) : null
+  const selectedProgress = selectedStats?.total
+    ? Math.round((selectedStats.done / selectedStats.total) * 100)
+    : Number(selectedProject?.progress || 0)
+
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
-        <ExpandableSearch
-          value={query}
-          onChange={setQuery}
-          placeholder="Search projects, clients, or leads…"
-          label="Search projects"
-          width={240}
-        />
+        {selectedProject ? (
+          <ExpandableSearch
+            value={taskQuery}
+            onChange={setTaskQuery}
+            placeholder={`Search tasks in ${selectedProject.name}…`}
+            label="Search project tasks"
+            width={220}
+          />
+        ) : (
+          <ExpandableSearch
+            value={query}
+            onChange={setQuery}
+            placeholder="Search projects, clients, or leads…"
+            label="Search projects"
+            width={240}
+          />
+        )}
       </TopbarActions>
 
       {!isEmployeeRole && (
         <TopbarActions>
-          <Button icon={Plus} onClick={openCreate}>
-            New project
-          </Button>
+          {selectedProject ? (
+            <>
+              <Button
+                variant="soft"
+                size="sm"
+                icon={Users}
+                onClick={() => openAssignModal(selectedProject)}
+              >
+                Assign people
+              </Button>
+              <Button
+                variant="soft"
+                size="sm"
+                icon={Pencil}
+                onClick={() => openEdit(selectedProject)}
+              >
+                Edit
+              </Button>
+              <Button size="sm" icon={Plus} onClick={openCreateTask}>
+                New task
+              </Button>
+            </>
+          ) : (
+            <Button icon={Plus} onClick={openCreate}>
+              New project
+            </Button>
+          )}
         </TopbarActions>
       )}
 
-      <div className={styles.toolbar}>
-        <div className={styles.filters}>
-          <SelectInput
-            aria-label="Filter by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            options={STATUS_FILTER_OPTIONS}
-            className={styles.filterSelect}
-          />
-          <SelectInput
-            aria-label="Filter by organization"
-            value={orgFilter}
-            onChange={(e) => setOrgFilter(e.target.value)}
-            options={organizationFilterOptions}
-            className={styles.filterSelect}
-          />
-          <SelectInput
-            aria-label="Filter by client"
-            value={clientFilter}
-            onChange={(e) => setClientFilter(e.target.value)}
-            options={clientFilterOptions}
-            className={styles.filterSelect}
-          />
-          <SelectInput
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            options={PRIORITY_FILTER_OPTIONS}
-            className={styles.filterSelect}
-          />
-          {hasExtraFilters && (
-            <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
-              Clear
-            </button>
-          )}
-        </div>
-        <span className={styles.countMeta}>
-          {filtered.length} {filtered.length === 1 ? 'project' : 'projects'}
-        </span>
-      </div>
-
-      {loading || error ? (
-        <DataStatus loading={loading} error={error} rows={4} label="Loading projects" />
-      ) : filtered.length === 0 ? (
+      {routeProjectId && !selectedProject && (loading || error) ? (
+        <DataStatus loading={loading} error={error} rows={4} label="Loading project" />
+      ) : routeProjectId && !selectedProject ? (
         <div className={styles.emptyWrap}>
           <EmptyState
             icon={FolderKanban}
-            title={projects.length ? 'No matching projects' : 'No projects yet'}
-            description={
-              projects.length
-                ? 'Try changing the status filter or search query.'
-                : 'Create your first project to organize work, deadlines, and team tasks.'
-            }
+            title="Project not found"
+            description="This project may have been deleted."
             action={
-              !isEmployeeRole && !projects.length ? (
-                <Button icon={Plus} onClick={openCreate}>
-                  New project
-                </Button>
-              ) : undefined
+              <Button size="sm" onClick={() => navigate('/projects')}>
+                Back to projects
+              </Button>
             }
           />
         </div>
-      ) : (
-        <div className={styles.grid}>
-          {filtered.map((project) => {
-            const members = resolveProjectMemberIds(project)
-              .map((id) => employeeById[id])
-              .filter(Boolean)
-            const tStats = taskStatsByProject.get(project.id)
-            const progress = tStats?.total
-              ? Math.round((tStats.done / tStats.total) * 100)
-              : Number(project.progress || 0)
+      ) : selectedProject ? (
+        <>
+          <section className={styles.overviewCard}>
+            <div className={styles.overviewHead}>
+              <div className={styles.overviewTitleBlock}>
+                <h1 className={styles.overviewTitle}>{selectedProject.name}</h1>
+                {selectedProject.client && (
+                  <p className={styles.overviewClient}>
+                    <Building2 size={13} />
+                    <span>{selectedProject.client}</span>
+                  </p>
+                )}
+              </div>
 
-            return (
-              <article key={project.id} className={styles.card}>
-                <div className={styles.cardTop}>
-                  <div className={styles.badges}>
-                    <Badge tone={statusTone(project.status || 'Active')}>
-                      {project.status || 'Active'}
-                    </Badge>
-                    {project.priority && (
-                      <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
-                    )}
-                  </div>
-                  {!isEmployeeRole && (
-                    <div className={styles.cardActions}>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={() => openAssignModal(project)}
-                        aria-label={`Assign people to ${project.name}`}
-                        title="Assign people"
-                      >
-                        <Users size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.iconBtn}
-                        onClick={() => openEdit(project)}
-                        aria-label={`Edit ${project.name}`}
-                        title="Edit project"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                        onClick={() => setConfirmDelete(project)}
-                        aria-label={`Delete ${project.name}`}
-                        title="Delete project"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  )}
+              <div className={styles.overviewBadges}>
+                <Badge tone={statusTone(selectedProject.status || 'Active')}>
+                  {selectedProject.status || 'Active'}
+                </Badge>
+                {selectedProject.priority && (
+                  <Badge tone={priorityTone(selectedProject.priority)}>
+                    {selectedProject.priority}
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            {selectedProject.description && (
+              <p className={styles.overviewDesc}>{selectedProject.description}</p>
+            )}
+
+            {selectedProject.status === 'Dropped' && selectedProject.dropNote && (
+              <div className={styles.overviewDropBanner}>
+                <strong>Dropped reason:</strong> {selectedProject.dropNote}
+              </div>
+            )}
+
+            <div className={styles.overviewMetaGrid}>
+              <div className={styles.overviewMetric}>
+                <span className={styles.overviewMetricLabel}>Timeline</span>
+                <span className={styles.overviewMetricValue}>
+                  {selectedProject.startDate || selectedProject.dueDate
+                    ? [
+                      selectedProject.startDate ? formatDate(selectedProject.startDate) : '—',
+                      selectedProject.dueDate ? formatDate(selectedProject.dueDate) : '—',
+                    ].join(' – ')
+                    : 'Not scheduled'}
+                </span>
+              </div>
+
+              <div className={styles.overviewMetric}>
+                <div className={styles.overviewProgressHead}>
+                  <span className={styles.overviewMetricLabel}>Progress</span>
+                  <span className={styles.overviewProgressPct}>
+                    {selectedStats?.total
+                      ? `${selectedStats.done}/${selectedStats.total} · ${selectedProgress}%`
+                      : `${selectedProgress}%`}
+                  </span>
                 </div>
-
-                <div className={styles.cardBody}>
-                  <h2 className={styles.title}>{project.name}</h2>
-                  {project.client && (
-                    <p className={styles.client}>
-                      <Building2 size={13} />
-                      <span>{project.client}</span>
-                    </p>
-                  )}
-                  {project.description && <p className={styles.desc}>{project.description}</p>}
-                  {project.status === 'Dropped' && project.dropNote && (
-                    <p className={styles.dropNote}>Dropped: {project.dropNote}</p>
-                  )}
+                <div className={styles.overviewProgressTrack}>
+                  <div
+                    className={styles.overviewProgressFill}
+                    style={{ width: `${selectedProgress}%` }}
+                  />
                 </div>
+              </div>
 
-                <div className={styles.progressWrap}>
-                  <div className={styles.progressHead}>
-                    <span className={styles.progressLabel}>Progress</span>
-                    <span className={styles.progressVal}>{progress}%</span>
-                  </div>
-                  <div className={styles.progressTrack}>
-                    <div className={styles.progressFill} style={{ width: `${progress}%` }} />
-                  </div>
-                </div>
+              <div className={styles.overviewMetric}>
+                <span className={styles.overviewMetricLabel}>Project lead</span>
+                {selectedLead ? (
+                  <span className={styles.overviewLead}>
+                    <Avatar
+                      name={selectedLead.name}
+                      src={selectedLead.photoURL}
+                      size="sm"
+                      viewable={false}
+                    />
+                    <span className={styles.overviewMetricValue}>{selectedLead.name}</span>
+                  </span>
+                ) : (
+                  <span className={styles.overviewMuted}>Unassigned</span>
+                )}
+              </div>
 
-                <div className={styles.cardFoot}>
+              <div className={styles.overviewMetric}>
+                <span className={styles.overviewMetricLabel}>Team</span>
+                <button
+                  type="button"
+                  className={styles.overviewTeamBtn}
+                  onClick={() => !isEmployeeRole && openAssignModal(selectedProject)}
+                  disabled={isEmployeeRole}
+                  title={
+                    selectedMembers.length
+                      ? selectedMembers.map((m) => m.name).join(', ')
+                      : 'Assign people'
+                  }
+                >
+                  {selectedMembers.length > 0 ? (
+                    <>
+                      <span className={styles.avatarStack}>
+                        {selectedMembers.slice(0, 4).map((m) => (
+                          <span key={m.id} className={styles.stackItem}>
+                            <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
+                          </span>
+                        ))}
+                        {selectedMembers.length > 4 && (
+                          <span className={styles.stackMore}>+{selectedMembers.length - 4}</span>
+                        )}
+                      </span>
+                      <span className={styles.memberCount}>
+                        {selectedMembers.length}{' '}
+                        {selectedMembers.length === 1 ? 'member' : 'members'}
+                      </span>
+                    </>
+                  ) : (
+                    <span className={styles.overviewMuted}>Assign people</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section className={styles.tasksCard}>
+            <div className={styles.tasksToolbar}>
+              <div className={styles.tasksHeading}>
+                <h3 className={styles.tasksTitle}>Tasks</h3>
+                <span className={styles.countMeta}>
+                  {selectedProjectTasks.length}{' '}
+                  {selectedProjectTasks.length === 1 ? 'task' : 'tasks'}
+                </span>
+              </div>
+
+              <div className={styles.filters}>
+                <SelectInput
+                  aria-label="Filter project tasks by status"
+                  value={taskStatusFilter}
+                  onChange={(e) => setTaskStatusFilter(e.target.value)}
+                  options={TASK_STATUS_FILTER_OPTIONS}
+                  className={styles.filterSelect}
+                />
+                {taskStatusFilter !== 'all' && (
                   <button
                     type="button"
-                    className={styles.membersBtn}
-                    onClick={() => !isEmployeeRole && openAssignModal(project)}
-                    disabled={isEmployeeRole}
-                    title={
-                      members.length
-                        ? `Assigned: ${members.map((m) => m.name).join(', ')}`
-                        : 'Assign people'
-                    }
+                    className={styles.clearFiltersBtn}
+                    onClick={() => setTaskStatusFilter('all')}
                   >
-                    {members.length === 1 ? (
-                      <>
-                        <Avatar
-                          name={members[0].name}
-                          src={members[0].photoURL}
-                          size="sm"
-                          viewable={false}
-                        />
-                        <span className={styles.leadName}>{members[0].name}</span>
-                      </>
-                    ) : members.length > 1 ? (
-                      <>
-                        <span className={styles.avatarStack}>
-                          {members.slice(0, 4).map((m) => (
-                            <span key={m.id} className={styles.stackItem}>
-                              <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
-                            </span>
-                          ))}
-                          {members.length > 4 && (
-                            <span className={styles.stackMore}>+{members.length - 4}</span>
-                          )}
-                        </span>
-                        <span className={styles.memberCount}>{members.length} people</span>
-                      </>
-                    ) : (
-                      <span className={styles.muted}>Unassigned</span>
-                    )}
+                    Clear
                   </button>
-                  <div className={styles.metaRight}>
-                    {tStats?.total ? (
-                      <span className={styles.metaChip} title="Linked tasks">
-                        <CheckSquare size={12} />
-                        {tStats.done}/{tStats.total}
-                      </span>
-                    ) : null}
-                    {project.dueDate && (
-                      <span className={styles.metaChip} title="Due date">
-                        <CalendarDays size={12} />
-                        {formatDate(project.dueDate)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </article>
-            )
-          })}
-        </div>
+                )}
+              </div>
+            </div>
+
+            {selectedProjectTasks.length === 0 ? (
+              <div className={styles.emptyTasks}>
+                <EmptyState
+                  icon={CheckSquare}
+                  title={
+                    taskStatusFilter !== 'all' || taskQuery
+                      ? 'No matching tasks'
+                      : 'No tasks in this project yet'
+                  }
+                  description={
+                    taskStatusFilter !== 'all' || taskQuery
+                      ? 'Try clearing the filter or search term.'
+                      : 'Add tasks to track progress and assign work for this project.'
+                  }
+                  action={
+                    !isEmployeeRole && taskStatusFilter === 'all' && !taskQuery ? (
+                      <Button icon={Plus} onClick={openCreateTask}>
+                        New task
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Task</th>
+                      <th>Assignee</th>
+                      <th>Priority</th>
+                      <th>Status</th>
+                      <th>Due date</th>
+                      <th className={styles.actionsCol} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedProjectTasks.map((task) => {
+                      const status = resolveTaskStatus(task)
+                      const isDone = status === 'done'
+                      const isClosed = isDone || status === 'dropped'
+                      const resolvedAssignees = resolveTaskAssignees(task, employees)
+                      const assigneeDisplayName = resolvedAssignees.names.join(', ')
+                      const dueDate = task.dueDate || task.date || ''
+                      const isOverdue = Boolean(dueDate && dueDate < today && !isClosed)
+
+                      return (
+                        <tr key={task.id} className={isClosed ? styles.rowDone : ''}>
+                          <td>
+                            <div className={styles.taskCell}>
+                              {status === 'dropped' ? (
+                                <span className={styles.droppedDotWrap} aria-hidden="true">
+                                  <span className={styles.droppedDot} />
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={`${styles.checkBtn} ${isDone ? styles.checkBtnDone : ''}`}
+                                  onClick={() => handleToggleTaskDone(task)}
+                                  aria-label={
+                                    isDone
+                                      ? `Mark "${task.title}" incomplete`
+                                      : `Complete "${task.title}"`
+                                  }
+                                >
+                                  {isDone && <Check size={12} strokeWidth={3} />}
+                                </button>
+                              )}
+                              <div className={styles.taskText}>
+                                <span className={styles.taskTitle}>{task.title}</span>
+                                {(task.notes || task.createdByRole === 'employee') && (
+                                  <span className={styles.taskNotes}>
+                                    {[
+                                      task.createdByRole === 'employee'
+                                        ? `Added by ${task.createdByName || assigneeDisplayName || 'employee'}`
+                                        : '',
+                                      task.notes,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </span>
+                                )}
+                                {status === 'dropped' && task.dropNote && (
+                                  <span className={styles.dropNoteText}>
+                                    Dropped: {task.dropNote}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            {resolvedAssignees.members.length > 1 ? (
+                              <div className={styles.assignee} title={assigneeDisplayName}>
+                                <span className={styles.avatarStack}>
+                                  {resolvedAssignees.members.slice(0, 3).map((emp) => (
+                                    <span key={emp.id} className={styles.stackItem}>
+                                      <Avatar
+                                        name={emp.name}
+                                        src={emp.photoURL}
+                                        size="sm"
+                                        viewable={false}
+                                      />
+                                    </span>
+                                  ))}
+                                  {resolvedAssignees.members.length > 3 && (
+                                    <span className={styles.stackMore}>
+                                      +{resolvedAssignees.members.length - 3}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className={styles.assigneeName}>
+                                  {resolvedAssignees.members[0].name} +
+                                  {resolvedAssignees.members.length - 1}
+                                </span>
+                              </div>
+                            ) : assigneeDisplayName ? (
+                              <div className={styles.assignee}>
+                                <Avatar
+                                  name={assigneeDisplayName}
+                                  src={resolvedAssignees.members[0]?.photoURL}
+                                  size="sm"
+                                  viewable={false}
+                                />
+                                <span className={styles.assigneeName}>{assigneeDisplayName}</span>
+                              </div>
+                            ) : (
+                              <span className={styles.muted}>Unassigned</span>
+                            )}
+                          </td>
+                          <td>
+                            <Badge tone={priorityTone(task.priority || 'Medium')}>
+                              {task.priority || 'Medium'}
+                            </Badge>
+                          </td>
+                          <td>
+                            <SelectInput
+                              aria-label={`Status for ${task.title}`}
+                              value={status}
+                              options={TASK_STATUS_OPTIONS}
+                              onChange={(e) => handleTaskStatusChange(task, e.target.value)}
+                              className={`${styles.statusSelect} ${styles[taskStatusClassKey(status)]}`}
+                            />
+                          </td>
+                          <td>
+                            {dueDate ? (
+                              <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
+                                <CalendarDays size={12} />
+                                {formatDate(dueDate)}
+                              </span>
+                            ) : (
+                              <span className={styles.muted}>—</span>
+                            )}
+                          </td>
+                          <td className={styles.actionsCol}>
+                            <div className={styles.rowActions}>
+                              <button
+                                type="button"
+                                className={styles.iconBtn}
+                                onClick={() => openEditTask(task)}
+                                aria-label={`Edit ${task.title}`}
+                                title="Edit task"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                onClick={() => setConfirmDeleteTask(task)}
+                                aria-label={`Delete ${task.title}`}
+                                title="Delete task"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      ) : (
+        <>
+          <div className={styles.toolbar}>
+            <div className={styles.filters}>
+              <SelectInput
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                options={STATUS_FILTER_OPTIONS}
+                className={styles.filterSelect}
+              />
+              <SelectInput
+                aria-label="Filter by organization"
+                value={orgFilter}
+                onChange={(e) => setOrgFilter(e.target.value)}
+                options={organizationFilterOptions}
+                className={styles.filterSelect}
+              />
+              <SelectInput
+                aria-label="Filter by client"
+                value={clientFilter}
+                onChange={(e) => setClientFilter(e.target.value)}
+                options={clientFilterOptions}
+                className={styles.filterSelect}
+              />
+              <SelectInput
+                aria-label="Filter by priority"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                options={PRIORITY_FILTER_OPTIONS}
+                className={styles.filterSelect}
+              />
+              {hasExtraFilters && (
+                <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+                  Clear
+                </button>
+              )}
+            </div>
+            <span className={styles.countMeta}>
+              {filtered.length} {filtered.length === 1 ? 'project' : 'projects'}
+            </span>
+          </div>
+
+          {loading || error ? (
+            <DataStatus loading={loading} error={error} rows={4} label="Loading projects" />
+          ) : filtered.length === 0 ? (
+            <div className={styles.emptyWrap}>
+              <EmptyState
+                icon={FolderKanban}
+                title={projects.length ? 'No matching projects' : 'No projects yet'}
+                description={
+                  projects.length
+                    ? 'Try changing the status filter or search query.'
+                    : 'Create your first project to organize work, deadlines, and team tasks.'
+                }
+                action={
+                  !isEmployeeRole && !projects.length ? (
+                    <Button icon={Plus} onClick={openCreate}>
+                      New project
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <div className={styles.grid}>
+              {filtered.map((project) => {
+                const members = resolveProjectMemberIds(project)
+                  .map((id) => employeeById[id])
+                  .filter(Boolean)
+                const tStats = taskStatsByProject.get(project.id)
+                const progress = tStats?.total
+                  ? Math.round((tStats.done / tStats.total) * 100)
+                  : Number(project.progress || 0)
+
+                return (
+                  <article
+                    key={project.id}
+                    className={`${styles.card} ${styles.cardClickable}`}
+                    onClick={() => openProjectTasks(project)}
+                  >
+                    <div className={styles.cardTop}>
+                      <div className={styles.badges}>
+                        <Badge tone={statusTone(project.status || 'Active')}>
+                          {project.status || 'Active'}
+                        </Badge>
+                        {project.priority && (
+                          <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
+                        )}
+                      </div>
+                      {!isEmployeeRole && (
+                        <div className={styles.cardActions} onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className={styles.iconBtn}
+                            onClick={() => openAssignModal(project)}
+                            aria-label={`Assign people to ${project.name}`}
+                            title="Assign people"
+                          >
+                            <Users size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.iconBtn}
+                            onClick={() => openEdit(project)}
+                            aria-label={`Edit ${project.name}`}
+                            title="Edit project"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                            onClick={() => setConfirmDelete(project)}
+                            aria-label={`Delete ${project.name}`}
+                            title="Delete project"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className={styles.cardBody}>
+                      <h2 className={styles.title}>{project.name}</h2>
+                      {project.client && (
+                        <p className={styles.client}>
+                          <Building2 size={13} />
+                          <span>{project.client}</span>
+                        </p>
+                      )}
+                      {project.description && <p className={styles.desc}>{project.description}</p>}
+                      {project.status === 'Dropped' && project.dropNote && (
+                        <p className={styles.dropNote}>Dropped: {project.dropNote}</p>
+                      )}
+                    </div>
+
+                    <div className={styles.progressWrap}>
+                      <div className={styles.progressHead}>
+                        <span className={styles.progressLabel}>Progress</span>
+                        <span className={styles.progressVal}>{progress}%</span>
+                      </div>
+                      <div className={styles.progressTrack}>
+                        <div className={styles.progressFill} style={{ width: `${progress}%` }} />
+                      </div>
+                    </div>
+
+                    <div className={styles.cardFoot}>
+                      <button
+                        type="button"
+                        className={styles.membersBtn}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (!isEmployeeRole) openAssignModal(project)
+                        }}
+                        disabled={isEmployeeRole}
+                        title={
+                          members.length
+                            ? `Assigned: ${members.map((m) => m.name).join(', ')}`
+                            : 'Assign people'
+                        }
+                      >
+                        {members.length === 1 ? (
+                          <>
+                            <Avatar
+                              name={members[0].name}
+                              src={members[0].photoURL}
+                              size="sm"
+                              viewable={false}
+                            />
+                            <span className={styles.leadName}>{members[0].name}</span>
+                          </>
+                        ) : members.length > 1 ? (
+                          <>
+                            <span className={styles.avatarStack}>
+                              {members.slice(0, 4).map((m) => (
+                                <span key={m.id} className={styles.stackItem}>
+                                  <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
+                                </span>
+                              ))}
+                              {members.length > 4 && (
+                                <span className={styles.stackMore}>+{members.length - 4}</span>
+                              )}
+                            </span>
+                            <span className={styles.memberCount}>{members.length} people</span>
+                          </>
+                        ) : (
+                          <span className={styles.muted}>Unassigned</span>
+                        )}
+                      </button>
+                      <div className={styles.metaRight}>
+                        {tStats?.total ? (
+                          <span className={styles.metaChip} title="Linked tasks">
+                            <CheckSquare size={12} />
+                            {tStats.done}/{tStats.total}
+                          </span>
+                        ) : null}
+                        {project.dueDate && (
+                          <span className={styles.metaChip} title="Due date">
+                            <CalendarDays size={12} />
+                            {formatDate(project.dueDate)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
 
       <Modal
@@ -979,6 +1666,8 @@ function ProjectsPage() {
                 value={form.leadId}
                 onChange={handleField}
                 options={leadOptions}
+                searchable
+                searchPlaceholder="Search employee…"
                 disabled={saving}
               />
             </FormField>
@@ -1100,6 +1789,190 @@ function ProjectsPage() {
           disabled={assignSaving}
         />
       </Modal>
+
+      <Modal
+        open={taskModalOpen}
+        onClose={() => !taskSaving && setTaskModalOpen(false)}
+        title={editingTaskId ? 'Edit task' : 'New task'}
+        subtitle={selectedProject?.name || ''}
+        width={480}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setTaskModalOpen(false)}
+              disabled={taskSaving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" form="project-task-form" disabled={taskSaving}>
+              {taskSaving ? 'Saving…' : editingTaskId ? 'Save changes' : 'Create task'}
+            </Button>
+          </>
+        }
+      >
+        <form id="project-task-form" onSubmit={handleTaskSubmit} className={styles.modalForm} noValidate>
+          <FormField label="Task title" htmlFor="ptask-title" required>
+            <TextInput
+              id="ptask-title"
+              name="title"
+              placeholder="e.g. Finalize homepage responsive layout"
+              value={taskForm.title}
+              onChange={handleTaskField}
+              disabled={taskSaving}
+              autoFocus
+            />
+          </FormField>
+
+          <FormField label="Assignees" htmlFor="ptask-assignee">
+            <MultiSelectInput
+              id="ptask-assignee"
+              name="assigneeIds"
+              value={taskForm.assigneeIds}
+              onChange={handleTaskField}
+              options={leadOptions}
+              placeholder="Unassigned"
+              searchPlaceholder="Search employee…"
+              disabled={taskSaving}
+            />
+          </FormField>
+
+          <div className={styles.formRow}>
+            <FormField label="Status" htmlFor="ptask-status">
+              <SelectInput
+                id="ptask-status"
+                name="status"
+                value={taskForm.status}
+                onChange={handleTaskField}
+                options={TASK_STATUS_OPTIONS}
+                disabled={taskSaving}
+              />
+            </FormField>
+
+            <FormField label="Priority" htmlFor="ptask-priority">
+              <SelectInput
+                id="ptask-priority"
+                name="priority"
+                value={taskForm.priority}
+                onChange={handleTaskField}
+                options={PRIORITY_OPTIONS}
+                disabled={taskSaving}
+              />
+            </FormField>
+          </div>
+
+          <div className={styles.formRow}>
+            <FormField label="Due date" htmlFor="ptask-due">
+              <TextInput
+                id="ptask-due"
+                name="dueDate"
+                type="date"
+                value={taskForm.dueDate}
+                onChange={handleTaskField}
+                disabled={taskSaving}
+              />
+            </FormField>
+
+            <FormField label="Time" htmlFor="ptask-time">
+              <TextInput
+                id="ptask-time"
+                name="dueTime"
+                type="time"
+                placeholder="Optional"
+                value={taskForm.dueTime}
+                onChange={handleTaskField}
+                disabled={taskSaving}
+              />
+            </FormField>
+          </div>
+
+          {taskForm.status === 'dropped' && (
+            <FormField label="Drop reason / note" htmlFor="ptask-drop-note" required>
+              <TextareaInput
+                id="ptask-drop-note"
+                name="dropNote"
+                rows={2}
+                placeholder="Why is this task being dropped?"
+                value={taskForm.dropNote}
+                onChange={handleTaskField}
+                disabled={taskSaving}
+              />
+            </FormField>
+          )}
+
+          <FormField label="Notes" htmlFor="ptask-notes">
+            <TextareaInput
+              id="ptask-notes"
+              name="notes"
+              rows={2}
+              placeholder="Optional details or links…"
+              value={taskForm.notes}
+              onChange={handleTaskField}
+              disabled={taskSaving}
+            />
+          </FormField>
+
+          {taskFormError && <p className={styles.formError}>{taskFormError}</p>}
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(dropPrompt)}
+        onClose={() => !dropPrompt?.saving && setDropPrompt(null)}
+        title="Drop task"
+        subtitle={dropPrompt?.task?.title || ''}
+        width={420}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setDropPrompt(null)}
+              disabled={dropPrompt?.saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" form="project-drop-note-form" disabled={dropPrompt?.saving}>
+              {dropPrompt?.saving ? 'Saving…' : 'Confirm drop'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="project-drop-note-form"
+          onSubmit={handleConfirmTaskDrop}
+          className={styles.modalForm}
+          noValidate
+        >
+          <FormField label="Reason / Note" htmlFor="project-drop-reason" required>
+            <TextareaInput
+              id="project-drop-reason"
+              name="dropNote"
+              rows={3}
+              placeholder="Why is this task being dropped?"
+              value={dropPrompt?.note || ''}
+              onChange={(e) =>
+                setDropPrompt((prev) => (prev ? { ...prev, note: e.target.value, error: '' } : null))
+              }
+              disabled={dropPrompt?.saving}
+              autoFocus
+            />
+          </FormField>
+          {dropPrompt?.error && <p className={styles.formError}>{dropPrompt.error}</p>}
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTask)}
+        onClose={() => setConfirmDeleteTask(null)}
+        onConfirm={handleDeleteTask}
+        title="Delete task"
+        message={`Delete "${confirmDeleteTask?.title}"?`}
+        confirmLabel="Delete"
+        variant="danger"
+        icon={Trash2}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

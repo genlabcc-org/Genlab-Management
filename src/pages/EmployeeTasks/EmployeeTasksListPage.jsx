@@ -13,6 +13,11 @@ import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { claimTask, createTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import {
+  isTaskAssignedToAny,
+  isTaskAssignedToEmployee,
+  resolveTaskAssignees,
+} from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -100,20 +105,6 @@ function EmployeeTasksListPage() {
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
-  const employeeById = useMemo(
-    () => Object.fromEntries(employees.map((e) => [e.id, e])),
-    [employees],
-  )
-
-  const employeeByName = useMemo(() => {
-    const map = {}
-    employees.forEach((e) => {
-      const key = String(e.name || '').trim().toLowerCase()
-      if (key) map[key] = e
-    })
-    return map
-  }, [employees])
-
   const me = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
     return email ? employees.find((e) => String(e.email || '').trim().toLowerCase() === email) : null
@@ -179,11 +170,9 @@ function EmployeeTasksListPage() {
     return allItems
       .filter((item) => {
         if (item.kind === 'event') return false
-        const assigneeNameKey = String(item.assigneeName || '').trim().toLowerCase()
-        const unassigned = !item.assigneeId && !assigneeNameKey
-        if (unassigned) return true
-        if (item.assigneeId && teamMemberIds.has(item.assigneeId)) return true
-        if (!item.assigneeId && assigneeNameKey && teamMemberNames.has(assigneeNameKey)) return true
+        const resolved = resolveTaskAssignees(item, employees)
+        if (resolved.isUnassigned) return true
+        if (isTaskAssignedToAny(item, teamMemberIds, teamMemberNames, employees)) return true
         if (myTeamKey) {
           const itemTeam = String(item.department || item.team || '').trim().toLowerCase()
           if (itemTeam && itemTeam === myTeamKey) return true
@@ -192,15 +181,10 @@ function EmployeeTasksListPage() {
       })
       .map((item) => {
         const status = item.status || (item.done ? 'done' : 'todo')
-        const assigneeNameKey = String(item.assigneeName || '').trim().toLowerCase()
-        const isUnassigned = !item.assigneeId && !assigneeNameKey
-        const assignee =
-          (item.assigneeId && employeeById[item.assigneeId]) ||
-          (assigneeNameKey && employeeByName[assigneeNameKey]) ||
-          null
-        const isMine = Boolean(
-          (me?.id && item.assigneeId === me.id) ||
-            (myNameKey && !item.assigneeId && assigneeNameKey === myNameKey),
+        const resolved = resolveTaskAssignees(item, employees)
+        const isMine = isTaskAssignedToEmployee(item, me, employees)
+        const displayNames = resolved.names.map((n) =>
+          myNameKey && n.toLowerCase() === myNameKey ? `${n} (You)` : n,
         )
         return {
           id: item.id,
@@ -212,20 +196,22 @@ function EmployeeTasksListPage() {
           priority: item.priority || 'Medium',
           projectName:
             (item.projectId && projectById[item.projectId]?.name) || item.projectName || '',
-          assignee,
-          assigneeName: assignee?.name || item.assigneeName || '',
+          assignees: resolved.members,
+          assigneeNames: resolved.names,
+          assigneeDisplay: displayNames.join(', '),
+          assignee: resolved.members[0] || null,
+          assigneeName: resolved.names.join(', '),
+          seenByAssignees: item.seenByAssignees || {},
           isMine,
-          isUnassigned,
+          isUnassigned: resolved.isUnassigned,
           notes: item.notes || '',
           dropNote: item.dropNote || '',
         }
       })
   }, [
     allItems,
-    employeeById,
-    employeeByName,
-    me?.id,
-    me?.name,
+    employees,
+    me,
     myTeamKey,
     projectById,
     teamMemberIds,
@@ -248,11 +234,13 @@ function EmployeeTasksListPage() {
   const handleToggleDone = async (task) => {
     if (!task.isMine || task.status === 'dropped') return
     const nextDone = !task.done
+    const now = Date.now()
     try {
       await updateTask(task.id, {
         done: nextDone,
         status: nextDone ? 'done' : 'todo',
-        seenByAssigneeAt: Date.now(),
+        seenByAssigneeAt: now,
+        ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -265,11 +253,13 @@ function EmployeeTasksListPage() {
       setDropPrompt({ task, note: task.dropNote || '', error: '', saving: false })
       return
     }
+    const now = Date.now()
     try {
       await updateTask(task.id, {
         status: nextStatus,
         done: nextStatus === 'done',
-        seenByAssigneeAt: Date.now(),
+        seenByAssigneeAt: now,
+        ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -323,8 +313,12 @@ function EmployeeTasksListPage() {
     }
     setUnassigningId(task.id)
     try {
-      await unassignTask(task.id, me?.name || '')
-      setToast(`Moved "${task.title}" to Unassigned.`)
+      const result = await unassignTask(task.id, me || me?.name || '')
+      setToast(
+        result?.remainingCount > 0
+          ? `Removed you from "${task.title}".`
+          : `Moved "${task.title}" to Unassigned.`,
+      )
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     } finally {
@@ -357,14 +351,17 @@ function EmployeeTasksListPage() {
       return
     }
     const project = form.projectId ? projectById[form.projectId] : null
+    const myName = me?.name || user?.name || ''
     const payload = {
       kind: 'task',
       title: cleanTitle,
       projectId: form.projectId || '',
       projectName: project?.name || '',
+      assigneeIds: me?.id ? [me.id] : [],
+      assigneeNames: myName ? [myName] : [],
       assigneeId: me?.id || '',
-      assigneeName: me?.name || user?.name || '',
-      createdByName: me?.name || user?.name || '',
+      assigneeName: myName,
+      createdByName: myName,
       createdByRole: 'employee',
       status: form.status,
       done: form.status === 'done',
@@ -537,18 +534,32 @@ function EmployeeTasksListPage() {
                         )}
                       </td>
                       <td>
-                        {t.assigneeName ? (
-                          <div className={styles.assignee}>
+                        {t.assignees.length > 1 ? (
+                          <div className={styles.assignee} title={t.assigneeDisplay}>
+                            <span className={styles.avatarStack}>
+                              {t.assignees.slice(0, 3).map((emp) => (
+                                <span key={emp.id} className={styles.stackItem}>
+                                  <Avatar name={emp.name} src={emp.photoURL} size="sm" viewable={false} />
+                                </span>
+                              ))}
+                              {t.assignees.length > 3 && (
+                                <span className={styles.stackMore}>+{t.assignees.length - 3}</span>
+                              )}
+                            </span>
+                            <span className={styles.assigneeName}>
+                              {t.assignees[0].name}
+                              {me?.id && t.assignees[0].id === me.id ? ' (You)' : ''} +{t.assignees.length - 1}
+                            </span>
+                          </div>
+                        ) : t.assigneeName ? (
+                          <div className={styles.assignee} title={t.assigneeDisplay}>
                             <Avatar
                               name={t.assigneeName}
                               src={t.assignee?.photoURL}
                               size="sm"
                               viewable={false}
                             />
-                            <span className={styles.assigneeName}>
-                              {t.assigneeName}
-                              {t.isMine ? ' (You)' : ''}
-                            </span>
+                            <span className={styles.assigneeName}>{t.assigneeDisplay}</span>
                           </div>
                         ) : (
                           <span className={styles.muted}>Unassigned</span>

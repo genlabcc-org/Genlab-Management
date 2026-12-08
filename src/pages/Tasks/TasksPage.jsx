@@ -14,6 +14,7 @@ import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import { buildTaskAssigneePayload, resolveTaskAssignees } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -24,6 +25,7 @@ import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import {
   FormField,
+  MultiSelectInput,
   SelectInput,
   TextareaInput,
   TextInput,
@@ -65,15 +67,34 @@ const priorityTone = (priority) => {
   return 'neutral'
 }
 
+const VALID_STATUSES = new Set(['todo', 'in-progress', 'on-hold', 'done', 'dropped'])
+
 const resolveStatus = (task) => {
-  if (task.status) return task.status
-  return task.done ? 'done' : 'todo'
+  const raw = String(task?.status || '').trim().toLowerCase()
+  if (VALID_STATUSES.has(raw)) return raw
+  if (raw === 'completed' || raw === 'complete' || task?.done) return 'done'
+  if (raw === 'in progress' || raw === 'inprogress' || raw === 'active') return 'in-progress'
+  if (raw === 'hold' || raw === 'on hold') return 'on-hold'
+  if (raw === 'drop' || raw === 'cancelled' || raw === 'canceled') return 'dropped'
+  return 'todo'
+}
+
+const normalizePriority = (priority) => {
+  const raw = String(priority || '').trim().toLowerCase()
+  if (raw === 'high') return 'High'
+  if (raw === 'low') return 'Low'
+  return 'Medium'
+}
+
+const normalizeIsoDate = (raw) => {
+  const match = String(raw || '').match(/^\d{4}-\d{2}-\d{2}/)
+  return match ? match[0] : ''
 }
 
 const emptyForm = () => ({
   title: '',
   projectId: '',
-  assigneeId: '',
+  assigneeIds: [],
   status: 'todo',
   priority: 'Medium',
   dueDate: '',
@@ -109,42 +130,58 @@ function TasksPage() {
     () => Object.fromEntries(employees.map((e) => [e.id, e])),
     [employees],
   )
-  const employeeByName = useMemo(() => {
-    const map = {}
-    employees.forEach((e) => {
-      const key = String(e.name || '').trim().toLowerCase()
-      if (key) map[key] = e
-    })
-    return map
-  }, [employees])
   const projectById = useMemo(
     () => Object.fromEntries(projects.map((p) => [p.id, p])),
     [projects],
   )
+  const projectByName = useMemo(() => {
+    const map = {}
+    projects.forEach((p) => {
+      const key = String(p.name || '').trim().toLowerCase()
+      if (key) map[key] = p
+    })
+    return map
+  }, [projects])
 
-  const assigneeOptions = useMemo(
-    () => [
-      { value: '', label: 'Unassigned' },
-      ...employees
-        .filter((e) => e.status !== 'Inactive')
-        .map((e) => ({
-          value: e.id,
-          label: e.name,
-          sublabel: [e.code, e.department].filter(Boolean).join(' · '),
-          avatar: e.photoURL || '',
-          avatarName: e.name,
-        })),
-    ],
-    [employees],
-  )
+  const assigneeOptions = useMemo(() => {
+    const active = employees.filter((e) => e.status !== 'Inactive')
+    const list = active.map((e) => ({
+      value: e.id,
+      label: e.name,
+      sublabel: [e.code, e.department].filter(Boolean).join(' · '),
+      avatar: e.photoURL || '',
+      avatarName: e.name,
+    }))
+    ;(form.assigneeIds || []).forEach((id) => {
+      if (!id || list.some((o) => o.value === id)) return
+      const existing = employeeById[id]
+      if (existing) {
+        list.push({
+          value: existing.id,
+          label: `${existing.name} (Inactive)`,
+          sublabel: [existing.code, existing.department].filter(Boolean).join(' · '),
+          avatar: existing.photoURL || '',
+          avatarName: existing.name,
+        })
+      }
+    })
+    return list
+  }, [employees, employeeById, form.assigneeIds])
 
-  const projectOptions = useMemo(
-    () => [
+  const projectOptions = useMemo(() => {
+    const list = [
       { value: '', label: 'No project' },
       ...projects.map((p) => ({ value: p.id, label: p.name })),
-    ],
-    [projects],
-  )
+    ]
+    if (form.projectId && !list.some((o) => o.value === form.projectId)) {
+      const editingTask = editingId ? tasks.find((t) => t.id === editingId) : null
+      list.push({
+        value: form.projectId,
+        label: editingTask?.projectName || 'Archived project',
+      })
+    }
+    return list
+  }, [projects, form.projectId, editingId, tasks])
 
   const projectFilterOptions = useMemo(
     () => [
@@ -224,13 +261,13 @@ function TasksPage() {
       const st = resolveStatus(t)
       if (statusFilter !== 'all' && st !== statusFilter) return false
       if (projectFilter !== 'all' && t.projectId !== projectFilter) return false
-      const nameKey = String(t.assigneeName || '').trim().toLowerCase()
-      const emp = (t.assigneeId && employeeById[t.assigneeId]) || (nameKey && employeeByName[nameKey]) || null
-      if (orgFilter !== 'all' && !matchesOrg(emp, orgFilter)) return false
-      const resolvedEmpId = emp?.id || t.assigneeId || ''
+      const resolved = resolveTaskAssignees(t, employees)
+      if (orgFilter !== 'all' && !resolved.members.some((m) => matchesOrg(m, orgFilter))) {
+        return false
+      }
       if (assigneeFilter === '__unassigned__') {
-        if (resolvedEmpId || nameKey) return false
-      } else if (assigneeFilter !== 'all' && resolvedEmpId !== assigneeFilter) {
+        if (!resolved.isUnassigned) return false
+      } else if (assigneeFilter !== 'all' && !resolved.ids.includes(assigneeFilter)) {
         return false
       }
       if (priorityFilter !== 'all' && (t.priority || 'Medium') !== priorityFilter) return false
@@ -241,14 +278,14 @@ function TasksPage() {
         t.notes,
         proj?.name,
         t.projectName,
-        emp?.name,
-        emp?.organization,
-        t.assigneeName,
+        ...resolved.names,
+        ...resolved.members.map((m) => m.organization),
         t.createdByName,
       ].some((v) => String(v || '').toLowerCase().includes(q))
     })
   }, [
     tasks,
+    employees,
     statusFilter,
     orgFilter,
     projectFilter,
@@ -256,8 +293,6 @@ function TasksPage() {
     priorityFilter,
     query,
     projectById,
-    employeeById,
-    employeeByName,
     matchesOrg,
   ])
 
@@ -272,16 +307,24 @@ function TasksPage() {
   }
 
   const openEdit = (task) => {
+    const projNameKey = String(task.projectName || '').trim().toLowerCase()
+    const resolvedProjectId =
+      (task.projectId && projectById[task.projectId]?.id) ||
+      (projNameKey && projectByName[projNameKey]?.id) ||
+      task.projectId ||
+      ''
+    const resolved = resolveTaskAssignees(task, employees)
+
     setEditingId(task.id)
     setForm({
       title: task.title || '',
-      projectId: task.projectId || '',
-      assigneeId: task.assigneeId || '',
+      projectId: resolvedProjectId,
+      assigneeIds: resolved.ids,
       status: resolveStatus(task),
-      priority: task.priority || 'Medium',
-      dueDate: task.dueDate || '',
-      dueTime: task.dueTime || '',
-      notes: task.notes || '',
+      priority: normalizePriority(task.priority),
+      dueDate: normalizeIsoDate(task.dueDate || task.date),
+      dueTime: task.dueTime || task.time || '',
+      notes: task.notes || task.description || '',
       dropNote: task.dropNote || '',
     })
     setFormError('')
@@ -359,23 +402,36 @@ function TasksPage() {
       return
     }
     const project = form.projectId ? projectById[form.projectId] : null
-    const assignee = form.assigneeId ? employeeById[form.assigneeId] : null
+    const assigneePayload = buildTaskAssigneePayload(form.assigneeIds, employeeById)
     const existingTask = editingId ? tasks.find((t) => t.id === editingId) : null
-    const assigneeChanged = Boolean(form.assigneeId && form.assigneeId !== existingTask?.assigneeId)
+    const prevIds = new Set(resolveTaskAssignees(existingTask, employees).ids)
+    const newlyAddedIds = assigneePayload.assigneeIds.filter((id) => !prevIds.has(id))
+    const prevSeenMap =
+      existingTask?.seenByAssignees && typeof existingTask.seenByAssignees === 'object'
+        ? { ...existingTask.seenByAssignees }
+        : {}
+    newlyAddedIds.forEach((id) => {
+      delete prevSeenMap[id]
+    })
     const payload = {
       kind: 'task',
       title: cleanTitle,
       projectId: form.projectId || '',
       projectName: project?.name || '',
-      assigneeId: form.assigneeId || '',
-      assigneeName: assignee?.name || '',
-      ...(assigneeChanged
-        ? { assignedByRole: 'admin', assignedAt: Date.now(), seenByAssigneeAt: null }
+      ...assigneePayload,
+      ...(newlyAddedIds.length > 0
+        ? {
+            assignedByRole: 'admin',
+            assignedAt: Date.now(),
+            seenByAssigneeAt: null,
+            seenByAssignees: prevSeenMap,
+          }
         : {}),
       status: form.status,
       done: form.status === 'done',
       priority: form.priority,
       dueDate: form.dueDate || '',
+      date: form.dueDate || '',
       dueTime: form.dueTime || '',
       notes: form.notes.trim(),
       dropNote: form.status === 'dropped' ? cleanDropNote : '',
@@ -463,6 +519,8 @@ function TasksPage() {
               value={assigneeFilter}
               onChange={(e) => setAssigneeFilter(e.target.value)}
               options={assigneeFilterOptions}
+              searchable
+              searchPlaceholder="Search employee…"
               className={styles.filterSelect}
             />
             <SelectInput
@@ -531,12 +589,8 @@ function TasksPage() {
                   const isDone = status === 'done'
                   const isClosed = isDone || status === 'dropped'
                   const project = task.projectId ? projectById[task.projectId] : null
-                  const nameKey = String(task.assigneeName || '').trim().toLowerCase()
-                  const assignee =
-                    (task.assigneeId && employeeById[task.assigneeId]) ||
-                    (nameKey && employeeByName[nameKey]) ||
-                    null
-                  const assigneeDisplayName = assignee?.name || task.assigneeName || ''
+                  const resolvedAssignees = resolveTaskAssignees(task, employees)
+                  const assigneeDisplayName = resolvedAssignees.names.join(', ')
                   const dueDate = task.dueDate || task.date || ''
                   const isOverdue = Boolean(dueDate && dueDate < today && !isClosed)
 
@@ -589,11 +643,29 @@ function TasksPage() {
                         )}
                       </td>
                       <td>
-                        {assigneeDisplayName ? (
+                        {resolvedAssignees.members.length > 1 ? (
+                          <div className={styles.assignee} title={assigneeDisplayName}>
+                            <span className={styles.avatarStack}>
+                              {resolvedAssignees.members.slice(0, 3).map((emp) => (
+                                <span key={emp.id} className={styles.stackItem}>
+                                  <Avatar name={emp.name} src={emp.photoURL} size="sm" viewable={false} />
+                                </span>
+                              ))}
+                              {resolvedAssignees.members.length > 3 && (
+                                <span className={styles.stackMore}>
+                                  +{resolvedAssignees.members.length - 3}
+                                </span>
+                              )}
+                            </span>
+                            <span className={styles.assigneeName}>
+                              {resolvedAssignees.members[0].name} +{resolvedAssignees.members.length - 1}
+                            </span>
+                          </div>
+                        ) : assigneeDisplayName ? (
                           <div className={styles.assignee}>
                             <Avatar
                               name={assigneeDisplayName}
-                              src={assignee?.photoURL}
+                              src={resolvedAssignees.members[0]?.photoURL}
                               size="sm"
                               viewable={false}
                             />
@@ -698,13 +770,15 @@ function TasksPage() {
               />
             </FormField>
 
-            <FormField label="Assignee" htmlFor="task-assignee">
-              <SelectInput
+            <FormField label="Assignees" htmlFor="task-assignee">
+              <MultiSelectInput
                 id="task-assignee"
-                name="assigneeId"
-                value={form.assigneeId}
+                name="assigneeIds"
+                value={form.assigneeIds}
                 onChange={handleField}
                 options={assigneeOptions}
+                placeholder="Unassigned"
+                searchPlaceholder="Search employee…"
                 disabled={saving}
               />
             </FormField>
