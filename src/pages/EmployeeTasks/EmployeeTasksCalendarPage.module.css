@@ -7,7 +7,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: var(--space-4);
   align-items: start;
 }
@@ -243,6 +243,10 @@
   background: var(--color-warning);
 }
 
+.dotHold {
+  background: var(--color-purple);
+}
+
 .dotDone {
   background: var(--color-success);
 }
@@ -454,7 +458,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 2px;
+  padding: 9px 2px;
   border-bottom: 1px solid rgba(20, 20, 20, 0.05);
   background: transparent;
 }
@@ -464,28 +468,56 @@
   padding-bottom: 2px;
 }
 
-.agendaItemTop {
+.agendaLine {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.agendaItemLead {
-  display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-width: 0;
+}
+
+.agendaLine > .checkBtn,
+.agendaLine > .staticDotWrap {
+  margin-top: 2px;
+}
+
+.agendaInline {
   flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+  word-break: break-word;
 }
 
 .agendaItemTitle {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--color-ink);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.inlineSep {
+  margin: 0 5px;
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+.inlineMeta {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.inlineName {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+}
+
+.inlineUnassigned {
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+.inlineTime {
+  font-size: 11px;
+  color: var(--color-text-subtle);
   white-space: nowrap;
 }
 
@@ -537,11 +569,12 @@
 }
 
 .startBtn {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 24px;
-  padding: 0 10px;
+  height: 22px;
+  padding: 0 9px;
   border-radius: var(--radius-full);
   background: var(--color-ink);
   color: var(--color-white);
@@ -562,42 +595,59 @@
 }
 
 .statusSelect {
-  width: 106px;
+  width: fit-content;
   flex-shrink: 0;
+  background: transparent;
+  border-radius: 999px;
 }
 
 .statusSelect > button {
-  height: 26px;
+  width: auto;
+  height: 24px;
   padding: 0 8px 0 10px;
-  border-radius: var(--radius-full);
+  gap: 4px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: var(--font-weight-semibold);
 }
 
 .statusSelect > button svg {
+  width: 12px;
+  height: 12px;
   color: currentColor;
 }
 
-.statusTodo,
-.statusSelect.statusTodo > button {
+.readOnlyStatus.statusTodo,
+.statusSelect.statusTodo > button,
+.statusSelect.statusTodo > button:focus {
   background: var(--color-info-soft);
   color: var(--color-info);
 }
 
-.statusProgress,
-.statusSelect.statusProgress > button {
+.readOnlyStatus.statusProgress,
+.statusSelect.statusProgress > button,
+.statusSelect.statusProgress > button:focus {
   background: var(--color-warning-soft);
   color: var(--color-warning);
 }
 
-.statusDone,
-.statusSelect.statusDone > button {
+.readOnlyStatus.statusHold,
+.statusSelect.statusHold > button,
+.statusSelect.statusHold > button:focus {
+  background: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.readOnlyStatus.statusDone,
+.statusSelect.statusDone > button,
+.statusSelect.statusDone > button:focus {
   background: var(--color-success-soft);
   color: var(--color-success);
 }
 
-.statusDropped,
-.statusSelect.statusDropped > button {
+.readOnlyStatus.statusDropped,
+.statusSelect.statusDropped > button,
+.statusSelect.statusDropped > button:focus {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
@@ -605,42 +655,8 @@
 .agendaSubRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding-left: 24px;
-  flex-wrap: wrap;
-}
-
-.assigneeChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--color-ink);
-  font-weight: var(--font-weight-medium);
-}
-
-.miniAvatarWrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.miniAvatarWrap > span {
-  width: 16px;
-  height: 16px;
-  font-size: 8px;
-}
-
-.assigneeName {
-  color: var(--color-ink);
-}
-
-.unassignedText {
-  font-size: 11px;
-  color: var(--color-text-subtle);
 }
 
 .unassignBtn {
@@ -664,19 +680,30 @@
   cursor: wait;
 }
 
-.metaChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
-
-.agendaNotes {
+.dropNoteText {
   padding-left: 24px;
   font-size: 11px;
-  color: var(--color-text-muted);
-  line-height: 1.45;
+  color: var(--color-danger);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.formError {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger);
 }
 
 @media (max-width: 1140px) {
@@ -692,6 +719,10 @@
   }
 
   .weekGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .formRow {
     grid-template-columns: 1fr;
   }
 }

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAttendanceByDate } from '../../hooks/useAttendance.js'
-import { useClients, useMyTasks, useProjects } from '../../hooks/useCollections.js'
+import { useClients, useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { toISODate } from '../../utils/date.js'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import WelcomeBanner from '../../components/dashboard/WelcomeBanner/WelcomeBanner.jsx'
@@ -17,7 +17,7 @@ function DashboardPage() {
   const { employees, loading: employeesLoading } = useEmployees()
   const { projects, loading: projectsLoading, error: projectsError } = useProjects()
   const { clients, loading: clientsLoading, error: clientsError } = useClients()
-  const { tasks, loading: tasksLoading } = useMyTasks()
+  const { tasks, loading: tasksLoading } = useAllTasks()
   const { records: todayAttendance } = useAttendanceByDate(toISODate())
 
   const [modal, setModal] = useState(null) // 'project' | 'task' | null

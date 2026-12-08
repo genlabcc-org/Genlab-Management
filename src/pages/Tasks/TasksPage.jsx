@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
+import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -36,6 +37,7 @@ const STATUS_TABS = [
   { id: 'all', label: 'All' },
   { id: 'todo', label: 'To do' },
   { id: 'in-progress', label: 'In progress' },
+  { id: 'on-hold', label: 'On hold' },
   { id: 'done', label: 'Done' },
   { id: 'dropped', label: 'Dropped' },
 ]
@@ -43,12 +45,14 @@ const STATUS_TABS = [
 const STATUS_OPTIONS = [
   { value: 'todo', label: 'To do' },
   { value: 'in-progress', label: 'In progress' },
+  { value: 'on-hold', label: 'On hold' },
   { value: 'done', label: 'Done' },
   { value: 'dropped', label: 'Dropped' },
 ]
 
 const statusClassKey = (status) => {
   if (status === 'in-progress') return 'statusProgress'
+  if (status === 'on-hold') return 'statusHold'
   if (status === 'done') return 'statusDone'
   if (status === 'dropped') return 'statusDropped'
   return 'statusTodo'
@@ -82,16 +86,20 @@ const emptyForm = () => ({
   dueDate: '',
   dueTime: '',
   notes: '',
+  dropNote: '',
 })
 
 function TasksPage() {
   const { employees } = useEmployees()
+  const { organizations } = useOrganizations()
   const { projects } = useProjects()
   const { tasks, loading, error } = useAllTasks()
   const today = toISODate()
 
   const [statusFilter, setStatusFilter] = useState('all')
+  const [orgFilter, setOrgFilter] = useState('all')
   const [projectFilter, setProjectFilter] = useState('all')
+  const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -99,6 +107,7 @@ function TasksPage() {
   const [form, setForm] = useState(emptyForm)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [dropPrompt, setDropPrompt] = useState(null) // { task, note, error, saving }
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
@@ -107,6 +116,14 @@ function TasksPage() {
     () => Object.fromEntries(employees.map((e) => [e.id, e])),
     [employees],
   )
+  const employeeByName = useMemo(() => {
+    const map = {}
+    employees.forEach((e) => {
+      const key = String(e.name || '').trim().toLowerCase()
+      if (key) map[key] = e
+    })
+    return map
+  }, [employees])
   const projectById = useMemo(
     () => Object.fromEntries(projects.map((p) => [p.id, p])),
     [projects],
@@ -144,21 +161,112 @@ function TasksPage() {
     [projects],
   )
 
+  const organizationById = useMemo(
+    () => Object.fromEntries(organizations.map((o) => [o.id, o])),
+    [organizations],
+  )
+
+  const organizationFilterOptions = useMemo(() => {
+    const opts = [{ value: 'all', label: 'All organizations' }]
+    const seenNames = new Set()
+    organizations.forEach((org) => {
+      opts.push({ value: org.id, label: org.name })
+      if (org.name) seenNames.add(String(org.name).trim().toLowerCase())
+    })
+    employees.forEach((emp) => {
+      const name = String(emp.organization || '').trim()
+      if (!name) return
+      const key = name.toLowerCase()
+      if (seenNames.has(key)) return
+      seenNames.add(key)
+      opts.push({ value: `name:${key}`, label: name })
+    })
+    return opts
+  }, [organizations, employees])
+
+  const matchesOrg = useCallback(
+    (emp, orgVal) => {
+      if (orgVal === 'all') return true
+      if (!emp) return false
+      if (orgVal.startsWith('name:')) {
+        return String(emp.organization || '').trim().toLowerCase() === orgVal.slice(5)
+      }
+      if (emp.organizationId && emp.organizationId === orgVal) return true
+      const orgName = String(organizationById[orgVal]?.name || '').trim().toLowerCase()
+      return Boolean(orgName && String(emp.organization || '').trim().toLowerCase() === orgName)
+    },
+    [organizationById],
+  )
+
+  const handleOrgFilterChange = (nextOrg) => {
+    setOrgFilter(nextOrg)
+    if (assigneeFilter !== 'all' && assigneeFilter !== '__unassigned__') {
+      const currentEmp = employeeById[assigneeFilter]
+      if (!matchesOrg(currentEmp, nextOrg)) {
+        setAssigneeFilter('all')
+      }
+    }
+  }
+
+  const assigneeFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All employees' },
+      { value: '__unassigned__', label: 'Unassigned' },
+      ...employees
+        .filter((e) => e.status !== 'Inactive' && matchesOrg(e, orgFilter))
+        .map((e) => ({
+          value: e.id,
+          label: e.name,
+          sublabel: [e.department, e.organization].filter(Boolean).join(' · '),
+          avatar: e.photoURL || '',
+          avatarName: e.name,
+        })),
+    ],
+    [employees, matchesOrg, orgFilter],
+  )
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return tasks.filter((t) => {
       const st = resolveStatus(t)
       if (statusFilter !== 'all' && st !== statusFilter) return false
       if (projectFilter !== 'all' && t.projectId !== projectFilter) return false
+      const nameKey = String(t.assigneeName || '').trim().toLowerCase()
+      const emp = (t.assigneeId && employeeById[t.assigneeId]) || (nameKey && employeeByName[nameKey]) || null
+      if (orgFilter !== 'all' && !matchesOrg(emp, orgFilter)) return false
+      const resolvedEmpId = emp?.id || t.assigneeId || ''
+      if (assigneeFilter === '__unassigned__') {
+        if (resolvedEmpId || nameKey) return false
+      } else if (assigneeFilter !== 'all' && resolvedEmpId !== assigneeFilter) {
+        return false
+      }
       if (priorityFilter !== 'all' && (t.priority || 'Medium') !== priorityFilter) return false
       if (!q) return true
       const proj = t.projectId ? projectById[t.projectId] : null
-      const emp = t.assigneeId ? employeeById[t.assigneeId] : null
-      return [t.title, t.notes, proj?.name, t.projectName, emp?.name, t.assigneeName].some((v) =>
-        String(v || '').toLowerCase().includes(q),
-      )
+      return [
+        t.title,
+        t.notes,
+        proj?.name,
+        t.projectName,
+        emp?.name,
+        emp?.organization,
+        t.assigneeName,
+        t.createdByName,
+      ].some((v) => String(v || '').toLowerCase().includes(q))
     })
-  }, [tasks, statusFilter, projectFilter, priorityFilter, query, projectById, employeeById])
+  }, [
+    tasks,
+    statusFilter,
+    orgFilter,
+    projectFilter,
+    assigneeFilter,
+    priorityFilter,
+    query,
+    projectById,
+    employeeById,
+    employeeByName,
+    matchesOrg,
+  ])
 
   const openCreate = () => {
     setEditingId('')
@@ -181,6 +289,7 @@ function TasksPage() {
       dueDate: task.dueDate || '',
       dueTime: task.dueTime || '',
       notes: task.notes || '',
+      dropNote: task.dropNote || '',
     })
     setFormError('')
     setModalOpen(true)
@@ -193,6 +302,7 @@ function TasksPage() {
   }
 
   const handleToggleDone = async (task) => {
+    if (resolveStatus(task) === 'dropped') return
     const nextDone = !(task.done || resolveStatus(task) === 'done')
     try {
       await updateTask(task.id, {
@@ -205,6 +315,10 @@ function TasksPage() {
   }
 
   const handleStatusChange = async (task, nextStatus) => {
+    if (nextStatus === 'dropped') {
+      setDropPrompt({ task, note: task.dropNote || '', error: '', saving: false })
+      return
+    }
     try {
       await updateTask(task.id, {
         status: nextStatus,
@@ -215,11 +329,40 @@ function TasksPage() {
     }
   }
 
+  const handleConfirmDrop = async (e) => {
+    e.preventDefault()
+    if (!dropPrompt) return
+    const cleanNote = dropPrompt.note.trim()
+    if (!cleanNote) {
+      setDropPrompt((prev) =>
+        prev ? { ...prev, error: 'Please add a reason for dropping this task.' } : null,
+      )
+      return
+    }
+    setDropPrompt((prev) => (prev ? { ...prev, saving: true, error: '' } : null))
+    try {
+      await updateTask(dropPrompt.task.id, {
+        status: 'dropped',
+        done: false,
+        dropNote: cleanNote,
+      })
+      setToast(`Marked "${dropPrompt.task.title}" as Dropped.`)
+      setDropPrompt(null)
+    } catch (err) {
+      setDropPrompt((prev) => (prev ? { ...prev, saving: false, error: dbErrorMessage(err) } : null))
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     const cleanTitle = form.title.trim()
     if (!cleanTitle) {
       setFormError('Task title is required.')
+      return
+    }
+    const cleanDropNote = form.dropNote.trim()
+    if (form.status === 'dropped' && !cleanDropNote) {
+      setFormError('Please add a reason for dropping this task.')
       return
     }
     const project = form.projectId ? projectById[form.projectId] : null
@@ -237,6 +380,7 @@ function TasksPage() {
       dueDate: form.dueDate || '',
       dueTime: form.dueTime || '',
       notes: form.notes.trim(),
+      dropNote: form.status === 'dropped' ? cleanDropNote : '',
     }
 
     setSaving(true)
@@ -306,6 +450,20 @@ function TasksPage() {
 
           <div className={styles.filters}>
             <SelectInput
+              aria-label="Filter by organization"
+              value={orgFilter}
+              onChange={(e) => handleOrgFilterChange(e.target.value)}
+              options={organizationFilterOptions}
+              className={styles.filterSelect}
+            />
+            <SelectInput
+              aria-label="Filter by employee"
+              value={assigneeFilter}
+              onChange={(e) => setAssigneeFilter(e.target.value)}
+              options={assigneeFilterOptions}
+              className={styles.filterSelect}
+            />
+            <SelectInput
               aria-label="Filter by project"
               value={projectFilter}
               onChange={(e) => setProjectFilter(e.target.value)}
@@ -363,24 +521,50 @@ function TasksPage() {
                   const isDone = status === 'done'
                   const isClosed = isDone || status === 'dropped'
                   const project = task.projectId ? projectById[task.projectId] : null
-                  const assignee = task.assigneeId ? employeeById[task.assigneeId] : null
-                  const isOverdue = Boolean(task.dueDate && task.dueDate < today && !isClosed)
+                  const nameKey = String(task.assigneeName || '').trim().toLowerCase()
+                  const assignee =
+                    (task.assigneeId && employeeById[task.assigneeId]) ||
+                    (nameKey && employeeByName[nameKey]) ||
+                    null
+                  const assigneeDisplayName = assignee?.name || task.assigneeName || ''
+                  const dueDate = task.dueDate || task.date || ''
+                  const isOverdue = Boolean(dueDate && dueDate < today && !isClosed)
 
                   return (
                     <tr key={task.id} className={isClosed ? styles.rowDone : ''}>
                       <td>
                         <div className={styles.taskCell}>
-                          <button
-                            type="button"
-                            className={`${styles.checkBtn} ${isDone ? styles.checkBtnDone : ''}`}
-                            onClick={() => handleToggleDone(task)}
-                            aria-label={isDone ? `Mark "${task.title}" incomplete` : `Complete "${task.title}"`}
-                          >
-                            {isDone && <Check size={12} strokeWidth={3} />}
-                          </button>
+                          {status === 'dropped' ? (
+                            <span className={styles.droppedDotWrap} aria-hidden="true">
+                              <span className={styles.droppedDot} />
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`${styles.checkBtn} ${isDone ? styles.checkBtnDone : ''}`}
+                              onClick={() => handleToggleDone(task)}
+                              aria-label={isDone ? `Mark "${task.title}" incomplete` : `Complete "${task.title}"`}
+                            >
+                              {isDone && <Check size={12} strokeWidth={3} />}
+                            </button>
+                          )}
                           <div className={styles.taskText}>
                             <span className={styles.taskTitle}>{task.title}</span>
-                            {task.notes && <span className={styles.taskNotes}>{task.notes}</span>}
+                            {(task.notes || task.createdByRole === 'employee') && (
+                              <span className={styles.taskNotes}>
+                                {[
+                                  task.createdByRole === 'employee'
+                                    ? `Added by ${task.createdByName || assigneeDisplayName || 'employee'}`
+                                    : '',
+                                  task.notes,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            )}
+                            {status === 'dropped' && task.dropNote && (
+                              <span className={styles.dropNoteText}>Dropped: {task.dropNote}</span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -395,15 +579,15 @@ function TasksPage() {
                         )}
                       </td>
                       <td>
-                        {assignee ? (
+                        {assigneeDisplayName ? (
                           <div className={styles.assignee}>
                             <Avatar
-                              name={assignee.name}
-                              src={assignee.photoURL}
+                              name={assigneeDisplayName}
+                              src={assignee?.photoURL}
                               size="sm"
                               viewable={false}
                             />
-                            <span className={styles.assigneeName}>{assignee.name}</span>
+                            <span className={styles.assigneeName}>{assigneeDisplayName}</span>
                           </div>
                         ) : (
                           <span className={styles.muted}>Unassigned</span>
@@ -424,10 +608,10 @@ function TasksPage() {
                         />
                       </td>
                       <td>
-                        {task.dueDate ? (
+                        {dueDate ? (
                           <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
                             <CalendarDays size={12} />
-                            {formatDate(task.dueDate)}
+                            {formatDate(dueDate)}
                           </span>
                         ) : (
                           <span className={styles.muted}>—</span>
@@ -565,6 +749,20 @@ function TasksPage() {
             </FormField>
           </div>
 
+          {form.status === 'dropped' && (
+            <FormField label="Drop reason / note" htmlFor="task-drop-note" required>
+              <TextareaInput
+                id="task-drop-note"
+                name="dropNote"
+                rows={2}
+                placeholder="Why is this task being dropped?"
+                value={form.dropNote}
+                onChange={handleField}
+                disabled={saving}
+              />
+            </FormField>
+          )}
+
           <FormField label="Notes" htmlFor="task-notes">
             <TextareaInput
               id="task-notes"
@@ -578,6 +776,47 @@ function TasksPage() {
           </FormField>
 
           {formError && <p className={styles.formError}>{formError}</p>}
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(dropPrompt)}
+        onClose={() => !dropPrompt?.saving && setDropPrompt(null)}
+        title="Drop task"
+        subtitle={dropPrompt?.task?.title || ''}
+        width={420}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setDropPrompt(null)}
+              disabled={dropPrompt?.saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" form="admin-drop-note-form" disabled={dropPrompt?.saving}>
+              {dropPrompt?.saving ? 'Saving…' : 'Confirm drop'}
+            </Button>
+          </>
+        }
+      >
+        <form id="admin-drop-note-form" onSubmit={handleConfirmDrop} className={styles.modalForm} noValidate>
+          <FormField label="Reason / Note" htmlFor="admin-drop-reason" required>
+            <TextareaInput
+              id="admin-drop-reason"
+              name="dropNote"
+              rows={3}
+              placeholder="Why is this task being dropped?"
+              value={dropPrompt?.note || ''}
+              onChange={(e) =>
+                setDropPrompt((prev) => (prev ? { ...prev, note: e.target.value, error: '' } : null))
+              }
+              disabled={dropPrompt?.saving}
+              autoFocus
+            />
+          </FormField>
+          {dropPrompt?.error && <p className={styles.formError}>{dropPrompt.error}</p>}
         </form>
       </Modal>
 

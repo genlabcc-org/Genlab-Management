@@ -1,12 +1,18 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Building2,
   CalendarDays,
+  Check,
   CheckSquare,
+  ChevronDown,
   FolderKanban,
   Pencil,
   Plus,
+  Search,
   Trash2,
+  Users,
+  X,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
@@ -33,14 +39,15 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './ProjectsPage.module.css'
 
-const STATUS_TABS = ['All', 'Active', 'Planning', 'On hold', 'Completed']
-const STATUS_OPTIONS = ['Planning', 'Active', 'On hold', 'Completed']
+const STATUS_TABS = ['All', 'Active', 'Planning', 'On hold', 'Completed', 'Dropped']
+const STATUS_OPTIONS = ['Planning', 'Active', 'On hold', 'Completed', 'Dropped']
 const PRIORITY_OPTIONS = ['High', 'Medium', 'Low']
 
 const statusTone = (status) => {
   if (status === 'Active') return 'success'
   if (status === 'Planning') return 'info'
   if (status === 'On hold') return 'warning'
+  if (status === 'Dropped') return 'danger'
   if (status === 'Completed') return 'neutral'
   return 'neutral'
 }
@@ -57,11 +64,313 @@ const emptyForm = () => ({
   status: 'Active',
   priority: 'Medium',
   leadId: '',
+  memberIds: [],
   startDate: '',
   dueDate: '',
   progress: '0',
   description: '',
+  dropNote: '',
 })
+
+function resolveProjectMemberIds(project) {
+  const set = new Set()
+  if (Array.isArray(project?.memberIds)) {
+    project.memberIds.forEach((id) => {
+      if (id) set.add(id)
+    })
+  }
+  if (project?.leadId) set.add(project.leadId)
+  return [...set]
+}
+
+function PeoplePicker({ employees, selectedIds, onChange, disabled = false }) {
+  const [search, setSearch] = useState('')
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+
+  const filteredEmployees = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return employees
+      .filter((e) => {
+        if (!q) return true
+        return [e.name, e.department, e.role, e.code].some((v) =>
+          String(v || '').toLowerCase().includes(q),
+        )
+      })
+      .sort((a, b) => {
+        const aSel = selectedSet.has(a.id)
+        const bSel = selectedSet.has(b.id)
+        if (aSel !== bSel) return aSel ? -1 : 1
+        return String(a.name || '').localeCompare(String(b.name || ''))
+      })
+  }, [employees, search, selectedSet])
+
+  const toggle = (id) => {
+    if (disabled) return
+    if (selectedSet.has(id)) {
+      onChange(selectedIds.filter((item) => item !== id))
+    } else {
+      onChange([...selectedIds, id])
+    }
+  }
+
+  return (
+    <div className={styles.peoplePicker}>
+      <div className={styles.pickerSearchWrap}>
+        <Search size={14} className={styles.pickerSearchIcon} />
+        <input
+          type="text"
+          className={styles.pickerSearch}
+          placeholder="Search by name or team…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          disabled={disabled}
+          autoFocus
+        />
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            className={styles.pickerClear}
+            onClick={() => onChange([])}
+            disabled={disabled}
+          >
+            Clear ({selectedIds.length})
+          </button>
+        )}
+      </div>
+
+      <div className={styles.pickerList} role="listbox" aria-multiselectable="true">
+        {filteredEmployees.length === 0 ? (
+          <p className={styles.pickerEmpty}>No matching team members</p>
+        ) : (
+          filteredEmployees.map((emp) => {
+            const checked = selectedSet.has(emp.id)
+            return (
+              <button
+                key={emp.id}
+                type="button"
+                role="option"
+                aria-selected={checked}
+                className={`${styles.pickerRow} ${checked ? styles.pickerRowActive : ''}`}
+                onClick={() => toggle(emp.id)}
+                disabled={disabled}
+              >
+                <span className={styles.pickerAvatarWrap}>
+                  <Avatar name={emp.name} src={emp.photoURL} size="sm" viewable={false} />
+                </span>
+                <span className={styles.pickerInfo}>
+                  <span className={styles.pickerName}>{emp.name}</span>
+                  {(emp.department || emp.role) && (
+                    <span className={styles.pickerSub}>
+                      {[emp.department, emp.role].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </span>
+                <span className={`${styles.pickerCheck} ${checked ? styles.pickerCheckActive : ''}`}>
+                  {checked && <Check size={11} strokeWidth={3} />}
+                </span>
+              </button>
+            )
+          })
+        )}
+      </div>
+    </div>
+  )
+}
+
+function PeopleMultiSelect({ employees, selectedIds, onChange, disabled = false }) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [menuPos, setMenuPos] = useState(null)
+  const triggerRef = useRef(null)
+  const menuRef = useRef(null)
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+
+  const selectedEmployees = useMemo(
+    () => selectedIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean),
+    [employees, selectedIds],
+  )
+
+  const filteredEmployees = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return employees
+      .filter((e) => {
+        if (!q) return true
+        return [e.name, e.department, e.role, e.code].some((v) =>
+          String(v || '').toLowerCase().includes(q),
+        )
+      })
+      .sort((a, b) => {
+        const aSel = selectedSet.has(a.id)
+        const bSel = selectedSet.has(b.id)
+        if (aSel !== bSel) return aSel ? -1 : 1
+        return String(a.name || '').localeCompare(String(b.name || ''))
+      })
+  }, [employees, search, selectedSet])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const updatePosition = () => {
+      const el = triggerRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const menuHeight = 250
+      const spaceBelow = window.innerHeight - rect.bottom
+      const openUp = spaceBelow < menuHeight && rect.top > spaceBelow
+      setMenuPos({
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
+        width: rect.width,
+        top: openUp ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6,
+      })
+    }
+    updatePosition()
+
+    const onDown = (e) => {
+      if (triggerRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    const onScroll = (e) => {
+      if (menuRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const toggle = (id) => {
+    if (disabled) return
+    if (selectedSet.has(id)) {
+      onChange(selectedIds.filter((item) => item !== id))
+    } else {
+      onChange([...selectedIds, id])
+    }
+  }
+
+  return (
+    <div className={styles.multiSelectWrap}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`${styles.multiTrigger} ${open ? styles.multiTriggerOpen : ''}`}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        disabled={disabled}
+        aria-expanded={open}
+      >
+        {selectedEmployees.length === 0 ? (
+          <span className={styles.multiPlaceholder}>Select team members</span>
+        ) : (
+          <span className={styles.multiChips}>
+            {selectedEmployees.slice(0, 3).map((emp) => (
+              <span key={emp.id} className={styles.personChip}>
+                <span className={styles.personChipName}>{emp.name}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className={styles.personChipRemove}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggle(emp.id)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      toggle(emp.id)
+                    }
+                  }}
+                  aria-label={`Remove ${emp.name}`}
+                >
+                  <X size={10} />
+                </span>
+              </span>
+            ))}
+            {selectedEmployees.length > 3 && (
+              <span className={styles.multiMore}>+{selectedEmployees.length - 3}</span>
+            )}
+          </span>
+        )}
+        <ChevronDown
+          size={15}
+          className={`${styles.multiChevron} ${open ? styles.multiChevronOpen : ''}`}
+        />
+      </button>
+
+      {open &&
+        menuPos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className={styles.multiMenu}
+            style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
+          >
+            <div className={styles.multiSearchRow}>
+              <Search size={13} className={styles.pickerSearchIcon} />
+              <input
+                type="text"
+                className={styles.pickerSearch}
+                placeholder="Search people…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                autoFocus
+              />
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.pickerClear}
+                  onClick={() => onChange([])}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className={styles.multiList} role="listbox" aria-multiselectable="true">
+              {filteredEmployees.length === 0 ? (
+                <p className={styles.pickerEmpty}>No matching team members</p>
+              ) : (
+                filteredEmployees.map((emp) => {
+                  const checked = selectedSet.has(emp.id)
+                  return (
+                    <button
+                      key={emp.id}
+                      type="button"
+                      role="option"
+                      aria-selected={checked}
+                      className={`${styles.pickerRow} ${checked ? styles.pickerRowActive : ''}`}
+                      onClick={() => toggle(emp.id)}
+                    >
+                      <span className={styles.pickerAvatarWrap}>
+                        <Avatar name={emp.name} src={emp.photoURL} size="sm" viewable={false} />
+                      </span>
+                      <span className={styles.pickerInfo}>
+                        <span className={styles.pickerName}>{emp.name}</span>
+                        {emp.department && <span className={styles.pickerSub}>{emp.department}</span>}
+                      </span>
+                      <span
+                        className={`${styles.pickerCheck} ${checked ? styles.pickerCheckActive : ''}`}
+                      >
+                        {checked && <Check size={11} strokeWidth={3} />}
+                      </span>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
+}
 
 function ProjectsPage() {
   const { isEmployeeRole } = useAuth()
@@ -77,6 +386,9 @@ function ProjectsPage() {
   const [form, setForm] = useState(emptyForm)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [assignModalProject, setAssignModalProject] = useState(null)
+  const [assignIds, setAssignIds] = useState([])
+  const [assignSaving, setAssignSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
@@ -86,20 +398,26 @@ function ProjectsPage() {
     [employees],
   )
 
+  const activeEmployees = useMemo(
+    () =>
+      employees
+        .filter((e) => e.status !== 'Inactive')
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))),
+    [employees],
+  )
+
   const leadOptions = useMemo(
     () => [
       { value: '', label: 'Unassigned' },
-      ...employees
-        .filter((e) => e.status !== 'Inactive')
-        .map((e) => ({
-          value: e.id,
-          label: e.name,
-          sublabel: [e.code, e.department].filter(Boolean).join(' · '),
-          avatar: e.photoURL || '',
-          avatarName: e.name,
-        })),
+      ...activeEmployees.map((e) => ({
+        value: e.id,
+        label: e.name,
+        sublabel: [e.code, e.department].filter(Boolean).join(' · '),
+        avatar: e.photoURL || '',
+        avatarName: e.name,
+      })),
     ],
-    [employees],
+    [activeEmployees],
   )
 
   const clientOptions = useMemo(() => {
@@ -133,7 +451,10 @@ function ProjectsPage() {
       if (statusFilter !== 'All' && st !== statusFilter) return false
       if (!q) return true
       const lead = p.leadId ? employeeById[p.leadId] : null
-      return [p.name, p.client, p.description, lead?.name, st].some((v) =>
+      const memberNames = resolveProjectMemberIds(p)
+        .map((id) => employeeById[id]?.name)
+        .filter(Boolean)
+      return [p.name, p.client, p.description, lead?.name, ...memberNames, st].some((v) =>
         String(v || '').toLowerCase().includes(q),
       )
     })
@@ -154,18 +475,61 @@ function ProjectsPage() {
       status: project.status || 'Active',
       priority: project.priority || 'Medium',
       leadId: project.leadId || '',
+      memberIds: resolveProjectMemberIds(project),
       startDate: project.startDate || '',
       dueDate: project.dueDate || '',
       progress: String(project.progress ?? 0),
       description: project.description || '',
+      dropNote: project.dropNote || '',
     })
     setFormError('')
     setModalOpen(true)
   }
 
+  const openAssignModal = (project) => {
+    setAssignModalProject(project)
+    setAssignIds(resolveProjectMemberIds(project))
+  }
+
+  const handleSaveAssign = async () => {
+    if (!assignModalProject) return
+    const uniqueIds = [...new Set(assignIds.filter(Boolean))]
+    const memberNames = uniqueIds.map((id) => employeeById[id]?.name).filter(Boolean)
+    const nextLeadId =
+      assignModalProject.leadId && uniqueIds.includes(assignModalProject.leadId)
+        ? assignModalProject.leadId
+        : ''
+    const nextLead = nextLeadId ? employeeById[nextLeadId] : null
+
+    setAssignSaving(true)
+    try {
+      await updateProject(assignModalProject.id, {
+        memberIds: uniqueIds,
+        memberNames,
+        leadId: nextLeadId,
+        leadName: nextLead?.name || '',
+      })
+      setToast(
+        uniqueIds.length
+          ? `Assigned ${uniqueIds.length} ${uniqueIds.length === 1 ? 'person' : 'people'} to "${assignModalProject.name}".`
+          : `Cleared assignees on "${assignModalProject.name}".`,
+      )
+      setAssignModalProject(null)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    } finally {
+      setAssignSaving(false)
+    }
+  }
+
   const handleField = (e) => {
     const { name, value } = e.target
-    setForm((prev) => ({ ...prev, [name]: value }))
+    setForm((prev) => {
+      if (name === 'leadId' && value && !prev.memberIds.includes(value)) {
+        return { ...prev, leadId: value, memberIds: [...prev.memberIds, value] }
+      }
+      return { ...prev, [name]: value }
+    })
     if (formError) setFormError('')
   }
 
@@ -176,7 +540,14 @@ function ProjectsPage() {
       setFormError('Project name is required.')
       return
     }
+    const cleanDropNote = form.dropNote.trim()
+    if (form.status === 'Dropped' && !cleanDropNote) {
+      setFormError('Please add a reason for dropping this project.')
+      return
+    }
     const lead = form.leadId ? employeeById[form.leadId] : null
+    const memberIds = [...new Set([...(form.memberIds || []), ...(form.leadId ? [form.leadId] : [])])]
+    const memberNames = memberIds.map((id) => employeeById[id]?.name).filter(Boolean)
     const progressNum = Math.max(0, Math.min(100, Number(form.progress) || 0))
     const payload = {
       name: cleanName,
@@ -185,10 +556,13 @@ function ProjectsPage() {
       priority: form.priority,
       leadId: form.leadId || '',
       leadName: lead?.name || '',
+      memberIds,
+      memberNames,
       startDate: form.startDate || '',
       dueDate: form.dueDate || '',
       progress: form.status === 'Completed' ? 100 : progressNum,
       description: form.description.trim(),
+      dropNote: form.status === 'Dropped' ? cleanDropNote : '',
     }
 
     setSaving(true)
@@ -285,7 +659,9 @@ function ProjectsPage() {
       ) : (
         <div className={styles.grid}>
           {filtered.map((project) => {
-            const lead = project.leadId ? employeeById[project.leadId] : null
+            const members = resolveProjectMemberIds(project)
+              .map((id) => employeeById[id])
+              .filter(Boolean)
             const tStats = taskStatsByProject.get(project.id)
             const progress = tStats?.total
               ? Math.round((tStats.done / tStats.total) * 100)
@@ -304,6 +680,15 @@ function ProjectsPage() {
                   </div>
                   {!isEmployeeRole && (
                     <div className={styles.cardActions}>
+                      <button
+                        type="button"
+                        className={styles.iconBtn}
+                        onClick={() => openAssignModal(project)}
+                        aria-label={`Assign people to ${project.name}`}
+                        title="Assign people"
+                      >
+                        <Users size={14} />
+                      </button>
                       <button
                         type="button"
                         className={styles.iconBtn}
@@ -335,6 +720,9 @@ function ProjectsPage() {
                     </p>
                   )}
                   {project.description && <p className={styles.desc}>{project.description}</p>}
+                  {project.status === 'Dropped' && project.dropNote && (
+                    <p className={styles.dropNote}>Dropped: {project.dropNote}</p>
+                  )}
                 </div>
 
                 <div className={styles.progressWrap}>
@@ -348,16 +736,45 @@ function ProjectsPage() {
                 </div>
 
                 <div className={styles.cardFoot}>
-                  <div className={styles.lead}>
-                    {lead ? (
+                  <button
+                    type="button"
+                    className={styles.membersBtn}
+                    onClick={() => !isEmployeeRole && openAssignModal(project)}
+                    disabled={isEmployeeRole}
+                    title={
+                      members.length
+                        ? `Assigned: ${members.map((m) => m.name).join(', ')}`
+                        : 'Assign people'
+                    }
+                  >
+                    {members.length === 1 ? (
                       <>
-                        <Avatar name={lead.name} src={lead.photoURL} size="sm" viewable={false} />
-                        <span className={styles.leadName}>{lead.name}</span>
+                        <Avatar
+                          name={members[0].name}
+                          src={members[0].photoURL}
+                          size="sm"
+                          viewable={false}
+                        />
+                        <span className={styles.leadName}>{members[0].name}</span>
+                      </>
+                    ) : members.length > 1 ? (
+                      <>
+                        <span className={styles.avatarStack}>
+                          {members.slice(0, 4).map((m) => (
+                            <span key={m.id} className={styles.stackItem}>
+                              <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
+                            </span>
+                          ))}
+                          {members.length > 4 && (
+                            <span className={styles.stackMore}>+{members.length - 4}</span>
+                          )}
+                        </span>
+                        <span className={styles.memberCount}>{members.length} people</span>
                       </>
                     ) : (
                       <span className={styles.muted}>Unassigned</span>
                     )}
-                  </div>
+                  </button>
                   <div className={styles.metaRight}>
                     {tStats?.total ? (
                       <span className={styles.metaChip} title="Linked tasks">
@@ -431,6 +848,15 @@ function ProjectsPage() {
             </FormField>
           </div>
 
+          <FormField label="Assigned people">
+            <PeopleMultiSelect
+              employees={activeEmployees}
+              selectedIds={form.memberIds}
+              onChange={(ids) => setForm((prev) => ({ ...prev, memberIds: ids }))}
+              disabled={saving}
+            />
+          </FormField>
+
           <div className={styles.formRow}>
             <FormField label="Status" htmlFor="proj-status">
               <SelectInput
@@ -479,24 +905,25 @@ function ProjectsPage() {
             </FormField>
           </div>
 
-          <FormField label="Progress (%)" htmlFor="proj-progress" hint="Auto-calculated when linked tasks exist">
-            <TextInput
-              id="proj-progress"
-              name="progress"
-              type="number"
-              min="0"
-              max="100"
-              value={form.progress}
-              onChange={handleField}
-              disabled={saving}
-            />
-          </FormField>
+          {form.status === 'Dropped' && (
+            <FormField label="Drop reason / note" htmlFor="proj-drop-note" required>
+              <TextareaInput
+                id="proj-drop-note"
+                name="dropNote"
+                rows={2}
+                placeholder="Explain why this project is being dropped…"
+                value={form.dropNote}
+                onChange={handleField}
+                disabled={saving}
+              />
+            </FormField>
+          )}
 
           <FormField label="Description" htmlFor="proj-desc">
             <TextareaInput
               id="proj-desc"
               name="description"
-              rows={3}
+              rows={2}
               placeholder="Scope, goals, or key deliverables…"
               value={form.description}
               onChange={handleField}
@@ -506,6 +933,36 @@ function ProjectsPage() {
 
           {formError && <p className={styles.formError}>{formError}</p>}
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(assignModalProject)}
+        onClose={() => !assignSaving && setAssignModalProject(null)}
+        title="Assign people"
+        subtitle={assignModalProject?.name || ''}
+        width={400}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setAssignModalProject(null)}
+              disabled={assignSaving}
+            >
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleSaveAssign} disabled={assignSaving}>
+              {assignSaving ? 'Saving…' : 'Save'}
+            </Button>
+          </>
+        }
+      >
+        <PeoplePicker
+          employees={activeEmployees}
+          selectedIds={assignIds}
+          onChange={setAssignIds}
+          disabled={assignSaving}
+        />
       </Modal>
 
       <ConfirmDialog

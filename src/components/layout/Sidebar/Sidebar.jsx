@@ -5,7 +5,6 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronLeft,
-  FolderKanban,
   Home,
   LogOut,
   User,
@@ -74,9 +73,11 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           id: 'tasks',
           label: 'Tasks',
           icon: CheckSquare,
-          path: '/employee-dashboard/tasks',
+          children: [
+            { id: 'emp-tasks-list', label: 'Tasks List', path: '/employee-dashboard/tasks/list' },
+            { id: 'emp-tasks-calendar', label: 'Calendar View', path: '/employee-dashboard/tasks' },
+          ],
         },
-        { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects' },
         { id: 'profile', label: 'Profile', icon: User, path: profilePath },
       ]
     : adminNavItems
@@ -136,7 +137,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                   <li key={item.id}>
                     <NavLink
                       to={item.path}
-                      end={item.path === '/'}
+                      end={item.path === '/' || item.path === '/employee-dashboard'}
                       className={itemClass}
                       onClick={onCloseMobile}
                       title={collapsed ? item.label : undefined}

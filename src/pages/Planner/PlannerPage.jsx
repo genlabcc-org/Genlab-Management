@@ -37,12 +37,14 @@ const GENERAL_PROJECT_KEY = '__general__'
 const STATUS_LABEL = {
   todo: 'To do',
   'in-progress': 'In progress',
+  'on-hold': 'On hold',
   done: 'Done',
   dropped: 'Dropped',
 }
 
 const statusClassKey = (status) => {
   if (status === 'in-progress') return 'statusProgress'
+  if (status === 'on-hold') return 'statusHold'
   if (status === 'done') return 'statusDone'
   if (status === 'dropped') return 'statusDropped'
   return 'statusTodo'
@@ -363,7 +365,7 @@ function PlannerPage() {
   }
 
   const handleToggleDone = async (entry) => {
-    if (!entry.raw) return
+    if (!entry.raw || entry.status === 'dropped') return
     const nextDone = !entry.done
     try {
       await updateTask(entry.raw.id, {
@@ -679,14 +681,20 @@ function PlannerPage() {
                       <li key={ev.id} className={styles.agendaItem}>
                         <div className={styles.agendaItemTop}>
                           <div className={styles.agendaItemLead}>
-                            <button
-                              type="button"
-                              className={`${styles.checkBtn} ${ev.done ? styles.checkBtnDone : ''}`}
-                              onClick={() => handleToggleDone(ev)}
-                              aria-label={`Toggle ${ev.title}`}
-                            >
-                              {ev.done && <Check size={10} strokeWidth={3} />}
-                            </button>
+                            {ev.status === 'dropped' ? (
+                              <span className={styles.droppedDotWrap} aria-hidden="true">
+                                <span className={styles.droppedDot} />
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`${styles.checkBtn} ${ev.done ? styles.checkBtnDone : ''}`}
+                                onClick={() => handleToggleDone(ev)}
+                                aria-label={`Toggle ${ev.title}`}
+                              >
+                                {ev.done && <Check size={10} strokeWidth={3} />}
+                              </button>
+                            )}
                             <span
                               className={`${styles.agendaItemTitle} ${
                                 ev.done || ev.status === 'dropped' ? styles.strike : ''

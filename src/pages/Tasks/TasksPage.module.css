@@ -195,37 +195,53 @@
 }
 
 .statusSelect {
-  width: 118px;
+  width: fit-content;
+  background: transparent;
+  border-radius: 999px;
 }
 
 .statusSelect > button {
-  height: 30px;
-  padding: 0 10px 0 12px;
-  border-radius: var(--radius-full);
+  width: auto;
+  height: 26px;
+  padding: 0 9px 0 11px;
+  gap: 5px;
+  border-radius: 999px;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
 }
 
 .statusSelect > button svg {
+  width: 12px;
+  height: 12px;
   color: currentColor;
 }
 
-.statusSelect.statusTodo > button {
+.statusSelect.statusTodo > button,
+.statusSelect.statusTodo > button:focus {
   background: var(--color-info-soft);
   color: var(--color-info);
 }
 
-.statusSelect.statusProgress > button {
+.statusSelect.statusProgress > button,
+.statusSelect.statusProgress > button:focus {
   background: var(--color-warning-soft);
   color: var(--color-warning);
 }
 
-.statusSelect.statusDone > button {
+.statusSelect.statusHold > button,
+.statusSelect.statusHold > button:focus {
+  background: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.statusSelect.statusDone > button,
+.statusSelect.statusDone > button:focus {
   background: var(--color-success-soft);
   color: var(--color-success);
 }
 
-.statusSelect.statusDropped > button {
+.statusSelect.statusDropped > button,
+.statusSelect.statusDropped > button:focus {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
@@ -299,6 +315,27 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-danger);
+}
+
+.dropNoteText {
+  font-size: 11px;
+  color: var(--color-danger);
+  line-height: 1.35;
+}
+
+.droppedDotWrap {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.droppedDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
 }
 
 @media (max-width: 640px) {

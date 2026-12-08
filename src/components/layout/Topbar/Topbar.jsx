@@ -29,10 +29,18 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees) {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Leaves' }]
     }
     if (pathname === '/employee-dashboard/tasks') {
-      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Tasks' }]
+      return [
+        { label: 'Home', to: '/employee-dashboard' },
+        { label: 'Tasks' },
+        { label: 'Calendar View' },
+      ]
     }
-    if (pathname === '/projects') {
-      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Projects' }]
+    if (pathname === '/employee-dashboard/tasks/list') {
+      return [
+        { label: 'Home', to: '/employee-dashboard' },
+        { label: 'Tasks' },
+        { label: 'Tasks List' },
+      ]
     }
     if (/^\/employees\/[^/]+$/.test(pathname)) {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Profile' }]

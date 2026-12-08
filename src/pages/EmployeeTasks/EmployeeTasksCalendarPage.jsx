@@ -4,22 +4,27 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  FolderKanban,
-  UserPlus,
+  Plus,
   Users,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
-import { claimTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
+import { claimTask, createTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
 import { formatTime12h, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
-import Avatar from '../../components/common/Avatar/Avatar.jsx'
+import Button from '../../components/common/Button/Button.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
-import { SelectInput } from '../../components/common/FormField/FormField.jsx'
+import {
+  FormField,
+  SelectInput,
+  TextareaInput,
+  TextInput,
+} from '../../components/common/FormField/FormField.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './EmployeeTasksCalendarPage.module.css'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -27,6 +32,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const STATUS_OPTIONS = [
   { value: 'todo', label: 'To do' },
   { value: 'in-progress', label: 'In progress' },
+  { value: 'on-hold', label: 'On hold' },
   { value: 'done', label: 'Done' },
   { value: 'dropped', label: 'Dropped' },
 ]
@@ -34,12 +40,31 @@ const STATUS_OPTIONS = [
 const STATUS_LABEL = {
   todo: 'To do',
   'in-progress': 'In progress',
+  'on-hold': 'On hold',
   done: 'Done',
   dropped: 'Dropped',
 }
 
+const PRIORITY_OPTIONS = [
+  { value: 'High', label: 'High' },
+  { value: 'Medium', label: 'Medium' },
+  { value: 'Low', label: 'Low' },
+]
+
+const emptyTaskForm = (dueDate = '') => ({
+  title: '',
+  projectId: '',
+  status: 'todo',
+  priority: 'Medium',
+  dueDate,
+  dueTime: '',
+  notes: '',
+  dropNote: '',
+})
+
 const statusClassKey = (status) => {
   if (status === 'in-progress') return 'statusProgress'
+  if (status === 'on-hold') return 'statusHold'
   if (status === 'done') return 'statusDone'
   if (status === 'dropped') return 'statusDropped'
   return 'statusTodo'
@@ -98,6 +123,11 @@ function EmployeeTasksCalendarPage() {
   const [selectedDate, setSelectedDate] = useState(today)
   const [startingId, setStartingId] = useState('')
   const [unassigningId, setUnassigningId] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [form, setForm] = useState(() => emptyTaskForm(today))
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [dropPrompt, setDropPrompt] = useState(null) // { task, note, error, saving }
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
@@ -145,6 +175,36 @@ function EmployeeTasksCalendarPage() {
     [projects],
   )
 
+  const assignedProjects = useMemo(() => {
+    const myId = me?.id || ''
+    const myNameKey = String(me?.name || '').trim().toLowerCase()
+    if (!myId && !myNameKey) return []
+    return projects.filter((p) => {
+      if (myId) {
+        if (Array.isArray(p.memberIds) && p.memberIds.includes(myId)) return true
+        if (p.leadId === myId) return true
+      }
+      if (myNameKey) {
+        if (
+          Array.isArray(p.memberNames) &&
+          p.memberNames.some((n) => String(n || '').trim().toLowerCase() === myNameKey)
+        ) {
+          return true
+        }
+        if (String(p.leadName || '').trim().toLowerCase() === myNameKey) return true
+      }
+      return false
+    })
+  }, [projects, me?.id, me?.name])
+
+  const projectOptions = useMemo(
+    () => [
+      { value: '', label: 'No project' },
+      ...assignedProjects.map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [assignedProjects],
+  )
+
   const teamTasks = useMemo(() => {
     const myNameKey = String(me?.name || '').trim().toLowerCase()
     return allItems
@@ -188,6 +248,7 @@ function EmployeeTasksCalendarPage() {
           isMine,
           isUnassigned,
           notes: item.notes || '',
+          dropNote: item.dropNote || '',
         }
       })
   }, [
@@ -263,7 +324,7 @@ function EmployeeTasksCalendarPage() {
   }
 
   const handleToggleDone = async (task) => {
-    if (!task.isMine) return
+    if (!task.isMine || task.status === 'dropped') return
     const nextDone = !task.done
     try {
       await updateTask(task.id, {
@@ -277,6 +338,10 @@ function EmployeeTasksCalendarPage() {
 
   const handleStatusChange = async (task, nextStatus) => {
     if (!task.isMine) return
+    if (nextStatus === 'dropped') {
+      setDropPrompt({ task, note: task.dropNote || '', error: '', saving: false })
+      return
+    }
     try {
       await updateTask(task.id, {
         status: nextStatus,
@@ -284,6 +349,28 @@ function EmployeeTasksCalendarPage() {
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
+  const handleConfirmDrop = async (e) => {
+    e.preventDefault()
+    if (!dropPrompt) return
+    const cleanNote = dropPrompt.note.trim()
+    if (!cleanNote) {
+      setDropPrompt((prev) => (prev ? { ...prev, error: 'Please add a reason for dropping this task.' } : null))
+      return
+    }
+    setDropPrompt((prev) => (prev ? { ...prev, saving: true, error: '' } : null))
+    try {
+      await updateTask(dropPrompt.task.id, {
+        status: 'dropped',
+        done: false,
+        dropNote: cleanNote,
+      })
+      setToast(`Marked "${dropPrompt.task.title}" as Dropped.`)
+      setDropPrompt(null)
+    } catch (err) {
+      setDropPrompt((prev) => (prev ? { ...prev, saving: false, error: dbErrorMessage(err) } : null))
     }
   }
 
@@ -305,7 +392,9 @@ function EmployeeTasksCalendarPage() {
   }
 
   const handleUnassignTask = async (task) => {
-    if (!task.isMine || unassigningId) return
+    if (!task.isMine || task.done || task.status === 'done' || task.status === 'dropped' || unassigningId) {
+      return
+    }
     setUnassigningId(task.id)
     try {
       await unassignTask(task.id, me?.name || '')
@@ -314,6 +403,66 @@ function EmployeeTasksCalendarPage() {
       setToast(errorToast(dbErrorMessage(err)))
     } finally {
       setUnassigningId('')
+    }
+  }
+
+  const openCreateModal = () => {
+    setForm(emptyTaskForm(selectedDate))
+    setFormError('')
+    setCreateOpen(true)
+  }
+
+  const handleFormField = (e) => {
+    const { name, value } = e.target
+    setForm((prev) => ({ ...prev, [name]: value }))
+    if (formError) setFormError('')
+  }
+
+  const handleCreateSubmit = async (e) => {
+    e.preventDefault()
+    const cleanTitle = form.title.trim()
+    if (!cleanTitle) {
+      setFormError('Task title is required.')
+      return
+    }
+    const cleanDropNote = form.dropNote.trim()
+    if (form.status === 'dropped' && !cleanDropNote) {
+      setFormError('Please add a reason for dropping this task.')
+      return
+    }
+    const project = form.projectId ? projectById[form.projectId] : null
+    const payload = {
+      kind: 'task',
+      title: cleanTitle,
+      projectId: form.projectId || '',
+      projectName: project?.name || '',
+      assigneeId: me?.id || '',
+      assigneeName: me?.name || user?.name || '',
+      createdByName: me?.name || user?.name || '',
+      createdByRole: 'employee',
+      status: form.status,
+      done: form.status === 'done',
+      priority: form.priority,
+      dueDate: form.dueDate || '',
+      dueTime: form.dueTime || '',
+      notes: form.notes.trim(),
+      dropNote: form.status === 'dropped' ? cleanDropNote : '',
+    }
+
+    setSaving(true)
+    try {
+      await createTask(payload)
+      if (form.dueDate) {
+        const d = parseIso(form.dueDate)
+        setSelectedDate(form.dueDate)
+        setCursor({ year: d.getFullYear(), month: d.getMonth() })
+      }
+      setCreateOpen(false)
+      setToast(`Created task "${cleanTitle}".`)
+    } catch (err) {
+      setFormError(dbErrorMessage(err))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -343,12 +492,111 @@ function EmployeeTasksCalendarPage() {
   const dotClassFor = (task) => {
     if (task.status === 'dropped') return styles.dotDropped
     if (task.status === 'done' || task.done) return styles.dotDone
+    if (task.status === 'on-hold') return styles.dotHold
     if (task.status === 'in-progress') return styles.dotProgress
     return styles.dotTodo
   }
 
+  const renderTaskRow = (t) => {
+    const isClosed = t.done || t.status === 'dropped'
+    const ownerLabel = t.assigneeName ? (t.isMine ? `${t.assigneeName} (You)` : t.assigneeName) : 'Unassigned'
+    const canClaim = t.isUnassigned && me?.id && !isClosed
+
+    return (
+      <li key={t.id} className={styles.agendaItem}>
+        <div className={styles.agendaLine}>
+          {t.isMine && t.status !== 'dropped' ? (
+            <button
+              type="button"
+              className={`${styles.checkBtn} ${t.done ? styles.checkBtnDone : ''}`}
+              onClick={() => handleToggleDone(t)}
+              aria-label={t.done ? `Mark "${t.title}" incomplete` : `Complete "${t.title}"`}
+            >
+              {t.done && <Check size={10} strokeWidth={3} />}
+            </button>
+          ) : (
+            <span className={styles.staticDotWrap} aria-hidden="true">
+              <span className={`${styles.chipDot} ${dotClassFor(t)}`} />
+            </span>
+          )}
+
+          <p className={styles.agendaInline} title={[t.title, t.projectName, ownerLabel].filter(Boolean).join(' · ')}>
+            <span className={`${styles.agendaItemTitle} ${isClosed ? styles.strike : ''}`}>
+              {t.title}
+            </span>
+            {t.projectName && (
+              <>
+                <span className={styles.inlineSep}>·</span>
+                <span className={styles.inlineMeta}>{t.projectName}</span>
+              </>
+            )}
+            <span className={styles.inlineSep}>·</span>
+            <span className={t.assigneeName ? styles.inlineName : styles.inlineUnassigned}>
+              {ownerLabel}
+            </span>
+          </p>
+        </div>
+
+        <div className={styles.agendaSubRow}>
+          {t.isMine ? (
+            <SelectInput
+              aria-label={`Status for ${t.title}`}
+              value={t.status}
+              options={STATUS_OPTIONS}
+              onChange={(e) => handleStatusChange(t, e.target.value)}
+              className={`${styles.statusSelect} ${styles[statusClassKey(t.status)]}`}
+            />
+          ) : (
+            <span className={`${styles.readOnlyStatus} ${styles[statusClassKey(t.status)]}`}>
+              {STATUS_LABEL[t.status] || 'To do'}
+            </span>
+          )}
+
+          {t.time && (
+            <span className={styles.inlineTime}>
+              {formatTime12h(t.time)}
+              {t.endTime ? ` – ${formatTime12h(t.endTime)}` : ''}
+            </span>
+          )}
+
+          {t.isMine && !isClosed && (
+            <button
+              type="button"
+              className={styles.unassignBtn}
+              onClick={() => handleUnassignTask(t)}
+              disabled={unassigningId === t.id}
+            >
+              {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
+            </button>
+          )}
+
+          {canClaim && (
+            <button
+              type="button"
+              className={styles.startBtn}
+              onClick={() => handleStartTask(t)}
+              disabled={startingId === t.id}
+            >
+              {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
+            </button>
+          )}
+        </div>
+
+        {t.status === 'dropped' && t.dropNote && (
+          <p className={styles.dropNoteText}>Dropped: {t.dropNote}</p>
+        )}
+      </li>
+    )
+  }
+
   return (
     <div className={styles.page}>
+      <TopbarActions>
+        <Button icon={Plus} onClick={openCreateModal}>
+          New task
+        </Button>
+      </TopbarActions>
+
       {loading || error ? (
         <DataStatus loading={loading} error={error} rows={5} label="Loading your tasks" />
       ) : (
@@ -572,106 +820,7 @@ function EmployeeTasksCalendarPage() {
                 </div>
               ) : (
                 <ul className={styles.agendaList}>
-                  {selectedDayTasks.map((t) => (
-                    <li key={t.id} className={styles.agendaItem}>
-                      <div className={styles.agendaItemTop}>
-                        <div className={styles.agendaItemLead}>
-                          {t.isMine ? (
-                            <button
-                              type="button"
-                              className={`${styles.checkBtn} ${t.done ? styles.checkBtnDone : ''}`}
-                              onClick={() => handleToggleDone(t)}
-                              aria-label={t.done ? `Mark "${t.title}" incomplete` : `Complete "${t.title}"`}
-                            >
-                              {t.done && <Check size={10} strokeWidth={3} />}
-                            </button>
-                          ) : (
-                            <span className={styles.staticDotWrap} aria-hidden="true">
-                              <span className={`${styles.chipDot} ${dotClassFor(t)}`} />
-                            </span>
-                          )}
-                          <span
-                            className={`${styles.agendaItemTitle} ${
-                              t.done || t.status === 'dropped' ? styles.strike : ''
-                            }`}
-                          >
-                            {t.title}
-                          </span>
-                        </div>
-                        {t.isMine ? (
-                          <SelectInput
-                            aria-label={`Status for ${t.title}`}
-                            value={t.status}
-                            options={STATUS_OPTIONS}
-                            onChange={(e) => handleStatusChange(t, e.target.value)}
-                            className={`${styles.statusSelect} ${styles[statusClassKey(t.status)]}`}
-                          />
-                        ) : t.isUnassigned && me?.id && t.status !== 'done' && t.status !== 'dropped' ? (
-                          <button
-                            type="button"
-                            className={styles.startBtn}
-                            onClick={() => handleStartTask(t)}
-                            disabled={startingId === t.id}
-                          >
-                            <UserPlus size={11} />
-                            {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
-                          </button>
-                        ) : (
-                          <span
-                            className={`${styles.readOnlyStatus} ${styles[statusClassKey(t.status)]}`}
-                          >
-                            {STATUS_LABEL[t.status] || 'To do'}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className={styles.agendaSubRow}>
-                        {t.assigneeName ? (
-                          <span className={styles.assigneeChip}>
-                            <span className={styles.miniAvatarWrap}>
-                              <Avatar
-                                name={t.assigneeName}
-                                src={t.assignee?.photoURL}
-                                size="sm"
-                                viewable={false}
-                              />
-                            </span>
-                            <span className={styles.assigneeName}>
-                              {t.assigneeName}
-                              {t.isMine ? ' (You)' : ''}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className={styles.unassignedText}>Unassigned</span>
-                        )}
-                        {t.projectName && (
-                          <span className={styles.metaChip}>
-                            <FolderKanban size={11} />
-                            {t.projectName}
-                          </span>
-                        )}
-                        {t.time && (
-                          <span className={styles.metaChip}>
-                            <Clock size={11} />
-                            {formatTime12h(t.time)}
-                            {t.endTime ? ` – ${formatTime12h(t.endTime)}` : ''}
-                          </span>
-                        )}
-                        {t.isMine && (
-                          <button
-                            type="button"
-                            className={styles.unassignBtn}
-                            onClick={() => handleUnassignTask(t)}
-                            disabled={unassigningId === t.id}
-                          >
-                            {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
-                          </button>
-                        )}
-                      </div>
-
-                      {t.notes && <p className={styles.agendaNotes}>{t.notes}</p>}
-                    </li>
-                  ))}
+                  {selectedDayTasks.map(renderTaskRow)}
                 </ul>
               )}
             </section>
@@ -683,90 +832,178 @@ function EmployeeTasksCalendarPage() {
                   <span className={styles.headDate}>{visibleUnscheduledTasks.length}</span>
                 </div>
                 <ul className={styles.agendaList}>
-                  {visibleUnscheduledTasks.map((t) => (
-                    <li key={t.id} className={styles.agendaItem}>
-                      <div className={styles.agendaItemTop}>
-                        <div className={styles.agendaItemLead}>
-                          {t.isMine ? (
-                            <button
-                              type="button"
-                              className={`${styles.checkBtn} ${t.done ? styles.checkBtnDone : ''}`}
-                              onClick={() => handleToggleDone(t)}
-                              aria-label={`Complete "${t.title}"`}
-                            >
-                              {t.done && <Check size={10} strokeWidth={3} />}
-                            </button>
-                          ) : (
-                            <span className={styles.staticDotWrap} aria-hidden="true">
-                              <span className={`${styles.chipDot} ${dotClassFor(t)}`} />
-                            </span>
-                          )}
-                          <span className={styles.agendaItemTitle}>{t.title}</span>
-                        </div>
-                        {t.isUnassigned && me?.id && t.status !== 'done' && t.status !== 'dropped' ? (
-                          <button
-                            type="button"
-                            className={styles.startBtn}
-                            onClick={() => handleStartTask(t)}
-                            disabled={startingId === t.id}
-                          >
-                            <UserPlus size={11} />
-                            {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
-                          </button>
-                        ) : (
-                          !t.isMine && (
-                            <span
-                              className={`${styles.readOnlyStatus} ${styles[statusClassKey(t.status)]}`}
-                            >
-                              {STATUS_LABEL[t.status] || 'To do'}
-                            </span>
-                          )
-                        )}
-                      </div>
-                      <div className={styles.agendaSubRow}>
-                        {t.assigneeName ? (
-                          <span className={styles.assigneeChip}>
-                            <span className={styles.miniAvatarWrap}>
-                              <Avatar
-                                name={t.assigneeName}
-                                src={t.assignee?.photoURL}
-                                size="sm"
-                                viewable={false}
-                              />
-                            </span>
-                            <span className={styles.assigneeName}>
-                              {t.assigneeName}
-                              {t.isMine ? ' (You)' : ''}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className={styles.unassignedText}>Unassigned</span>
-                        )}
-                        {t.projectName && (
-                          <span className={styles.metaChip}>
-                            <FolderKanban size={11} />
-                            {t.projectName}
-                          </span>
-                        )}
-                        {t.isMine && (
-                          <button
-                            type="button"
-                            className={styles.unassignBtn}
-                            onClick={() => handleUnassignTask(t)}
-                            disabled={unassigningId === t.id}
-                          >
-                            {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+                  {visibleUnscheduledTasks.map(renderTaskRow)}
                 </ul>
               </section>
             )}
           </aside>
         </div>
       )}
+
+      <Modal
+        open={createOpen}
+        onClose={() => !saving && setCreateOpen(false)}
+        title="New task"
+        width={460}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setCreateOpen(false)}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" form="emp-task-form" disabled={saving}>
+              {saving ? 'Saving…' : 'Create task'}
+            </Button>
+          </>
+        }
+      >
+        <form id="emp-task-form" onSubmit={handleCreateSubmit} className={styles.modalForm} noValidate>
+          <FormField label="Task title" htmlFor="emp-task-title" required>
+            <TextInput
+              id="emp-task-title"
+              name="title"
+              placeholder="e.g. Design landing page hero banner"
+              value={form.title}
+              onChange={handleFormField}
+              disabled={saving}
+              autoFocus
+            />
+          </FormField>
+
+          <FormField label="Project" htmlFor="emp-task-project">
+            <SelectInput
+              id="emp-task-project"
+              name="projectId"
+              value={form.projectId}
+              onChange={handleFormField}
+              options={projectOptions}
+              disabled={saving}
+            />
+          </FormField>
+
+          <div className={styles.formRow}>
+            <FormField label="Due date" htmlFor="emp-task-due">
+              <TextInput
+                id="emp-task-due"
+                name="dueDate"
+                type="date"
+                value={form.dueDate}
+                onChange={handleFormField}
+                disabled={saving}
+              />
+            </FormField>
+
+            <FormField label="Time" htmlFor="emp-task-time">
+              <TextInput
+                id="emp-task-time"
+                name="dueTime"
+                type="time"
+                placeholder="Optional"
+                value={form.dueTime}
+                onChange={handleFormField}
+                disabled={saving}
+              />
+            </FormField>
+          </div>
+
+          <div className={styles.formRow}>
+            <FormField label="Priority" htmlFor="emp-task-priority">
+              <SelectInput
+                id="emp-task-priority"
+                name="priority"
+                value={form.priority}
+                onChange={handleFormField}
+                options={PRIORITY_OPTIONS}
+                disabled={saving}
+              />
+            </FormField>
+
+            <FormField label="Status" htmlFor="emp-task-status">
+              <SelectInput
+                id="emp-task-status"
+                name="status"
+                value={form.status}
+                onChange={handleFormField}
+                options={STATUS_OPTIONS}
+                disabled={saving}
+              />
+            </FormField>
+          </div>
+
+          {form.status === 'dropped' && (
+            <FormField label="Drop reason / note" htmlFor="emp-task-drop-note" required>
+              <TextareaInput
+                id="emp-task-drop-note"
+                name="dropNote"
+                rows={2}
+                placeholder="Explain why this task is being dropped…"
+                value={form.dropNote}
+                onChange={handleFormField}
+                disabled={saving}
+              />
+            </FormField>
+          )}
+
+          <FormField label="Notes" htmlFor="emp-task-notes">
+            <TextareaInput
+              id="emp-task-notes"
+              name="notes"
+              rows={2}
+              placeholder="Optional details or context…"
+              value={form.notes}
+              onChange={handleFormField}
+              disabled={saving}
+            />
+          </FormField>
+
+          {formError && <p className={styles.formError}>{formError}</p>}
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(dropPrompt)}
+        onClose={() => !dropPrompt?.saving && setDropPrompt(null)}
+        title="Drop task"
+        subtitle={dropPrompt?.task?.title || ''}
+        width={420}
+        footer={
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setDropPrompt(null)}
+              disabled={dropPrompt?.saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" form="emp-drop-note-form" disabled={dropPrompt?.saving}>
+              {dropPrompt?.saving ? 'Saving…' : 'Confirm drop'}
+            </Button>
+          </>
+        }
+      >
+        <form id="emp-drop-note-form" onSubmit={handleConfirmDrop} className={styles.modalForm} noValidate>
+          <FormField label="Reason / Note" htmlFor="emp-drop-reason" required>
+            <TextareaInput
+              id="emp-drop-reason"
+              name="dropNote"
+              rows={3}
+              placeholder="Why is this task being dropped?"
+              value={dropPrompt?.note || ''}
+              onChange={(e) =>
+                setDropPrompt((prev) => (prev ? { ...prev, note: e.target.value, error: '' } : null))
+              }
+              disabled={dropPrompt?.saving}
+              autoFocus
+            />
+          </FormField>
+          {dropPrompt?.error && <p className={styles.formError}>{dropPrompt.error}</p>}
+        </form>
+      </Modal>
 
       <Toast message={toast} onClose={clearToast} />
     </div>

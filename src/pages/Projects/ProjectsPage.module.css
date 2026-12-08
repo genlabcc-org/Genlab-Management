@@ -145,6 +145,12 @@
   overflow: hidden;
 }
 
+.dropNote {
+  font-size: var(--font-size-xs);
+  color: var(--color-danger);
+  line-height: 1.45;
+}
+
 .progressWrap {
   display: flex;
   flex-direction: column;
@@ -192,11 +198,62 @@
   border-top: 1px solid rgba(20, 20, 20, 0.05);
 }
 
-.lead {
-  display: flex;
+.membersBtn {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  padding: 2px 4px 2px 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  transition: opacity var(--transition);
+}
+
+.membersBtn:hover:not(:disabled) {
+  opacity: 0.78;
+}
+
+.avatarStack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.stackItem {
+  display: inline-flex;
+  margin-left: -8px;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.stackItem:first-child {
+  margin-left: 0;
+}
+
+.stackItem>span {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+}
+
+.stackMore {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.memberCount {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .leadName {
@@ -248,6 +305,272 @@
   color: var(--color-danger);
 }
 
+/* Multi-select People Picker (Quick Assign Modal) */
+.peoplePicker {
+  display: flex;
+  flex-direction: column;
+}
+
+.pickerSearchWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 2px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.08);
+  margin-bottom: 6px;
+}
+
+.pickerSearchIcon {
+  color: var(--color-text-subtle);
+  flex-shrink: 0;
+}
+
+.pickerSearch {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--font-size-xs);
+  color: var(--color-ink);
+}
+
+.pickerSearch::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.pickerClear {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  background: transparent;
+  white-space: nowrap;
+  transition: color var(--transition);
+}
+
+.pickerClear:hover:not(:disabled) {
+  color: var(--color-ink);
+}
+
+.pickerList {
+  display: flex;
+  flex-direction: column;
+  max-height: 270px;
+  overflow-y: auto;
+}
+
+.pickerEmpty {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.pickerRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.045);
+  background: transparent;
+  text-align: left;
+  transition: background var(--transition);
+}
+
+.pickerRow:last-child {
+  border-bottom: none;
+}
+
+.pickerRow:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+}
+
+.pickerRowActive {
+  background: transparent;
+}
+
+.pickerAvatarWrap {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.pickerAvatarWrap>span {
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
+}
+
+.pickerInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.pickerName {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pickerSub {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pickerCheck {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid rgba(20, 20, 20, 0.22);
+  color: var(--color-white);
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.pickerCheckActive {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+
+/* Compact Multi-select Dropdown (New / Edit Project Modal) */
+.multiSelectWrap {
+  position: relative;
+}
+
+.multiTrigger {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  border: 1.5px solid transparent;
+  text-align: left;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.multiTrigger:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.multiTriggerOpen {
+  background: var(--color-surface);
+  border-color: var(--color-ink);
+}
+
+.multiPlaceholder {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-subtle);
+}
+
+.multiChips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.personChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 5px 0 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  border: 1px solid rgba(20, 20, 20, 0.09);
+}
+
+.personChipName {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.personChipRemove {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.personChipRemove:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+
+.multiMore {
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  padding: 0 3px;
+}
+
+.multiChevron {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+
+.multiChevronOpen {
+  transform: rotate(180deg);
+  color: var(--color-ink);
+}
+
+.multiMenu {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid rgba(20, 20, 20, 0.08);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  padding: 8px;
+}
+
+.multiSearchRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 4px 6px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+  margin-bottom: 4px;
+}
+
+.multiList {
+  display: flex;
+  flex-direction: column;
+  max-height: 196px;
+  overflow-y: auto;
+}
+
 @media (max-width: 1180px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -255,6 +578,7 @@
 }
 
 @media (max-width: 680px) {
+
   .grid,
   .formRow {
     grid-template-columns: 1fr;

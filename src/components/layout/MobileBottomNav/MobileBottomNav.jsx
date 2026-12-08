@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { NavLink } from 'react-router-dom'
-import { CalendarCheck, FolderKanban, Home, User } from 'lucide-react'
+import { CalendarCheck, CheckSquare, Home, User } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import styles from './MobileBottomNav.module.css'
@@ -20,7 +20,7 @@ function MobileBottomNav() {
   const items = [
     { id: 'home', label: 'Home', icon: Home, path: '/employee-dashboard', end: true },
     { id: 'attendance', label: 'Attendance', icon: CalendarCheck, path: '/employee-dashboard/attendance', end: false },
-    { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects', end: false },
+    { id: 'tasks', label: 'Tasks', icon: CheckSquare, path: '/employee-dashboard/tasks', end: false },
     { id: 'profile', label: 'Profile', icon: User, path: profilePath, end: false },
   ]
 

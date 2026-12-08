@@ -193,6 +193,14 @@ export function subscribeTable(table, { filter, onData, onError } = {}) {
   // Initial load
   fetchRows()
 
+  // Refresh when returning to the tab (ensures fresh data even if Realtime is disabled)
+  const onFocus = () => fetchRows()
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') fetchRows()
+  }
+  window.addEventListener('focus', onFocus)
+  document.addEventListener('visibilitychange', onVisibility)
+
   // Live Realtime updates from other devices / tabs
   channelSeq += 1
   const channelName = `realtime:${table}:${filter?.column || 'all'}:${filter?.value || 'all'}:${channelSeq}`
@@ -210,6 +218,8 @@ export function subscribeTable(table, { filter, onData, onError } = {}) {
 
   return () => {
     active = false
+    window.removeEventListener('focus', onFocus)
+    document.removeEventListener('visibilitychange', onVisibility)
     tableListeners.get(table)?.delete(fetchRows)
     supabase.removeChannel(channel)
   }
