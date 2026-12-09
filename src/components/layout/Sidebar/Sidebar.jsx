@@ -57,16 +57,6 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     return (
       users.find((u) => u.id === user?.id) ||
       (email ? users.find((u) => String(u.email || '').trim().toLowerCase() === email) : null)
-<<<<<<< Updated upstream
-    if (Array.isArray(userDoc?.permissions)) {
-      return normalizePermissions(userDoc.permissions, userDoc.permissionsVersion)
-    }
-    if (Array.isArray(me?.permissions)) {
-      return normalizePermissions(me.permissions, me.permissionsVersion)
-    }
-    return null
-  }, [users, user?.id, user?.email, me?.permissions, me?.permissionsVersion])
-=======
     )
   }, [users, user?.id, user?.email])
 
@@ -94,11 +84,14 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   }
 
   const myPermissions = useMemo(() => {
-    if (Array.isArray(userDoc?.permissions)) return userDoc.permissions
-    if (Array.isArray(me?.permissions)) return me.permissions
+    if (Array.isArray(userDoc?.permissions)) {
+      return normalizePermissions(userDoc.permissions, userDoc.permissionsVersion)
+    }
+    if (Array.isArray(me?.permissions)) {
+      return normalizePermissions(me.permissions, me.permissionsVersion)
+    }
     return null
-  }, [userDoc?.permissions, me?.permissions])
->>>>>>> Stashed changes
+  }, [userDoc?.permissions, userDoc?.permissionsVersion, me?.permissions, me?.permissionsVersion])
 
   const adminNavItems = useMemo(() => {
     const base = !Array.isArray(myPermissions)
