@@ -26,6 +26,7 @@ export const NAV_ITEMS = [
       { id: 'people-directory', label: 'Employee Directory', path: '/employees' },
       { id: 'people-onboarding', label: 'Onboarding / Offboarding', path: '/onboarding/employee' },
       { id: 'people-attendance', label: 'Attendance', path: '/attendance' },
+      { id: 'people-movement', label: 'Movement Register', path: '/movement' },
       { id: 'people-leaves', label: 'Leave Management', path: '/leaves' },
       { id: 'people-performance', label: 'Performance', path: '/performance' },
     ],

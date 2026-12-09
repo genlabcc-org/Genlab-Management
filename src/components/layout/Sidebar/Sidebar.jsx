@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArrowLeftRight,
   CalendarCheck,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
+  FolderKanban,
   Home,
   LogOut,
+  ShieldCheck,
   User,
   X,
 } from 'lucide-react'
@@ -26,13 +29,22 @@ const itemClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active :
 const subItemClass = ({ isActive }) => `${styles.subItem} ${isActive ? styles.subActive : ''}`
 
 function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
-  const { user, logout, isEmployeeRole } = useAuth()
+  const {
+    user,
+    logout,
+    isEmployeeRole,
+    canAccessAdmin,
+    canAccessEmployee,
+    switchPortal,
+  } = useAuth()
   const { employees } = useEmployees()
   const { users } = useUsers()
   const { unreadCount: unreadTasksCount } = useEmployeeTaskNotifications()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [openGroups, setOpenGroups] = useState({})
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [switchingPortal, setSwitchingPortal] = useState(false)
   const employeeLogin = isEmployeeRole
 
   const me = useMemo(() => {
@@ -40,11 +52,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     return email ? employees.find((e) => String(e.email || '').toLowerCase() === email) : null
   }, [user?.email, employees])
 
-  const myPermissions = useMemo(() => {
+  const userDoc = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
-    const userDoc =
+    return (
       users.find((u) => u.id === user?.id) ||
       (email ? users.find((u) => String(u.email || '').trim().toLowerCase() === email) : null)
+<<<<<<< Updated upstream
     if (Array.isArray(userDoc?.permissions)) {
       return normalizePermissions(userDoc.permissions, userDoc.permissionsVersion)
     }
@@ -53,6 +66,39 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     }
     return null
   }, [users, user?.id, user?.email, me?.permissions, me?.permissionsVersion])
+=======
+    )
+  }, [users, user?.id, user?.email])
+
+  const hasEmployeeDashboard = Boolean(
+    canAccessEmployee || (me && me.status !== 'Inactive'),
+  )
+  const hasAdminAccess = Boolean(
+    canAccessAdmin ||
+      userDoc?.role === 'admin' ||
+      (me && me.status !== 'Inactive' && me.accessRole === 'admin'),
+  )
+
+  const handlePortalSwitch = async (targetPortal) => {
+    if (switchingPortal) return
+    setSwitchingPortal(true)
+    try {
+      const result = await switchPortal(targetPortal)
+      if (result?.allowed) {
+        onCloseMobile?.()
+        navigate(result.portal === 'admin' ? '/' : '/employee-dashboard', { replace: true })
+      }
+    } finally {
+      setSwitchingPortal(false)
+    }
+  }
+
+  const myPermissions = useMemo(() => {
+    if (Array.isArray(userDoc?.permissions)) return userDoc.permissions
+    if (Array.isArray(me?.permissions)) return me.permissions
+    return null
+  }, [userDoc?.permissions, me?.permissions])
+>>>>>>> Stashed changes
 
   const adminNavItems = useMemo(() => {
     const base = !Array.isArray(myPermissions)
@@ -88,6 +134,18 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           label: 'Attendance',
           icon: CalendarCheck,
           path: '/employee-dashboard/attendance',
+        },
+        {
+          id: 'movement',
+          label: 'Movement',
+          icon: ArrowLeftRight,
+          path: '/employee-dashboard/movement',
+        },
+        {
+          id: 'projects',
+          label: 'Projects',
+          icon: FolderKanban,
+          path: '/employee-dashboard/projects',
         },
         {
           id: 'tasks',
@@ -242,6 +300,38 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
               </NavLink>
             </li>
           ))}
+          {!employeeLogin && hasEmployeeDashboard && (
+            <li>
+              <button
+                type="button"
+                className={`${styles.item} ${styles.portalSwitch}`}
+                onClick={() => handlePortalSwitch('employee')}
+                disabled={switchingPortal}
+                title={collapsed ? 'Go to Employee Dashboard' : undefined}
+              >
+                <ArrowLeftRight size={14} strokeWidth={1.8} className={styles.icon} />
+                <span className={styles.label}>
+                  {switchingPortal ? 'Switching…' : 'Go to Employee Dashboard'}
+                </span>
+              </button>
+            </li>
+          )}
+          {employeeLogin && hasAdminAccess && (
+            <li>
+              <button
+                type="button"
+                className={`${styles.item} ${styles.portalSwitch}`}
+                onClick={() => handlePortalSwitch('admin')}
+                disabled={switchingPortal}
+                title={collapsed ? 'Go to Admin Panel' : undefined}
+              >
+                <ShieldCheck size={14} strokeWidth={1.8} className={styles.icon} />
+                <span className={styles.label}>
+                  {switchingPortal ? 'Switching…' : 'Go to Admin Panel'}
+                </span>
+              </button>
+            </li>
+          )}
           <li className={styles.profileRow}>
             <NavLink
               to={employeeLogin ? profilePath : adminProfilePath}

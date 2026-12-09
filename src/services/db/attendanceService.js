@@ -30,7 +30,13 @@ export function subscribeAttendanceByEmployee(employeeId, onData, onError) {
 }
 
 export function subscribeAllAttendance(onData, onError) {
-  return subscribeTable(TABLES.attendance, { onData, onError })
+  return subscribeTable(TABLES.attendance, {
+    onData: (rows) =>
+      onData(
+        rows.filter((r) => r.recordType !== 'movement' && !String(r.id || '').startsWith('mov_')),
+      ),
+    onError,
+  })
 }
 
 /**

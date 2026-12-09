@@ -67,6 +67,8 @@ export async function verifyPortalAccess(user, requestedPortal = 'employee') {
       allowed: true,
       portal: 'employee',
       accountRole: isAdmin ? 'admin' : 'employee',
+      canAccessAdmin: isAdmin,
+      canAccessEmployee: true,
     }
   }
 
@@ -84,6 +86,8 @@ export async function verifyPortalAccess(user, requestedPortal = 'employee') {
     allowed: true,
     portal: 'admin',
     accountRole: 'admin',
+    canAccessAdmin: true,
+    canAccessEmployee: isEmployee && !isOffboarded,
   }
 }
 

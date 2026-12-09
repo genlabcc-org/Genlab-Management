@@ -28,6 +28,7 @@ import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   buildTaskAssigneePayload,
   buildTaskAssignmentNotificationPatch,
+  isTaskAssignedToEmployee,
   resolveTaskAssignees,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
@@ -72,6 +73,14 @@ const TASK_STATUS_OPTIONS = [
   { value: 'done', label: 'Done' },
   { value: 'dropped', label: 'Dropped' },
 ]
+
+const TASK_STATUS_LABEL = {
+  todo: 'To do',
+  'in-progress': 'In progress',
+  'on-hold': 'On hold',
+  done: 'Done',
+  dropped: 'Dropped',
+}
 
 const TASK_STATUS_FILTER_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -507,6 +516,43 @@ function ProjectsPage() {
     [employees],
   )
 
+  const me = useMemo(() => {
+    const email = String(user?.email || '').trim().toLowerCase()
+    if (email) {
+      const byEmail = employees.find((e) => String(e.email || '').trim().toLowerCase() === email)
+      if (byEmail) return byEmail
+    }
+    const nameKey = String(user?.name || '').trim().toLowerCase()
+    return nameKey
+      ? employees.find((e) => String(e.name || '').trim().toLowerCase() === nameKey) || null
+      : null
+  }, [employees, user?.email, user?.name])
+
+  const projectsBasePath = isEmployeeRole ? '/employee-dashboard/projects' : '/projects'
+
+  const visibleProjects = useMemo(() => {
+    if (!isEmployeeRole) return projects
+    const myId = me?.id || ''
+    const myNameKey = String(me?.name || user?.name || '').trim().toLowerCase()
+    if (!myId && !myNameKey) return []
+    return projects.filter((p) => {
+      if (myId) {
+        if (Array.isArray(p.memberIds) && p.memberIds.includes(myId)) return true
+        if (p.leadId === myId) return true
+      }
+      if (myNameKey) {
+        if (
+          Array.isArray(p.memberNames) &&
+          p.memberNames.some((n) => String(n || '').trim().toLowerCase() === myNameKey)
+        ) {
+          return true
+        }
+        if (String(p.leadName || '').trim().toLowerCase() === myNameKey) return true
+      }
+      return false
+    })
+  }, [projects, isEmployeeRole, me?.id, me?.name, user?.name])
+
   const activeEmployees = useMemo(
     () =>
       employees
@@ -604,11 +650,13 @@ function ProjectsPage() {
 
   const clientFilterOptions = useMemo(() => {
     const names = new Set()
-    clients.forEach((c) => {
-      const label = c.displayName || c.company || c.name
-      if (label) names.add(label)
-    })
-    projects.forEach((p) => {
+    if (!isEmployeeRole) {
+      clients.forEach((c) => {
+        const label = c.displayName || c.company || c.name
+        if (label) names.add(label)
+      })
+    }
+    visibleProjects.forEach((p) => {
       if (p.client) names.add(p.client)
     })
     return [
@@ -616,7 +664,7 @@ function ProjectsPage() {
       { value: '__internal__', label: 'Internal / No client' },
       ...[...names].sort().map((label) => ({ value: label, label })),
     ]
-  }, [clients, projects])
+  }, [clients, visibleProjects, isEmployeeRole])
 
   const taskStatsByProject = useMemo(() => {
     const map = new Map()
@@ -632,7 +680,7 @@ function ProjectsPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return projects.filter((p) => {
+    return visibleProjects.filter((p) => {
       const st = p.status || 'Active'
       if (statusFilter !== 'All' && st !== statusFilter) return false
       if (priorityFilter !== 'all' && (p.priority || 'Medium') !== priorityFilter) return false
@@ -645,7 +693,7 @@ function ProjectsPage() {
 
       const memberIds = resolveProjectMemberIds(p)
 
-      if (orgFilter !== 'all') {
+      if (!isEmployeeRole && orgFilter !== 'all') {
         const clientRec = p.client ? clientByName[String(p.client).trim().toLowerCase()] : null
         const memberOrgMatch = memberIds.some((id) => recordMatchesOrg(employeeById[id], orgFilter))
         const clientOrgMatch = recordMatchesOrg(clientRec, orgFilter)
@@ -662,7 +710,8 @@ function ProjectsPage() {
       )
     })
   }, [
-    projects,
+    visibleProjects,
+    isEmployeeRole,
     statusFilter,
     orgFilter,
     clientFilter,
@@ -809,8 +858,8 @@ function ProjectsPage() {
   }
 
   const selectedProject = useMemo(
-    () => (routeProjectId ? projects.find((p) => p.id === routeProjectId) || null : null),
-    [projects, routeProjectId],
+    () => (routeProjectId ? visibleProjects.find((p) => p.id === routeProjectId) || null : null),
+    [visibleProjects, routeProjectId],
   )
 
   const selectedProjectTasks = useMemo(() => {
@@ -837,7 +886,7 @@ function ProjectsPage() {
   const openProjectTasks = (project) => {
     setTaskStatusFilter('all')
     setTaskQuery('')
-    navigate(`/projects/${project.id}`)
+    navigate(`${projectsBasePath}/${project.id}`)
   }
 
   const openCreateTask = () => {
@@ -872,11 +921,16 @@ function ProjectsPage() {
 
   const handleToggleTaskDone = async (task) => {
     if (resolveTaskStatus(task) === 'dropped') return
+    if (isEmployeeRole && !isTaskAssignedToEmployee(task, me, employees)) return
     const nextDone = !(task.done || resolveTaskStatus(task) === 'done')
+    const now = Date.now()
     try {
       await updateTask(task.id, {
         done: nextDone,
         status: nextDone ? 'done' : 'todo',
+        ...(isEmployeeRole && me?.id
+          ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } }
+          : {}),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -884,14 +938,19 @@ function ProjectsPage() {
   }
 
   const handleTaskStatusChange = async (task, nextStatus) => {
+    if (isEmployeeRole && !isTaskAssignedToEmployee(task, me, employees)) return
     if (nextStatus === 'dropped') {
       setDropPrompt({ task, note: task.dropNote || '', error: '', saving: false })
       return
     }
+    const now = Date.now()
     try {
       await updateTask(task.id, {
         status: nextStatus,
         done: nextStatus === 'done',
+        ...(isEmployeeRole && me?.id
+          ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } }
+          : {}),
       })
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -1087,9 +1146,13 @@ function ProjectsPage() {
           <EmptyState
             icon={FolderKanban}
             title="Project not found"
-            description="This project may have been deleted."
+            description={
+              isEmployeeRole
+                ? 'This project is not assigned to you or may have been removed.'
+                : 'This project may have been deleted.'
+            }
             action={
-              <Button size="sm" onClick={() => navigate('/projects')}>
+              <Button size="sm" onClick={() => navigate(projectsBasePath)}>
                 Back to projects
               </Button>
             }
@@ -1279,7 +1342,7 @@ function ProjectsPage() {
                       <th>Priority</th>
                       <th>Status</th>
                       <th>Due date</th>
-                      <th className={styles.actionsCol} />
+                      {!isEmployeeRole && <th className={styles.actionsCol} />}
                     </tr>
                   </thead>
                   <tbody>
@@ -1287,6 +1350,7 @@ function ProjectsPage() {
                       const status = resolveTaskStatus(task)
                       const isDone = status === 'done'
                       const isClosed = isDone || status === 'dropped'
+                      const canEditTask = !isEmployeeRole || isTaskAssignedToEmployee(task, me, employees)
                       const resolvedAssignees = resolveTaskAssignees(task, employees)
                       const assigneeDisplayName = resolvedAssignees.names.join(', ')
                       const dueDate = task.dueDate || task.date || ''
@@ -1300,7 +1364,7 @@ function ProjectsPage() {
                                 <span className={styles.droppedDotWrap} aria-hidden="true">
                                   <span className={styles.droppedDot} />
                                 </span>
-                              ) : (
+                              ) : canEditTask ? (
                                 <button
                                   type="button"
                                   className={`${styles.checkBtn} ${isDone ? styles.checkBtnDone : ''}`}
@@ -1313,6 +1377,10 @@ function ProjectsPage() {
                                 >
                                   {isDone && <Check size={12} strokeWidth={3} />}
                                 </button>
+                              ) : (
+                                <span className={styles.droppedDotWrap} aria-hidden="true">
+                                  <span className={`${styles.staticStatusDot} ${styles[taskStatusClassKey(status)]}`} />
+                                </span>
                               )}
                               <div className={styles.taskText}>
                                 <span className={styles.taskTitle}>{task.title}</span>
@@ -1381,13 +1449,21 @@ function ProjectsPage() {
                             </Badge>
                           </td>
                           <td>
-                            <SelectInput
-                              aria-label={`Status for ${task.title}`}
-                              value={status}
-                              options={TASK_STATUS_OPTIONS}
-                              onChange={(e) => handleTaskStatusChange(task, e.target.value)}
-                              className={`${styles.statusSelect} ${styles[taskStatusClassKey(status)]}`}
-                            />
+                            {canEditTask ? (
+                              <SelectInput
+                                aria-label={`Status for ${task.title}`}
+                                value={status}
+                                options={TASK_STATUS_OPTIONS}
+                                onChange={(e) => handleTaskStatusChange(task, e.target.value)}
+                                className={`${styles.statusSelect} ${styles[taskStatusClassKey(status)]}`}
+                              />
+                            ) : (
+                              <span
+                                className={`${styles.readOnlyStatus} ${styles[taskStatusClassKey(status)]}`}
+                              >
+                                {TASK_STATUS_LABEL[status] || 'To do'}
+                              </span>
+                            )}
                           </td>
                           <td>
                             {dueDate ? (
@@ -1399,28 +1475,30 @@ function ProjectsPage() {
                               <span className={styles.muted}>—</span>
                             )}
                           </td>
-                          <td className={styles.actionsCol}>
-                            <div className={styles.rowActions}>
-                              <button
-                                type="button"
-                                className={styles.iconBtn}
-                                onClick={() => openEditTask(task)}
-                                aria-label={`Edit ${task.title}`}
-                                title="Edit task"
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                                onClick={() => setConfirmDeleteTask(task)}
-                                aria-label={`Delete ${task.title}`}
-                                title="Delete task"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
+                          {!isEmployeeRole && (
+                            <td className={styles.actionsCol}>
+                              <div className={styles.rowActions}>
+                                <button
+                                  type="button"
+                                  className={styles.iconBtn}
+                                  onClick={() => openEditTask(task)}
+                                  aria-label={`Edit ${task.title}`}
+                                  title="Edit task"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                  onClick={() => setConfirmDeleteTask(task)}
+                                  aria-label={`Delete ${task.title}`}
+                                  title="Delete task"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       )
                     })}
@@ -1441,13 +1519,15 @@ function ProjectsPage() {
                 options={STATUS_FILTER_OPTIONS}
                 className={styles.filterSelect}
               />
-              <SelectInput
-                aria-label="Filter by organization"
-                value={orgFilter}
-                onChange={(e) => setOrgFilter(e.target.value)}
-                options={organizationFilterOptions}
-                className={styles.filterSelect}
-              />
+              {!isEmployeeRole && (
+                <SelectInput
+                  aria-label="Filter by organization"
+                  value={orgFilter}
+                  onChange={(e) => setOrgFilter(e.target.value)}
+                  options={organizationFilterOptions}
+                  className={styles.filterSelect}
+                />
+              )}
               <SelectInput
                 aria-label="Filter by client"
                 value={clientFilter}
@@ -1503,14 +1583,22 @@ function ProjectsPage() {
             <div className={styles.emptyWrap}>
               <EmptyState
                 icon={FolderKanban}
-                title={projects.length ? 'No matching projects' : 'No projects yet'}
+                title={
+                  visibleProjects.length
+                    ? 'No matching projects'
+                    : isEmployeeRole
+                      ? 'No assigned projects yet'
+                      : 'No projects yet'
+                }
                 description={
-                  projects.length
+                  visibleProjects.length
                     ? 'Try changing the status filter or search query.'
-                    : 'Create your first project to organize work, deadlines, and team tasks.'
+                    : isEmployeeRole
+                      ? 'Projects assigned to you will appear here.'
+                      : 'Create your first project to organize work, deadlines, and team tasks.'
                 }
                 action={
-                  !isEmployeeRole && !projects.length ? (
+                  !isEmployeeRole && !visibleProjects.length ? (
                     <Button icon={Plus} onClick={openCreate}>
                       New project
                     </Button>

@@ -7,6 +7,7 @@ import { subscribeLeads } from '../services/db/leadsService.js'
 import { subscribeDeals } from '../services/db/dealsService.js'
 import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
+import { subscribeAllMovements, subscribeEmployeeMovements } from '../services/db/movementService.js'
 import { subscribeUsers } from '../services/db/usersService.js'
 import { useSubscription } from './useSubscription.js'
 
@@ -46,6 +47,29 @@ export function useLeaveRequests() {
   const { data, loading, error } = useSubscription(subscribeLeaveRequests)
   const leaves = useMemo(() => [...data].sort(byNewest), [data])
   return { leaves, loading, error }
+}
+
+const byLatestMovement = (a, b) => {
+  if (a.status !== b.status) return a.status === 'out' ? -1 : 1
+  if (a.date !== b.date) return (b.date || '').localeCompare(a.date || '')
+  if (a.outTime !== b.outTime) return (b.outTime || '').localeCompare(a.outTime || '')
+  return (b.createdAt || 0) - (a.createdAt || 0)
+}
+
+export function useAllMovements() {
+  const { data, loading, error } = useSubscription(subscribeAllMovements)
+  const movements = useMemo(() => [...data].sort(byLatestMovement), [data])
+  return { movements, loading, error }
+}
+
+export function useEmployeeMovements(employeeId) {
+  const subscribe = useCallback(
+    (onData, onError) => subscribeEmployeeMovements(employeeId, onData, onError),
+    [employeeId],
+  )
+  const { data, loading, error } = useSubscription(employeeId ? subscribe : null)
+  const movements = useMemo(() => [...data].sort(byLatestMovement), [data])
+  return { movements, loading, error }
 }
 
 export function useUsers() {

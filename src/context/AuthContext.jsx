@@ -34,6 +34,8 @@ function writeStoredPortal(portal) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [role, setRole] = useState(readStoredPortal)
+  const [canAccessAdmin, setCanAccessAdmin] = useState(false)
+  const [canAccessEmployee, setCanAccessEmployee] = useState(false)
   // True until Firebase Auth + Supabase portal access verification complete.
   const [initializing, setInitializing] = useState(true)
   // Prevents subscribeToAuth from racing while login() / loginGoogle() is verifying access.
@@ -47,6 +49,8 @@ export function AuthProvider({ children }) {
 
       if (!nextUser) {
         setUser(null)
+        setCanAccessAdmin(false)
+        setCanAccessEmployee(false)
         setInitializing(false)
         return
       }
@@ -58,11 +62,15 @@ export function AuthProvider({ children }) {
         if (!check.allowed) {
           await logoutUser().catch(() => {})
           setUser(null)
+          setCanAccessAdmin(false)
+          setCanAccessEmployee(false)
           setInitializing(false)
           return
         }
         writeStoredPortal(check.portal)
         setRole(check.portal)
+        setCanAccessAdmin(Boolean(check.canAccessAdmin))
+        setCanAccessEmployee(Boolean(check.canAccessEmployee))
         setUser(nextUser)
         saveUserProfile(nextUser, check.accountRole).catch(() => {})
       } catch {
@@ -82,6 +90,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!user?.id) return undefined
     return subscribeUserRole(user.id, (nextAccountRole) => {
+      setCanAccessAdmin(nextAccountRole === 'admin')
       if (nextAccountRole === 'employee' && role === 'admin') {
         writeStoredPortal('employee')
         setRole('employee')
@@ -98,10 +107,14 @@ export function AuthProvider({ children }) {
       if (!check.allowed) {
         await logoutUser().catch(() => {})
         setUser(null)
+        setCanAccessAdmin(false)
+        setCanAccessEmployee(false)
         throw new Error(check.error)
       }
       writeStoredPortal(check.portal)
       setRole(check.portal)
+      setCanAccessAdmin(Boolean(check.canAccessAdmin))
+      setCanAccessEmployee(Boolean(check.canAccessEmployee))
       setUser(signedInUser)
       saveUserProfile(signedInUser, check.accountRole).catch(() => {})
       return signedInUser
@@ -109,6 +122,23 @@ export function AuthProvider({ children }) {
       authenticatingRef.current = false
     }
   }, [])
+
+  const switchPortal = useCallback(
+    async (targetPortal) => {
+      if (!user) return { allowed: false, error: 'Not signed in.' }
+      const nextPortal = targetPortal === 'admin' ? 'admin' : 'employee'
+      const check = await verifyPortalAccess(user, nextPortal)
+      if (!check.allowed) {
+        return { allowed: false, error: check.error || 'Access denied.' }
+      }
+      writeStoredPortal(check.portal)
+      setRole(check.portal)
+      setCanAccessAdmin(Boolean(check.canAccessAdmin))
+      setCanAccessEmployee(Boolean(check.canAccessEmployee))
+      return { allowed: true, portal: check.portal }
+    },
+    [user],
+  )
 
   const login = useCallback(
     ({ email, password, remember, portal = 'employee' }) =>
@@ -130,14 +160,27 @@ export function AuthProvider({ children }) {
       role,
       isAdmin: role === 'admin',
       isEmployeeRole: role === 'employee',
+      canAccessAdmin,
+      canAccessEmployee,
       initializing,
       isAuthenticated: Boolean(user),
       login,
       loginGoogle,
       logout,
       resetPassword,
+      switchPortal,
     }),
-    [user, role, initializing, login, loginGoogle, logout],
+    [
+      user,
+      role,
+      canAccessAdmin,
+      canAccessEmployee,
+      initializing,
+      login,
+      loginGoogle,
+      logout,
+      switchPortal,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

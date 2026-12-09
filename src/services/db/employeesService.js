@@ -147,9 +147,10 @@ export async function deleteEmployee(id) {
   const empName = existingRow?.data?.name || 'Employee'
   const empCode = existingRow?.code || existingRow?.data?.code || ''
 
-  // Cascade-delete all attendance records and leave requests belonging to this employee.
+  // Cascade-delete all attendance records, movement logs, and leave requests belonging to this employee.
   await Promise.all([
     supabase.from(TABLES.attendance).delete().eq('employee_id', id),
+    supabase.from(TABLES.attendance).delete().eq('employee_id', `mov:${id}`),
     supabase.from(TABLES.leaveRequests).delete().eq('employee_id', id),
   ])
   assertOk(await supabase.from(TABLES.employees).delete().eq('id', id))

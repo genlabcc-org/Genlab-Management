@@ -28,8 +28,23 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
     if (pathname === '/employee-dashboard/attendance') {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Attendance' }]
     }
+    if (pathname === '/employee-dashboard/movement') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Movement Register' }]
+    }
     if (pathname === '/employee-dashboard/leaves') {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Leaves' }]
+    }
+    if (pathname === '/employee-dashboard/projects') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Projects' }]
+    }
+    const empProjMatch = pathname.match(/^\/employee-dashboard\/projects\/([^/]+)$/)
+    if (empProjMatch) {
+      const proj = projects.find((p) => p.id === empProjMatch[1])
+      return [
+        { label: 'Home', to: '/employee-dashboard' },
+        { label: 'Projects', to: '/employee-dashboard/projects' },
+        { label: proj?.name || 'Project' },
+      ]
     }
     if (pathname === '/employee-dashboard/tasks') {
       return [
@@ -146,11 +161,14 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
   }, [notifOpen])
 
   const editMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
-  const isProjectDetail = /^\/projects\/[^/]+$/.test(pathname)
+  const isProjectDetail =
+    /^\/projects\/[^/]+$/.test(pathname) || /^\/employee-dashboard\/projects\/[^/]+$/.test(pathname)
   const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname) || Boolean(editMatch)
   const showBackBtn = isEmployeeDetail || isProjectDetail
   const backTo = isProjectDetail
-    ? '/projects'
+    ? isEmployeeRole
+      ? '/employee-dashboard/projects'
+      : '/projects'
     : editMatch
       ? `/employees/${editMatch[1]}`
       : isEmployeeRole

@@ -16,6 +16,7 @@ import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPa
 import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
 import EmployeeTasksListPage from './pages/EmployeeTasks/EmployeeTasksListPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
+import MovementRegisterPage from './pages/Movement/MovementRegisterPage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
 import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
 import ProjectsPage from './pages/Projects/ProjectsPage.jsx'
@@ -54,7 +55,10 @@ function App() {
           <Route element={<EmployeeOnlyRoute />}>
             <Route path="/employee-dashboard" element={<EmployeeDashboardPage />} />
             <Route path="/employee-dashboard/attendance" element={<EmployeeDashboardPage />} />
+            <Route path="/employee-dashboard/movement" element={<MovementRegisterPage />} />
             <Route path="/employee-dashboard/leaves" element={<EmployeeDashboardPage />} />
+            <Route path="/employee-dashboard/projects" element={<ProjectsPage />} />
+            <Route path="/employee-dashboard/projects/:id" element={<ProjectsPage />} />
             <Route path="/employee-dashboard/tasks" element={<EmployeeTasksCalendarPage />} />
             <Route path="/employee-dashboard/tasks/list" element={<EmployeeTasksListPage />} />
           </Route>
@@ -68,6 +72,7 @@ function App() {
             <Route path="/onboarding/employee" element={<EmployeeOnboardingPage />} />
             <Route path="/employees/:id/edit" element={<EmployeeOnboardingPage />} />
             <Route path="/attendance" element={<AttendancePage />} />
+            <Route path="/movement" element={<MovementRegisterPage />} />
             <Route path="/leaves" element={<LeavesPage />} />
             <Route path="/performance" element={<ComingSoonPage />} />
             <Route path="/clients" element={<ClientsPage />} />

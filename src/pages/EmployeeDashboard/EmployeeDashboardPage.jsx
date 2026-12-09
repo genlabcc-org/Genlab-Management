@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  ArrowLeftRight,
   Bell,
   BriefcaseBusiness,
   CalendarCheck,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  FolderKanban,
   ListTodo,
   MessageSquareText,
 } from 'lucide-react'
@@ -29,6 +31,8 @@ import styles from './EmployeeDashboardPage.module.css'
 const DASHBOARD_ITEMS = [
   { label: 'Payslips', icon: BriefcaseBusiness },
   { label: 'Attendance', icon: CalendarCheck, action: 'calendar' },
+  { label: 'Movement Register', icon: ArrowLeftRight, action: 'movement' },
+  { label: 'Projects', icon: FolderKanban, action: 'projects' },
   { label: 'Tasks', icon: ListTodo, action: 'tasks' },
   { label: 'HR Requests', icon: MessageSquareText },
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
@@ -460,9 +464,13 @@ function EmployeeDashboardPage() {
                       ? openAttendanceCalendar
                       : action === 'leaves'
                         ? openLeavesForm
-                        : action === 'tasks'
-                          ? () => navigate('/employee-dashboard/tasks')
-                          : showUnderProgress
+                        : action === 'movement'
+                          ? () => navigate('/employee-dashboard/movement')
+                          : action === 'projects'
+                            ? () => navigate('/employee-dashboard/projects')
+                            : action === 'tasks'
+                              ? () => navigate('/employee-dashboard/tasks')
+                              : showUnderProgress
                   }
                 >
                   {action === 'tasks' && unreadCount > 0 && (
