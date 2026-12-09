@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Briefcase, Building2, Eye, GraduationCap, Mail, Pencil, Phone, Plus, Trash2, UserCheck } from 'lucide-react'
-import { useClients, useProjects } from '../../hooks/useCollections.js'
+import { useCatalogItems, useClients, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { deleteClient } from '../../services/db/clientsService.js'
+import { groupCatalogItemsByClient, groupProjectsByClient } from '../../utils/clientProjects.js'
 import {
   CUSTOMER_TYPES,
   customerTypeMeta,
@@ -20,6 +21,7 @@ import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
@@ -57,6 +59,7 @@ function ClientsPage() {
   const navigate = useNavigate()
   const { clients, loading, error } = useClients()
   const { projects } = useProjects()
+  const { items: catalogItems } = useCatalogItems()
   const { organizations } = useOrganizations()
 
   const [query, setQuery] = useState('')
@@ -87,16 +90,12 @@ function ClientsPage() {
     [organizations],
   )
 
-  const projectsByClient = useMemo(() => {
-    const map = new Map()
-    projects.forEach((proj) => {
-      if (!proj.clientId) return
-      const list = map.get(proj.clientId) || []
-      list.push(proj)
-      map.set(proj.clientId, list)
-    })
-    return map
-  }, [projects])
+  const projectsByClient = useMemo(() => groupProjectsByClient(projects), [projects])
+
+  const catalogByClient = useMemo(
+    () => groupCatalogItemsByClient(clients, catalogItems),
+    [clients, catalogItems],
+  )
 
   const stats = useMemo(() => {
     const counts = { business: 0, individual: 0, edutech: 0 }
@@ -314,6 +313,8 @@ function ClientsPage() {
                   const orgName = resolveOrgName(client)
                   const phone = clientPhone(client)
                   const clientProjects = projectsByClient.get(client.id) || []
+                  const clientCatalogItems = catalogByClient.get(client.id) || []
+                  const totalProjectCount = clientProjects.length + clientCatalogItems.length
                   const typeMeta = customerTypeMeta(client.customerType)
 
                   return (
@@ -333,9 +334,11 @@ function ClientsPage() {
                       </th>
 
                       <td>
-                        <Badge tone={orgName ? 'success' : 'neutral'}>
-                          {orgName || 'Unassigned'}
-                        </Badge>
+                        <OrganizationBadge
+                          organizationId={client.organizationId}
+                          organizationName={orgName}
+                          organizations={organizations}
+                        />
                       </td>
 
                       <td>
@@ -375,7 +378,7 @@ function ClientsPage() {
                       </td>
 
                       <td>
-                        <Badge tone="neutral">{clientProjects.length}</Badge>
+                        <Badge tone="neutral">{totalProjectCount}</Badge>
                       </td>
 
                       <td onClick={(e) => e.stopPropagation()}>
@@ -416,7 +419,9 @@ function ClientsPage() {
       <ClientDetailDialog
         client={selectedClient}
         organizationName={selectedClient ? resolveOrgName(selectedClient) : ''}
+        organizations={organizations}
         projects={selectedClient ? projectsByClient.get(selectedClient.id) || [] : []}
+        catalogItems={selectedClient ? catalogByClient.get(selectedClient.id) || [] : []}
         onClose={() => setSelectedClient(null)}
         onEdit={(c) => navigate(`/onboarding/client/${c.id}/edit`)}
       />

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Briefcase, Building2, FolderKanban, Plus, Users } from 'lucide-react'
 import { statusTone } from '../../../constants/employees.js'
 import { projectTone } from '../../../constants/projects.js'
+import { groupCatalogItemsByClient, groupProjectsByClient } from '../../../utils/clientProjects.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
 import Button from '../../common/Button/Button.jsx'
@@ -38,14 +39,16 @@ function ActivityRow({ avatar, title, subtitle, badge, to }) {
 }
 
 /** projects / employees / clients: { items, loading, error } — all from Firestore. */
-function RecentActivity({ projects, employees, clients, onAddProject, onAddClient }) {
+function RecentActivity({ projects, employees, clients, catalogItems = [], onAddProject, onAddClient }) {
   const projectCountByClient = useMemo(() => {
+    const projectsMap = groupProjectsByClient(projects.items)
+    const catalogMap = groupCatalogItemsByClient(clients.items, catalogItems)
     const counts = {}
-    projects.items.forEach((p) => {
-      counts[p.clientId] = (counts[p.clientId] || 0) + 1
+    clients.items.forEach((c) => {
+      counts[c.id] = (projectsMap.get(c.id)?.length || 0) + (catalogMap.get(c.id)?.length || 0)
     })
     return counts
-  }, [projects.items])
+  }, [projects.items, clients.items, catalogItems])
 
   const recentEmployees = useMemo(
     () => [...employees.items].sort(newest).slice(0, LIMIT),

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAttendanceByDate } from '../../hooks/useAttendance.js'
-import { useClients, useAllTasks, useProjects } from '../../hooks/useCollections.js'
+import { useCatalogItems, useClients, useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { toISODate } from '../../utils/date.js'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import WelcomeBanner from '../../components/dashboard/WelcomeBanner/WelcomeBanner.jsx'
@@ -17,6 +17,7 @@ function DashboardPage() {
   const { employees, loading: employeesLoading } = useEmployees()
   const { projects, loading: projectsLoading, error: projectsError } = useProjects()
   const { clients, loading: clientsLoading, error: clientsError } = useClients()
+  const { items: catalogItems } = useCatalogItems()
   const { tasks, loading: tasksLoading } = useAllTasks()
   const { records: todayAttendance } = useAttendanceByDate(toISODate())
 
@@ -57,6 +58,7 @@ function DashboardPage() {
         projects={{ items: projects, loading: projectsLoading, error: projectsError }}
         employees={{ items: employees, loading: employeesLoading }}
         clients={{ items: clients, loading: clientsLoading, error: clientsError }}
+        catalogItems={catalogItems}
         onAddProject={() => setModal('project')}
         onAddClient={goToClients}
       />

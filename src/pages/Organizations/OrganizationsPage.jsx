@@ -16,6 +16,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.j
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import { TextareaInput, TextInput } from '../../components/common/FormField/FormField.jsx'
+import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './OrganizationsPage.module.css'
@@ -311,7 +312,13 @@ function OrganizationsPage() {
                       </div>
                       <div className={styles.orgInfo}>
                         <div className={styles.orgNameRow}>
-                          <span className={styles.orgName}>{org.name}</span>
+                          <OrganizationBadge
+                            organizationId={org.id}
+                            organizationName={org.name}
+                            organizations={organizations}
+                            showIcon={false}
+                            className={styles.orgNameTag}
+                          />
                         </div>
                         <div className={styles.orgMeta}>
                           <span className={styles.metaChip}>

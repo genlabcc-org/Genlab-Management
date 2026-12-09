@@ -33,35 +33,22 @@
   max-width: 660px;
 }
 
-/* Radio buttons (Type: Goods / Service) */
-.radioGroup {
+/* Fixed Type badge row */
+.fixedTypeRow {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-5);
   min-height: 42px;
 }
 
-.radioOption {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
-  cursor: pointer;
+.orgHint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
 }
 
-.radioInput {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--color-info);
-  cursor: pointer;
-}
-
-.radioInput:focus-visible {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 2px;
+.orgHintLink {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  text-decoration: underline;
 }
 
 /* Sales Information section */
@@ -231,43 +218,10 @@
   max-width: 100%;
 }
 
-.filterPills {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-}
-
-.filterPill {
-  padding: 6px 12px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
-  background: transparent;
-  transition:
-    background-color var(--transition),
-    color var(--transition);
-}
-
-.filterPill:hover {
-  color: var(--color-ink);
-}
-
-.filterPill:focus-visible {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 2px;
-}
-
-.filterPillActive {
-  background: var(--color-ink);
-  color: var(--color-white);
-}
-
-.filterPillActive:hover {
-  color: var(--color-white);
+.orgFilterSelect,
+.serviceFilterSelect {
+  width: 196px;
+  max-width: 100%;
 }
 
 .tableWrap {
@@ -288,11 +242,14 @@
   border-collapse: separate;
   border-spacing: 0 4px;
   font-size: var(--font-size-sm);
-  --label-1: 'Item';
-  --label-2: 'Type';
-  --label-3: 'Unit';
-  --label-4: 'Selling Price';
-  --label-5: 'Actions';
+  --label-1: 'Name';
+  --label-2: 'Organization';
+  --label-3: 'Type';
+  --label-4: 'Service';
+  --label-5: 'Unit';
+  --label-6: 'Quantity';
+  --label-7: 'Selling Price';
+  --label-8: 'Actions';
 }
 
 .table thead {
@@ -361,8 +318,20 @@
   white-space: nowrap;
 }
 
+.serviceCell {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
 .unitCell {
   color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.qtyCell {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
   white-space: nowrap;
 }
 
@@ -384,7 +353,7 @@
   color: var(--color-danger);
 }
 
-@container (width < 600px) {
+@container (width < 720px) {
   .table,
   .table thead,
   .table tbody,
@@ -450,6 +419,27 @@
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-muted);
   }
+
+  .table tbody td:nth-child(6)::before {
+    content: var(--label-6) ': ';
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+  }
+
+  .table tbody td:nth-child(7)::before {
+    content: var(--label-7) ': ';
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+  }
+
+  .table tbody td:nth-child(8)::before {
+    content: var(--label-8) ': ';
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+  }
 }
 
 @media (max-width: 900px) {
@@ -470,7 +460,9 @@
     padding-top: 0;
   }
 
-  .searchBox {
+  .searchBox,
+  .orgFilterSelect,
+  .serviceFilterSelect {
     width: 100%;
   }
 

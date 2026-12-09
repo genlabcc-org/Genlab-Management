@@ -28,6 +28,7 @@ import ExpandableSearch from '../../components/common/ExpandableSearch/Expandabl
 import { SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import { FieldRow } from '../../components/common/HorizontalForm/HorizontalForm.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
@@ -760,10 +761,11 @@ function CrmRecordsPage({
                       </th>
 
                       <td>
-                        <Badge tone={orgName ? 'success' : 'neutral'}>
-                          <Building2 size={12} aria-hidden="true" />
-                          {orgName || 'Unassigned'}
-                        </Badge>
+                        <OrganizationBadge
+                          organizationId={rec.organizationId}
+                          organizationName={orgName}
+                          organizations={organizations}
+                        />
                       </td>
 
                       <td>
@@ -849,6 +851,7 @@ function CrmRecordsPage({
       <LeadDetailDialog
         lead={selectedRecord}
         organizationName={selectedRecord ? resolveOrgName(selectedRecord) : ''}
+        organizations={organizations}
         includeDealFields={includeDealFields}
         singularLabel={singularLabel}
         onClose={() => setSelectedRecord(null)}

@@ -1,14 +1,16 @@
 import { useEffect, useId, useRef } from 'react'
-import { Building2, CalendarDays, Mail, Pencil, Phone, Users, X } from 'lucide-react'
+import { CalendarDays, Mail, Pencil, Phone, Users, X } from 'lucide-react'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
 import { formatYearMonth, leadStatusMeta } from './leadsConstants.js'
 import styles from './LeadsPage.module.css'
 
 function LeadDetailDialog({
   lead,
   organizationName,
+  organizations = [],
   includeDealFields = false,
   singularLabel = 'lead',
   onClose,
@@ -76,10 +78,11 @@ function LeadDetailDialog({
               </h1>
               <div className={styles.dialogBadges}>
                 {includeDealFields && <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>}
-                <Badge tone={organizationName ? 'success' : 'neutral'}>
-                  <Building2 size={12} aria-hidden="true" />
-                  {organizationName || 'Unassigned'}
-                </Badge>
+                <OrganizationBadge
+                  organizationId={lead.organizationId}
+                  organizationName={organizationName}
+                  organizations={organizations}
+                />
                 {includeDealFields && lead.monthOfContact && (
                   <Badge tone="neutral">
                     <CalendarDays size={12} aria-hidden="true" />

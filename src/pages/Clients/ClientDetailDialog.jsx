@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef } from 'react'
-import { Building2, Mail, MapPin, Pencil, Phone, ShieldCheck, Users, X } from 'lucide-react'
+import { Mail, MapPin, Pencil, Phone, ShieldCheck, Users, X } from 'lucide-react'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
 import { customerTypeMeta } from '../Onboarding/customerOnboardingConstants.js'
 import styles from './ClientsPage.module.css'
 
@@ -18,7 +19,15 @@ function formatAddress(addr) {
   return parts.join('\n')
 }
 
-function ClientDetailDialog({ client, organizationName, projects = [], onClose, onEdit }) {
+function ClientDetailDialog({
+  client,
+  organizationName,
+  organizations = [],
+  projects = [],
+  catalogItems = [],
+  onClose,
+  onEdit,
+}) {
   const dialogRef = useRef(null)
   const titleId = useId()
 
@@ -91,10 +100,11 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
               </h1>
               <div className={styles.dialogBadges}>
                 <Badge tone={typeMeta.tone}>{typeMeta.label}</Badge>
-                <Badge tone={organizationName ? 'success' : 'neutral'}>
-                  <Building2 size={12} aria-hidden="true" />
-                  {organizationName || 'Unassigned'}
-                </Badge>
+                <OrganizationBadge
+                  organizationId={client.organizationId}
+                  organizationName={organizationName}
+                  organizations={organizations}
+                />
               </div>
             </div>
             <IconButton icon={X} label="Close customer details" onClick={() => dialogRef.current?.close()} />
@@ -244,6 +254,37 @@ function ClientDetailDialog({ client, organizationName, projects = [], onClose, 
                       <Badge tone="neutral">{proj.status || 'Planning'}</Badge>
                     </li>
                   ))}
+                </ul>
+              </section>
+            )}
+
+            {catalogItems.length > 0 && (
+              <section className={styles.detailBlock}>
+                <h2 className={styles.detailHeading}>
+                  Linked Catalog Services ({catalogItems.length})
+                </h2>
+                <ul className={styles.subList}>
+                  {catalogItems.map((item) => {
+                    const details = [
+                      item.quantity != null && item.unit
+                        ? `${item.quantity} ${item.unit}`
+                        : item.unit || (item.quantity != null ? `Qty ${item.quantity}` : ''),
+                      item.sellingPrice != null
+                        ? `INR ${Number(item.sellingPrice).toLocaleString('en-IN')}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <li key={item.id} className={styles.subListItem}>
+                        <div>
+                          <strong>{item.service || item.name}</strong>
+                          {details && <p className={styles.subListMeta}>{details}</p>}
+                        </div>
+                        <Badge tone="info">Service</Badge>
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             )}
