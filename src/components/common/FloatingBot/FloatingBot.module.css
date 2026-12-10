@@ -8,7 +8,7 @@
   align-items: flex-end;
   pointer-events: none;
   transition-property: transform;
-  transition-timing-function: cubic-bezier(0.35, 0, 0.65, 1);
+  transition-timing-function: linear; /* steady speed, matched by the stride */
 }
 
 .dock > * {
@@ -23,9 +23,10 @@
 }
 
 .bot {
+  position: relative;
   display: block;
-  width: 120px;
-  height: 190px;
+  width: 96px;
+  height: 152px;
   padding: 0;
   background: none;
   cursor: pointer;
@@ -38,21 +39,27 @@
   border-radius: var(--radius-lg);
 }
 
+/* Drawn wider than the button so a waving or swinging arm is never clipped;
+   the robot stays the same size (the camera keeps its vertical framing). */
 .canvas {
+  position: absolute;
+  top: 0;
+  left: -50%;
   display: block;
-  width: 100%;
+  width: 200%;
   height: 100%;
+  pointer-events: none;
 }
 
-/* Speech bubble: centred over the bot so it travels with it. */
+/* Speech bubble: above the bot, right edges aligned, so it travels with it
+   and never runs off the right side of the screen. */
 .bubble {
   position: absolute;
+  right: 0;
   bottom: calc(100% + var(--space-1));
-  left: 50%;
   width: 220px;
-  margin-left: -110px;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
   background: var(--color-ink);
   color: var(--color-white);
   animation: pop 180ms ease-out;

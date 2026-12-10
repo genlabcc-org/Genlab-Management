@@ -249,6 +249,10 @@
   flex-shrink: 0;
 }
 
+.notifDotLeave {
+  background: var(--color-warning);
+}
+
 .notifText {
   display: flex;
   flex-direction: column;

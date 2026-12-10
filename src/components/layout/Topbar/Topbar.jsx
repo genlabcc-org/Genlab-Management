@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useProjects } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
+import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
 import { formatDate } from '../../../utils/date.js'
 import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
@@ -135,7 +136,53 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
   const { isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { projects } = useProjects()
-  const { unreadTasks, unreadCount, markTaskSeen, markAllSeen } = useEmployeeTaskNotifications()
+  const { unreadTasks, unreadCount: unreadTaskCount, markTaskSeen, markAllSeen } =
+    useEmployeeTaskNotifications()
+  const { unreadLeaves, unreadLeaveCount, markLeaveSeen, markAllLeavesSeen } =
+    useAdminLeaveNotifications()
+  const totalUnreadCount = unreadTaskCount + unreadLeaveCount
+
+  const notifications = useMemo(() => {
+    const leaveItems = unreadLeaves.map((req) => ({
+      kind: 'leave',
+      id: `leave:${req.id}`,
+      rawId: req.id,
+      ts: Number(req.createdAt || 0),
+      title: `${req.employeeName} requested ${req.leaveType || 'Leave'}`,
+      meta: [
+        req.leaveDate
+          ? req.endDate && req.endDate !== req.leaveDate
+            ? `${formatDate(req.leaveDate)} – ${formatDate(req.endDate)}`
+            : formatDate(req.leaveDate)
+          : '',
+        req.reason,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      raw: req,
+    }))
+
+    const taskItems = unreadTasks.map((task) => {
+      const due = task.dueDate || task.date || ''
+      return {
+        kind: 'task',
+        id: `task:${task.id}`,
+        rawId: task.id,
+        ts: Number(task.assignedAt || task.updatedAt || task.createdAt || 0),
+        title: task.title || 'New task',
+        meta: [
+          task.assignedByName ? `Assigned by ${task.assignedByName}` : 'Assigned to you',
+          task.projectName,
+          due ? `Due ${formatDate(due)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        raw: task,
+      }
+    })
+
+    return [...leaveItems, ...taskItems].sort((a, b) => b.ts - a.ts)
+  }, [unreadLeaves, unreadTasks])
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const now = useNow()
@@ -248,21 +295,24 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
           onClick={() => setNotifOpen((v) => !v)}
         >
           <Bell size={18} strokeWidth={2} />
-          {unreadCount > 0 && (
-            <span className={styles.bellBadge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
+          {totalUnreadCount > 0 && (
+            <span className={styles.bellBadge}>
+              {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+            </span>
           )}
         </button>
 
         {notifOpen && (
-          <div className={styles.notifPopover} role="dialog" aria-label="Task notifications">
+          <div className={styles.notifPopover} role="dialog" aria-label="Notifications">
             <div className={styles.notifHead}>
               <span className={styles.notifTitle}>Notifications</span>
-              {unreadCount > 0 && (
+              {totalUnreadCount > 0 && (
                 <button
                   type="button"
                   className={styles.notifClear}
                   onClick={() => {
                     markAllSeen()
+                    markAllLeavesSeen()
                     setNotifOpen(false)
                   }}
                 >
@@ -271,48 +321,45 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
               )}
             </div>
 
-            {unreadCount === 0 ? (
+            {totalUnreadCount === 0 ? (
               <p className={styles.notifEmpty}>You’re all caught up.</p>
             ) : (
               <ul className={styles.notifList}>
-                {unreadTasks.slice(0, 8).map((task) => {
-                  const due = task.dueDate || task.date || ''
-                  return (
-                    <li key={task.id} className={styles.notifRow}>
-                      <button
-                        type="button"
-                        className={styles.notifItem}
-                        onClick={() => {
-                          markTaskSeen(task.id)
-                          setNotifOpen(false)
-                          if (isEmployeeRole) {
-                            navigate('/employee-dashboard/tasks/list')
-                          } else if (task.projectId) {
-                            navigate(`/projects/${task.projectId}`)
-                          } else {
-                            navigate('/tasks')
-                          }
-                        }}
-                      >
-                        <span className={styles.notifDot} aria-hidden="true" />
-                        <span className={styles.notifText}>
-                          <strong>{task.title || 'New task'}</strong>
-                          <small>
-                            {[
-                              task.assignedByName
-                                ? `Assigned by ${task.assignedByName}`
-                                : 'Assigned to you',
-                              task.projectName,
-                              due ? `Due ${formatDate(due)}` : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </small>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
+                {notifications.slice(0, 10).map((item) => (
+                  <li key={item.id} className={styles.notifRow}>
+                    <button
+                      type="button"
+                      className={styles.notifItem}
+                      onClick={() => {
+                        setNotifOpen(false)
+                        if (item.kind === 'leave') {
+                          markLeaveSeen(item.rawId)
+                          navigate('/leaves')
+                          return
+                        }
+                        markTaskSeen(item.rawId)
+                        if (isEmployeeRole) {
+                          navigate('/employee-dashboard/tasks/list')
+                        } else if (item.raw.projectId) {
+                          navigate(`/projects/${item.raw.projectId}`)
+                        } else {
+                          navigate('/tasks')
+                        }
+                      }}
+                    >
+                      <span
+                        className={`${styles.notifDot} ${
+                          item.kind === 'leave' ? styles.notifDotLeave : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.notifText}>
+                        <strong>{item.title}</strong>
+                        {item.meta && <small>{item.meta}</small>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </div>

@@ -4,8 +4,8 @@ import styles from './FloatingBot.module.css'
 const RobotCanvas = lazy(() => import('./RobotCanvas.jsx'))
 
 const EDGE = 24 // px kept clear of the left edge of the screen
-const BUBBLE_OVERHANG = 50 // the bubble is wider than the bot by this much on each side
-const RUN_SPEED = 0.42 // px per ms
+const BUBBLE_OVERHANG = 124 // 220px bubble − 96px bot: how far the bubble sticks out to the left
+const RUN_SPEED = 0.2 // px per ms (constant, so the legs can match it)
 const WAVE_MS = 2400
 
 // Trip: home → runLeft → wave → runRight → home
@@ -90,7 +90,11 @@ function Bot({ raised }) {
         aria-label="GenBot: say hi"
       >
         <Suspense fallback={null}>
-          <RobotCanvas mode={trip.phase === 'home' ? 'idle' : trip.phase} onError={handleError} />
+          <RobotCanvas
+            mode={trip.phase === 'home' ? 'idle' : trip.phase}
+            speed={RUN_SPEED * 1000}
+            onError={handleError}
+          />
         </Suspense>
       </button>
     </div>

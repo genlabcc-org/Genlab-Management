@@ -17,6 +17,7 @@ import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useUsers } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
+import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
 import { normalizePermissions } from '../../../constants/permissions.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
@@ -40,6 +41,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const { employees } = useEmployees()
   const { users } = useUsers()
   const { unreadCount: unreadTasksCount } = useEmployeeTaskNotifications()
+  const { pendingCount: pendingLeavesCount } = useAdminLeaveNotifications()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [openGroups, setOpenGroups] = useState({})
@@ -102,19 +104,30 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
             : group,
         ).filter((group) => !group.children || group.children.length > 0)
 
-    if (unreadTasksCount <= 0) return base
+    if (unreadTasksCount <= 0 && pendingLeavesCount <= 0) return base
 
     return base.map((group) => {
-      if (group.id !== 'projects-work') return group
-      return {
-        ...group,
-        badge: unreadTasksCount,
-        children: group.children?.map((child) =>
-          child.id === 'work-tasks' ? { ...child, badge: unreadTasksCount } : child,
-        ),
+      if (group.id === 'projects-work' && unreadTasksCount > 0) {
+        return {
+          ...group,
+          badge: unreadTasksCount,
+          children: group.children?.map((child) =>
+            child.id === 'work-tasks' ? { ...child, badge: unreadTasksCount } : child,
+          ),
+        }
       }
+      if (group.id === 'people' && pendingLeavesCount > 0) {
+        return {
+          ...group,
+          badge: pendingLeavesCount,
+          children: group.children?.map((child) =>
+            child.id === 'people-leaves' ? { ...child, badge: pendingLeavesCount } : child,
+          ),
+        }
+      }
+      return group
     })
-  }, [myPermissions, unreadTasksCount])
+  }, [myPermissions, unreadTasksCount, pendingLeavesCount])
 
   const profilePath = me ? `/employees/${me.id}` : '/employees'
   const adminProfilePath = me ? `/employees/${me.id}` : '/my-profile'

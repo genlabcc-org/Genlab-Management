@@ -7,6 +7,22 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
+// Leg proportions (hip → knee → ankle → sole), in scene units.
+const KNEE_Y = 0.7
+const SHIN = 0.66
+const ANKLE_TO_SOLE = 0.1
+const LEG_LENGTH = KNEE_Y + SHIN + ANKLE_TO_SOLE
+
+// Running gait: each foot is planted for DUTY of the cycle and slides back
+// STEP units (matching the ground speed, so it never skates), then swings
+// forward lifted by SWING_LIFT with the knee bent.
+const RUN_HIP = 1.35 // hip height above the ground while running
+const STEP = 1.05
+const DUTY = 0.3 // < 0.5: both feet are briefly off the ground between steps
+const SWING_LIFT = 0.34
+const BOUNCE = 0.04
+const VIEW_HEIGHT = 2 * 9.8 * Math.tan(THREE.MathUtils.degToRad(29 / 2)) // visible units, top to bottom
+
 const LIME = 0xd7ff00
 
 function carbonTexture() {
@@ -204,6 +220,7 @@ function buildHand(mat, side) {
   hand.add(palm)
   const fingerGeo = capsule(0.021, 0.07)
   const tipGeo = capsule(0.02, 0.05)
+  const fingers = []
   ;[-0.06, -0.02, 0.02, 0.06].forEach((x, i) => {
     const finger = new THREE.Group()
     finger.position.set(x, -0.2, 0.005)
@@ -216,6 +233,7 @@ function buildHand(mat, side) {
     finger.add(base, tip)
     finger.scale.y = i === 0 || i === 3 ? 0.88 : 1
     hand.add(finger)
+    fingers.push({ finger, tip })
   })
   const thumb = new THREE.Group()
   // Fingers curl towards -z (the palm). Once the hand is turned to face the
@@ -225,7 +243,19 @@ function buildHand(mat, side) {
   thumb.rotation.x = 0.35
   thumb.add(mesh(capsule(0.022, 0.08), mat.joint, [0, -0.06, 0]))
   hand.add(thumb)
+  hand.userData = { fingers, thumb }
   return hand
+}
+
+/** Curl a hand: -1 flat open palm, 0 relaxed, 1 loose fist. */
+function setGrip(hand, curl) {
+  const open = Math.max(0, -curl)
+  const fist = Math.max(0, curl)
+  hand.userData.fingers.forEach(({ finger, tip }) => {
+    finger.rotation.x = 0.18 - 0.16 * open + 1.25 * fist
+    tip.rotation.x = 0.35 - 0.3 * open + 1.35 * fist
+  })
+  hand.userData.thumb.rotation.x = 0.35 - 0.2 * open + 0.55 * fist
 }
 
 /** Smooth armour shell for a limb: rounded ends, tapering from rTop to rBottom. */
@@ -299,7 +329,7 @@ function buildArm(mat, side) {
   hand.rotation.y = side * (Math.PI / 2 + 0.15)
   forearm.add(hand)
   arm.add(forearm)
-  arm.userData.forearm = forearm
+  arm.userData = { forearm, hand, side }
   return arm
 }
 
@@ -307,11 +337,20 @@ function buildLeg(mat) {
   const leg = new THREE.Group() // pivots at the hip
   leg.add(mesh(sphere(0.1), mat.ring))
   leg.add(mesh(shell(0.19, 0.13, 0.46), mat.gloss, [0, -0.36, 0]))
-  leg.add(mesh(sphere(0.1), mat.ring, [0, -0.7, 0]))
-  leg.add(mesh(new THREE.TorusGeometry(0.105, 0.022, 12, 32), mat.joint, [0, -0.7, 0]).rotateY(Math.PI / 2))
-  leg.add(mesh(shell(0.145, 0.095, 0.48), mat.gloss, [0, -1.04, 0]))
-  leg.add(mesh(sphere(0.07), mat.ring, [0, -1.36, 0]))
-  leg.add(mesh(new RoundedBoxGeometry(0.2, 0.08, 0.36, 4, 0.035), mat.gloss, [0, -1.42, 0.07]))
+
+  const shin = new THREE.Group() // pivots at the knee
+  shin.position.y = -KNEE_Y
+  shin.add(mesh(sphere(0.1), mat.ring))
+  shin.add(mesh(new THREE.TorusGeometry(0.105, 0.022, 12, 32), mat.joint).rotateY(Math.PI / 2))
+  shin.add(mesh(shell(0.145, 0.095, 0.48), mat.gloss, [0, -0.34, 0]))
+
+  const foot = new THREE.Group() // pivots at the ankle
+  foot.position.y = -SHIN
+  foot.add(mesh(sphere(0.07), mat.ring))
+  foot.add(mesh(new RoundedBoxGeometry(0.2, 0.08, 0.36, 4, 0.035), mat.gloss, [0, -ANKLE_TO_SOLE + 0.04, 0.07]))
+  shin.add(foot)
+  leg.add(shin)
+  leg.userData = { shin, foot }
   return leg
 }
 
@@ -355,8 +394,29 @@ function buildRobot(mat) {
 
 const lerp = THREE.MathUtils.lerp
 const GROUND = -2.06 // y of the soles when standing
-const LEG_LENGTH = 1.46 // hip to sole
-const STRIDE = 0.8 // max leg swing when running (rad)
+const HIP_Y = 0.62 // hips sit this far below the robot's origin
+
+/**
+ * Two-bone leg IK. Ankle target (z forward, y up) relative to the hip.
+ * Returns hip and knee angles in the rig's convention: positive rotation.x
+ * swings a limb backwards; the knee always bends backwards.
+ */
+function solveLeg(z, y) {
+  const clamp = THREE.MathUtils.clamp
+  const d = Math.min(Math.hypot(z, y), KNEE_Y + SHIN - 1e-4)
+  const reach = Math.atan2(z, -y)
+  const hipOpen = Math.acos(clamp((KNEE_Y * KNEE_Y + d * d - SHIN * SHIN) / (2 * KNEE_Y * d), -1, 1))
+  const inner = Math.acos(clamp((KNEE_Y * KNEE_Y + SHIN * SHIN - d * d) / (2 * KNEE_Y * SHIN), -1, 1))
+  return { hip: -(reach + hipOpen), knee: Math.PI - inner }
+}
+
+/** Where a foot is at gait phase p (0–1): planted and sliding back, then swinging forward. */
+function footPath(p) {
+  if (p < DUTY) return { z: STEP / 2 - (STEP * p) / DUTY, lift: 0, swing: 0 }
+  const u = (p - DUTY) / (1 - DUTY)
+  const arc = Math.sin(Math.PI * u)
+  return { z: -STEP / 2 + STEP * (u - Math.sin(2 * Math.PI * u) / (2 * Math.PI)), lift: SWING_LIFT * arc, swing: arc }
+}
 
 /**
  * Mounts the robot on a canvas. Returns { setMode, dispose }.
@@ -426,7 +486,8 @@ export function createRobotScene(canvas, { reducedMotion = false } = {}) {
   let mode = 'idle'
   let run = 0 // 0 = standing, 1 = full running pose
   let wave = 0 // 0 = arm down, 1 = waving
-  let stride = 0 // running cycle phase
+  let gait = 0 // running cycle phase, 0–1 (left foot lands at 0)
+  let speedPx = 220 // ground speed of the run on screen, px per second
   // Yaw: facing the camera is 0; -π/2 faces screen-left, +π/2 screen-right.
   const FACING = { runLeft: -Math.PI / 2, runRight: Math.PI / 2, wave: 0 }
   parts.robot.rotation.order = 'YXZ' // lean forward in the direction it faces
@@ -442,19 +503,20 @@ export function createRobotScene(canvas, { reducedMotion = false } = {}) {
     const blend = Math.min(1, dt * 6)
     run += ((running ? 1 : 0) - run) * blend
     wave += ((mode === 'wave' ? 1 : 0) - wave) * blend
-    stride += dt * 11 * run
-    const s = Math.sin(stride)
+    // Advance the gait so planted feet move back exactly as fast as the bot
+    // moves across the screen: no skating.
+    const unitsPerPx = VIEW_HEIGHT / (canvas.clientHeight || 1)
+    gait = (gait + dt * run * ((speedPx * unitsPerPx * DUTY) / STEP)) % 1
+    const pL = gait
+    const pR = (gait + 0.5) % 1
+    const lean = 0.14 * run
+    // Hips are lowest mid-stance and highest in the flight between steps.
+    const hipHeight = RUN_HIP - BOUNCE * Math.cos(2 * Math.PI * (2 * pL - DUTY))
+    robot.position.y = run * (hipHeight - LEG_LENGTH - HIP_Y * (1 - Math.cos(lean)))
+    robot.rotation.x = lean
 
-    // Feet stay on the ground: when the legs swing apart the hips drop so the
-    // planted foot keeps touching it, with a small lift between steps.
-    const legDrop = LEG_LENGTH * (1 - Math.cos(STRIDE * s))
-    const hop = 0.05 * Math.abs(Math.cos(stride))
-    const lift = run * (hop - legDrop)
-    robot.position.y = lift
-    robot.rotation.x = 0.16 * run
-
-    const air = Math.max(0, lift)
-    shadow.scale.set(lerp(1.5, 1.9, run) - air * 2, 0.22 - air * 0.4, 1)
+    const air = Math.max(0, robot.position.y + run * (LEG_LENGTH - RUN_HIP))
+    shadow.scale.set(lerp(1.5, 1.8, run) - air * 2, 0.22 - air * 0.4, 1)
     shadow.material.opacity = 0.9 - air * 3
 
     const ease = 0.06
@@ -468,20 +530,40 @@ export function createRobotScene(canvas, { reducedMotion = false } = {}) {
     head.rotation.x += ((looking ? pointer.y * 0.3 : 0.08 * run) - head.rotation.x) * ease
     head.rotation.z = reducedMotion ? 0 : Math.sin(t * 0.6) * 0.05 * (1 - run)
 
-    // Arms: idle sway → running pump (elbows bent) / right-hand wave.
+    // Arms: idle sway → running pump (elbows bent, opposite to the legs) /
+    // right-hand wave. Hands: relaxed → loose fists when running → open palm
+    // facing the viewer when waving.
     const sway = reducedMotion ? 0 : Math.sin(t * 1.75) * 0.07
-    armL.rotation.x = lerp(sway, -s * 0.75, run)
-    armR.rotation.x = lerp(lerp(-sway, s * 0.75, run), 0, wave)
-    armL.rotation.z = lerp(-0.42, -0.18, run)
-    armR.rotation.z = lerp(lerp(0.42, 0.18, run), 2.5, wave)
-    foreL.rotation.x = lerp(0.12, -1.3, run)
-    foreR.rotation.x = lerp(lerp(0.12, -1.3, run), 0, wave)
-    foreR.rotation.z = lerp(-0.3, -0.5 + Math.sin(t * 9) * 0.45, wave)
+    const pump = (p) => 0.6 * Math.cos(2 * Math.PI * (p + 0.06))
+    armL.rotation.x = lerp(sway, pump(pL), run)
+    armR.rotation.x = lerp(lerp(-sway, pump(pR), run), 0, wave)
+    armL.rotation.z = lerp(-0.42, -0.2, run)
+    armR.rotation.z = lerp(lerp(0.42, 0.2, run), 2.2, wave)
+    foreL.rotation.x = lerp(0.12, -1.4, run)
+    foreR.rotation.x = lerp(lerp(0.12, -1.4, run), 0, wave)
+    // Forearm bends up so the hand waves above the shoulder.
+    foreR.rotation.z = lerp(-0.3, 0.75 + Math.sin(t * 9) * 0.35, wave)
+    const handL = armL.userData.hand
+    const handR = armR.userData.hand
+    setGrip(handL, run)
+    setGrip(handR, lerp(run, -1, wave))
+    handR.rotation.y = lerp(Math.PI / 2 + 0.15, Math.PI, wave)
 
-    // Legs: idle shuffle → long running strides.
+    // Legs: idle shuffle → running gait (feet follow footPath via IK, soles
+    // kept level, toes dipping a little in the swing).
     const shuffle = reducedMotion ? 0 : Math.sin(t * 1.75 + 1) * 0.06
-    legL.rotation.x = lerp(shuffle, s * STRIDE, run)
-    legR.rotation.x = lerp(-shuffle, -s * STRIDE, run)
+    ;[
+      [legL, pL, shuffle],
+      [legR, pR, -shuffle],
+    ].forEach(([leg, p, idle]) => {
+      const { shin, foot } = leg.userData
+      const f = footPath(p)
+      const { hip, knee } = solveLeg(f.z, -(hipHeight - ANKLE_TO_SOLE) + f.lift)
+      const hipRot = hip - lean // the legs inherit the body lean
+      leg.rotation.x = lerp(idle, hipRot, run)
+      shin.rotation.x = lerp(0, knee, run)
+      foot.rotation.x = lerp(0, -(lean + hipRot + knee) + 0.35 * f.swing, run)
+    })
 
     if (!reducedMotion) {
       if (t > nextBlink) {
@@ -501,8 +583,10 @@ export function createRobotScene(canvas, { reducedMotion = false } = {}) {
   start()
 
   return {
-    setMode(next) {
+    /** next: 'idle' | 'runLeft' | 'runRight' | 'wave'; speed: run speed on screen in px/s. */
+    setMode(next, { speed } = {}) {
       mode = next
+      if (speed) speedPx = speed
     },
     dispose() {
       stop()

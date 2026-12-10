@@ -205,9 +205,9 @@ export function subscribeTable(table, { filter, onData, onError } = {}) {
   window.addEventListener('focus', onFocus)
   document.addEventListener('visibilitychange', onVisibility)
 
-  // Periodic background refresh for tasks so assignment notifications arrive even without Realtime
+  // Periodic background refresh for tasks & leave requests so notifications arrive even without Realtime
   const pollTimer =
-    table === TABLES.tasks
+    table === TABLES.tasks || table === TABLES.leaveRequests
       ? window.setInterval(() => {
           if (document.visibilityState === 'visible') fetchRows()
         }, 20_000)
