@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Building2, Mail, RotateCcw } from 'lucide-react'
-import { useClients, useDeals } from '../../hooks/useCollections.js'
+import { useClients } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createClient, updateClient } from '../../services/db/clientsService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -23,7 +23,6 @@ import {
   validateCustomerForm,
 } from './customerOnboardingConstants.js'
 import {
-  CompanyNameCombobox,
   DisplayNameCombobox,
   FieldRow,
   PhoneSplitInput,
@@ -37,7 +36,6 @@ function fieldIdForErrorKey(key) {
   if (key === 'email') return 'cust-email'
   if (key === 'workPhone') return 'cust-workPhone'
   if (key === 'mobile') return 'cust-mobile'
-  if (key === 'pan') return 'cust-pan'
   const match = /^contact(Email|Mobile)_(\d+)$/.exec(key)
   if (match) {
     const [, field, index] = match
@@ -52,7 +50,6 @@ function ClientOnboardingPage() {
   const isEditMode = Boolean(editId)
   const navigate = useNavigate()
   const { clients } = useClients()
-  const { deals, loading: dealsLoading } = useDeals()
   const { organizations, loading: orgsLoading, error: orgsError } = useOrganizations()
   const editingClient = useMemo(
     () => (editId ? clients.find((c) => c.id === editId) || null : null),
@@ -61,7 +58,7 @@ function ClientOnboardingPage() {
   const [values, setValues] = useState(emptyCustomerForm)
   const [loadedEditId, setLoadedEditId] = useState(null)
   const [errors, setErrors] = useState({})
-  const [activeTab, setActiveTab] = useState('other-details')
+  const [activeTab, setActiveTab] = useState('address')
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
@@ -86,32 +83,6 @@ function ClientOnboardingPage() {
     [organizations],
   )
 
-  const dealCompanyOptions = useMemo(() => {
-    const orgMap = new Map(organizations.map((o) => [o.id, o.name]))
-    const sorted = [...deals].sort((a, b) => {
-      if (!values.organizationId) return 0
-      const aMatch = a.organizationId === values.organizationId ? 0 : 1
-      const bMatch = b.organizationId === values.organizationId ? 0 : 1
-      return aMatch - bMatch
-    })
-    const seen = new Set()
-    const options = []
-    sorted.forEach((deal) => {
-      const name = String(deal.companyName || deal.clientName || '').trim()
-      if (!name) return
-      const key = name.toLowerCase()
-      if (seen.has(key)) return
-      seen.add(key)
-      const orgName = (deal.organizationId && orgMap.get(deal.organizationId)) || deal.organization || ''
-      options.push({
-        value: name,
-        label: name,
-        sublabel: [orgName, deal.status].filter(Boolean).join(' · '),
-      })
-    })
-    return options
-  }, [deals, organizations, values.organizationId])
-
   const displayNameOptions = useMemo(
     () =>
       buildDisplayNameSuggestions({
@@ -129,41 +100,6 @@ function ClientOnboardingPage() {
     setValues((prev) => ({ ...prev, [name]: nextValue }))
     setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
   }, [])
-
-  const handleCompanyNameChange = useCallback(
-    (event) => {
-      const nextValue = event.target.value
-      const trimmed = nextValue.trim()
-      const matchedDeal = trimmed
-        ? deals.find(
-            (d) =>
-              String(d.companyName || d.clientName || '')
-                .trim()
-                .toLowerCase() === trimmed.toLowerCase(),
-          )
-        : null
-      const matchedOrgId =
-        matchedDeal?.organizationId &&
-        organizations.some((o) => o.id === matchedDeal.organizationId)
-          ? matchedDeal.organizationId
-          : ''
-
-      setValues((prev) => ({
-        ...prev,
-        companyName: nextValue,
-        organizationId: prev.organizationId || matchedOrgId,
-      }))
-      setErrors((prev) => {
-        if (!prev.companyName && !(matchedOrgId && prev.organizationId)) return prev
-        return {
-          ...prev,
-          ...(prev.companyName ? { companyName: undefined } : {}),
-          ...(matchedOrgId && prev.organizationId ? { organizationId: undefined } : {}),
-        }
-      })
-    },
-    [deals, organizations],
-  )
 
   const handleAddressChange = useCallback((scope, field, value) => {
     setValues((prev) => ({
@@ -214,7 +150,7 @@ function ClientOnboardingPage() {
   const handleReset = () => {
     setValues(isEditMode && editingClient ? clientToFormValues(editingClient) : emptyCustomerForm())
     setErrors({})
-    setActiveTab('other-details')
+    setActiveTab('address')
   }
 
   const handleSubmit = async (event) => {
@@ -262,8 +198,8 @@ function ClientOnboardingPage() {
         title={isEditMode ? 'Edit Customer' : 'Customer Onboarding'}
         subtitle={
           isEditMode
-            ? 'Update customer contact, organization, billing, and portal details.'
-            : 'Register a new customer with contact, billing, and portal details.'
+            ? 'Update customer contact, organization, and billing details.'
+            : 'Register a new customer with contact, organization, and billing details.'
         }
         actions={
           <Button variant="surface" onClick={() => navigate('/clients')}>
@@ -377,29 +313,14 @@ function ClientOnboardingPage() {
           </FieldRow>
 
           {/* Company Name */}
-          <FieldRow
-            label="Company Name"
-            htmlFor="cust-companyName"
-            info="Select a saved deal company name or type a custom company name."
-          >
-            <CompanyNameCombobox
+          <FieldRow label="Company Name" htmlFor="cust-companyName">
+            <TextInput
               id="cust-companyName"
               name="companyName"
+              autoComplete="organization"
+              placeholder="Enter company name"
               value={values.companyName}
-              options={dealCompanyOptions}
-              onChange={handleCompanyNameChange}
-              placeholder={
-                dealsLoading
-                  ? 'Loading saved deals…'
-                  : dealCompanyOptions.length
-                    ? 'Select from saved deals or enter company name'
-                    : 'Enter company name'
-              }
-              emptyMessage={
-                dealsLoading
-                  ? 'Loading saved deals…'
-                  : 'No saved deals yet — type a company name above'
-              }
+              onChange={handleChange}
             />
           </FieldRow>
 
@@ -517,7 +438,6 @@ function ClientOnboardingPage() {
           onTabChange={setActiveTab}
           values={values}
           errors={errors}
-          onChange={handleChange}
           onAddressChange={handleAddressChange}
           onCopyBillingToShipping={handleCopyBillingToShipping}
           onContactChange={handleContactChange}

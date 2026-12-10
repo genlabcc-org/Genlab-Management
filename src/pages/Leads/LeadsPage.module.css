@@ -118,153 +118,6 @@
   text-underline-offset: 2px;
 }
 
-.monthDatePair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-/* Month & Year Picker */
-.monthTrigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-  height: 42px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface-alt);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--transition);
-}
-
-.monthTrigger:hover {
-  background-color: var(--color-surface-hover);
-}
-
-.monthTrigger:focus-visible,
-.monthTriggerOpen {
-  outline: none;
-  background-color: var(--color-surface);
-  box-shadow: inset 0 0 0 1.5px rgba(20, 20, 20, 0.28);
-}
-
-.monthPlaceholder {
-  color: var(--color-text-subtle);
-}
-
-.monthIcon {
-  flex-shrink: 0;
-  color: var(--color-text-muted);
-}
-
-.controlInvalid {
-  background-color: var(--color-danger-soft);
-}
-
-.monthPopover {
-  padding: 12px;
-  background: var(--color-surface);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: var(--radius-lg);
-  box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.12),
-    0 2px 6px rgba(0, 0, 0, 0.04);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.monthHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.monthYearLabel {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-ink);
-}
-
-.monthNavBtn {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  color: var(--color-ink);
-  transition: background-color var(--transition);
-}
-
-.monthNavBtn:hover {
-  background: var(--color-surface-hover);
-}
-
-.monthGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.monthCell {
-  height: 34px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-  background: var(--color-surface-alt);
-  transition:
-    background-color var(--transition),
-    color var(--transition);
-}
-
-.monthCell:hover {
-  background: var(--color-surface-hover);
-}
-
-.monthCellCurrent {
-  box-shadow: inset 0 0 0 1.5px var(--color-ink);
-}
-
-.monthCellSelected,
-.monthCellSelected:hover {
-  background: var(--color-ink);
-  color: var(--color-white);
-  box-shadow: none;
-}
-
-.monthFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 6px;
-  border-top: 1px solid var(--color-surface-alt);
-}
-
-.monthFooterBtn {
-  padding: 4px 10px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
-}
-
-.monthFooterBtn:hover {
-  color: var(--color-ink);
-  background: var(--color-surface-alt);
-}
-
-.monthFooterCurrent {
-  color: var(--color-info);
-}
-
 /* Contacts Section */
 .contactsSection {
   display: flex;
@@ -312,8 +165,7 @@
 }
 
 .addContactBtn:focus-visible,
-.removeContactBtn:focus-visible,
-.filterPill:focus-visible {
+.removeContactBtn:focus-visible {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
 }
@@ -418,41 +270,6 @@
   gap: var(--space-2);
 }
 
-.statusPills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-alt);
-}
-
-.filterPill {
-  padding: 6px 12px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
-  background: transparent;
-  transition:
-    background-color var(--transition),
-    color var(--transition);
-}
-
-.filterPill:hover {
-  color: var(--color-ink);
-}
-
-.filterPillActive {
-  background: var(--color-ink);
-  color: var(--color-white);
-}
-
-.filterPillActive:hover {
-  color: var(--color-white);
-}
-
 /* Responsive table */
 .tableWrap {
   overflow: auto;
@@ -481,16 +298,6 @@
   --label-4: 'Primary Contact';
   --label-5: 'Contacts';
   --label-6: 'Actions';
-}
-
-.tableDeal {
-  --label-1: 'Company Name';
-  --label-2: 'Organization';
-  --label-3: 'Service';
-  --label-4: 'Primary Contact';
-  --label-5: 'Month & Date';
-  --label-6: 'Status';
-  --label-7: 'Actions';
 }
 
 .table thead {
@@ -601,18 +408,6 @@
 
 .inlineMeta {
   color: var(--color-text-muted);
-}
-
-.monthCell {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-ink);
-  white-space: nowrap;
-}
-
-.monthDateStack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .muted {
@@ -852,13 +647,6 @@
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-muted);
   }
-
-  .table tbody td:nth-child(7)::before {
-    content: var(--label-7) ': ';
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text-muted);
-  }
 }
 
 @media (max-width: 900px) {
@@ -874,8 +662,7 @@
 @media (max-width: 720px) {
   .statsGrid,
   .contactGrid,
-  .detailSummary,
-  .monthDatePair {
+  .detailSummary {
     grid-template-columns: 1fr;
   }
 

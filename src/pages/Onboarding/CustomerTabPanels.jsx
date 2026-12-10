@@ -4,10 +4,8 @@ import { SelectInput, TextInput } from '../../components/common/FormField/FormFi
 import {
   COUNTRIES,
   CUSTOMER_TABS,
-  PAYMENT_TERMS,
   SALUTATIONS,
 } from './customerOnboardingConstants.js'
-import { FieldRow } from './CustomerFormControls.jsx'
 import styles from './ClientOnboardingPage.module.css'
 
 function AddressColumn({ prefix, title, address, onFieldChange, headerAction }) {
@@ -148,7 +146,6 @@ function CustomerTabPanels({
   onTabChange,
   values,
   errors,
-  onChange,
   onAddressChange,
   onCopyBillingToShipping,
   onContactChange,
@@ -204,68 +201,7 @@ function CustomerTabPanels({
         })}
       </div>
 
-      {/* Panel 1: Other Details */}
-      <div
-        role="tabpanel"
-        aria-labelledby="tab-other-details"
-        hidden={activeTab !== 'other-details'}
-      >
-        <div className={styles.tabPanelBody}>
-          <div className={styles.rowsStack}>
-            <FieldRow
-              label="PAN"
-              htmlFor="cust-pan"
-              info="10-character Permanent Account Number (e.g. ABCDE1234F)."
-              error={errors.pan}
-            >
-              <TextInput
-                id="cust-pan"
-                name="pan"
-                maxLength={10}
-                autoCorrect="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                placeholder="ABCDE1234F"
-                value={values.pan}
-                onChange={(e) =>
-                  onChange({ target: { name: 'pan', value: e.target.value.toUpperCase() } })
-                }
-                invalid={Boolean(errors.pan)}
-              />
-            </FieldRow>
-
-            <FieldRow label="Payment Terms" htmlFor="cust-paymentTerms">
-              <SelectInput
-                id="cust-paymentTerms"
-                name="paymentTerms"
-                value={values.paymentTerms}
-                onChange={onChange}
-                options={PAYMENT_TERMS}
-              />
-            </FieldRow>
-
-            <FieldRow
-              label="Enable Portal?"
-              htmlFor="cust-enablePortal"
-              info="Allow this customer to log in and view invoices or project updates."
-            >
-              <label htmlFor="cust-enablePortal" className={styles.checkboxLabel}>
-                <input
-                  id="cust-enablePortal"
-                  name="enablePortal"
-                  type="checkbox"
-                  checked={values.enablePortal}
-                  onChange={onChange}
-                  className={styles.checkboxInput}
-                />
-                <span>Allow portal access for this customer</span>
-              </label>
-            </FieldRow>
-          </div>
-        </div>
-      </div>
-
-      {/* Panel 2: Address */}
+      {/* Panel 1: Address */}
       <div role="tabpanel" aria-labelledby="tab-address" hidden={activeTab !== 'address'}>
         <div className={styles.tabPanelBody}>
           <div className={styles.addressColumns}>
@@ -295,7 +231,7 @@ function CustomerTabPanels({
         </div>
       </div>
 
-      {/* Panel 3: Contact Persons */}
+      {/* Panel 2: Contact Persons */}
       <div
         role="tabpanel"
         aria-labelledby="tab-contact-persons"

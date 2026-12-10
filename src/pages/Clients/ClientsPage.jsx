@@ -132,7 +132,7 @@ function ClientsPage() {
         c.email,
         clientPhone(c),
         orgName,
-        c.otherDetails?.pan,
+        c.language,
       ].some((v) => String(v || '').toLowerCase().includes(q))
     })
   }, [clients, query, orgFilter, typeFilter, resolveOrgName, orgById])
@@ -299,7 +299,7 @@ function ClientsPage() {
                   <th scope="col">Organization</th>
                   <th scope="col">Type</th>
                   <th scope="col">Contact</th>
-                  <th scope="col">Terms &amp; Currency</th>
+                  <th scope="col">Currency</th>
                   <th scope="col">Projects</th>
                   <th scope="col" className={styles.actionsHeader}>
                     Actions
@@ -370,10 +370,8 @@ function ClientsPage() {
 
                       <td>
                         <div className={styles.termsCol}>
-                          <span className={styles.termsText}>
-                            {client.otherDetails?.paymentTerms || 'Due on Receipt'}
-                          </span>
-                          <span className={styles.muted}>{client.currency || 'INR'}</span>
+                          <span className={styles.termsText}>{client.currency || 'INR'}</span>
+                          <span className={styles.muted}>{client.language || 'English'}</span>
                         </div>
                       </td>
 

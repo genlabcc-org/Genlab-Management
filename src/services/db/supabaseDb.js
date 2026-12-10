@@ -12,7 +12,6 @@
  *  organizations  id = uuid, payload in data jsonb
  *  catalog_items  id = uuid, payload in data jsonb
  *  leads          id = uuid, payload in data jsonb
- *  deals          id = uuid, payload in data jsonb
  *  tasks          id = uuid, indexed owner_uid, payload in data jsonb
  */
 import { auth } from '../firebase.js'
@@ -28,7 +27,6 @@ export const TABLES = {
   activityLogs: 'activity_logs',
   catalogItems: 'catalog_items',
   leads: 'leads',
-  deals: 'deals',
   tasks: 'tasks',
   leaveRequests: 'leave_requests',
 }

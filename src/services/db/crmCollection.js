@@ -28,7 +28,7 @@ function writeLocal(key, list, listeners) {
 }
 
 /**
- * Shared Supabase CRUD + localStorage fallback factory for CRM tables (leads, deals).
+ * Shared Supabase CRUD + localStorage fallback factory for CRM tables (leads).
  */
 export function createCrmCollectionService({ table, localKey, singularLabel, moduleName }) {
   const localListeners = new Set()

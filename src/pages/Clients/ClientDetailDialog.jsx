@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { Mail, MapPin, Pencil, Phone, ShieldCheck, Users, X } from 'lucide-react'
+import { Mail, MapPin, Pencil, Phone, Users, X } from 'lucide-react'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
@@ -170,23 +170,6 @@ function ClientDetailDialog({
                   <div>
                     <dt>Language</dt>
                     <dd>{client.language || 'English'}</dd>
-                  </div>
-                  <div>
-                    <dt>PAN</dt>
-                    <dd>{client.otherDetails?.pan || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>Payment Terms</dt>
-                    <dd>{client.otherDetails?.paymentTerms || 'Due on Receipt'}</dd>
-                  </div>
-                  <div>
-                    <dt>Portal Access</dt>
-                    <dd>
-                      <span className={styles.inlineMeta}>
-                        <ShieldCheck size={13} aria-hidden="true" />
-                        {client.otherDetails?.enablePortal ? 'Enabled' : 'Disabled'}
-                      </span>
-                    </dd>
                   </div>
                 </dl>
               </div>

@@ -46,16 +46,6 @@ export const LANGUAGES = [
   'Spanish',
 ]
 
-export const PAYMENT_TERMS = [
-  'Due on Receipt',
-  'Net 15',
-  'Net 30',
-  'Net 45',
-  'Net 60',
-  'Due end of the month',
-  'Due end of next month',
-]
-
 export const COUNTRIES = [
   'India',
   'United States',
@@ -68,13 +58,11 @@ export const COUNTRIES = [
 ]
 
 export const CUSTOMER_TABS = [
-  { id: 'other-details', label: 'Other Details' },
   { id: 'address', label: 'Address' },
   { id: 'contact-persons', label: 'Contact Persons' },
 ]
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
-const PAN_PATTERN = /^[A-Z]{5}\d{4}[A-Z]$/
 
 export function emptyAddress() {
   return {
@@ -117,9 +105,6 @@ export function emptyCustomerForm() {
     mobileCode: '+91',
     mobile: '',
     language: 'English',
-    pan: '',
-    paymentTerms: 'Due on Receipt',
-    enablePortal: false,
     billingAddress: emptyAddress(),
     shippingAddress: emptyAddress(),
     contactPersons: [emptyContactPerson()],
@@ -157,9 +142,6 @@ export function clientToFormValues(client) {
     mobileCode: client.mobile?.code || '+91',
     mobile: client.mobile?.number || '',
     language: client.language || 'English',
-    pan: client.otherDetails?.pan || '',
-    paymentTerms: client.otherDetails?.paymentTerms || 'Due on Receipt',
-    enablePortal: Boolean(client.otherDetails?.enablePortal),
     billingAddress: { ...emptyAddress(), ...(client.billingAddress || {}) },
     shippingAddress: { ...emptyAddress(), ...(client.shippingAddress || {}) },
     contactPersons: contacts,
@@ -205,10 +187,6 @@ export function validateCustomerForm(values, { requireOrganization = false } = {
     errors.mobile = 'Enter a valid mobile number.'
   }
 
-  if (values.pan.trim() && !PAN_PATTERN.test(values.pan.trim().toUpperCase())) {
-    errors.pan = 'Enter a valid 10-character PAN (e.g. ABCDE1234F).'
-  }
-
   values.contactPersons.forEach((person, index) => {
     if (person.mobile.trim() && !PHONE_PATTERN.test(person.mobile.trim())) {
       errors[`contactMobile_${index}`] = 'Enter a valid mobile number.'
@@ -222,7 +200,6 @@ export function validateCustomerForm(values, { requireOrganization = false } = {
 }
 
 export function tabForErrorKey(errorKey) {
-  if (errorKey === 'pan') return 'other-details'
   if (errorKey.startsWith('contact')) return 'contact-persons'
   return null
 }
@@ -275,11 +252,6 @@ export function buildClientPayload(values, organizations = []) {
     workPhone: { code: values.workPhoneCode, number: values.workPhone.trim() },
     mobile: { code: values.mobileCode, number: values.mobile.trim() },
     language: values.language,
-    otherDetails: {
-      pan: values.pan.trim().toUpperCase(),
-      paymentTerms: values.paymentTerms,
-      enablePortal: Boolean(values.enablePortal),
-    },
     billingAddress: values.billingAddress,
     shippingAddress: values.shippingAddress,
     contactPersons,

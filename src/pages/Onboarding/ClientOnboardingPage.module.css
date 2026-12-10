@@ -65,8 +65,7 @@
   cursor: pointer;
 }
 
-.radioInput:focus-visible,
-.checkboxInput:focus-visible {
+.radioInput:focus-visible {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
 }
@@ -253,25 +252,6 @@
 
 .tabPanelBody {
   padding-top: var(--space-5);
-}
-
-/* Enable Portal checkbox */
-.checkboxLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 42px;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.checkboxInput {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--color-info);
-  cursor: pointer;
 }
 
 /* Address tab */
