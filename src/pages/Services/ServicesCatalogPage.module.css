@@ -127,11 +127,14 @@
   border-radius: var(--radius-md);
   background-color: var(--color-surface-alt);
   overflow: hidden;
-  transition: background-color var(--transition);
+  transition:
+    background-color var(--transition),
+    box-shadow var(--transition);
 }
 
 .priceInputGroup:focus-within {
-  background-color: var(--color-primary-soft);
+  background-color: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px rgba(20, 20, 20, 0.28);
 }
 
 .controlInvalid {

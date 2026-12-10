@@ -17,7 +17,7 @@ function EmployeeTable({ employees, onRemove }) {
           <tr>
             <th>Employee</th>
             <th>ID</th>
-            <th>Department</th>
+            <th>Team</th>
             <th>Type</th>
             <th>Location</th>
             <th>Joined</th>

@@ -77,7 +77,7 @@ function validate(values, existingEmails) {
     errors.email = 'An employee with this email already exists.'
   if (values.phone && !PHONE_PATTERN.test(values.phone.trim()))
     errors.phone = 'Enter a valid phone number.'
-  if (!values.department) errors.department = 'Choose a department.'
+  if (!values.department) errors.department = 'Choose a team.'
   if (!values.role.trim()) errors.role = 'Job title is required.'
   if (!values.joinDate) errors.joinDate = 'Joining date is required.'
   return errors
@@ -140,6 +140,8 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
     canvas.width = 600
     canvas.height = 600
     const ctx = canvas.getContext('2d')
+    ctx.translate(600, 0)
+    ctx.scale(-1, 1)
     ctx.drawImage(video, sx, sy, size, size, 0, 0, 600, 600)
     const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.88)
     setFaceBase64(jpegDataUrl)
@@ -304,7 +306,7 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>Job details</h3>
           <div className={styles.grid}>
-            {field('department', 'Department', select('department', DEPARTMENTS, { placeholder: 'Select department' }), { required: true })}
+            {field('department', 'Team', select('department', DEPARTMENTS, { placeholder: 'Select team' }), { required: true })}
             {field('role', 'Job title', text('role', { placeholder: 'e.g. Frontend Engineer' }), { required: true })}
             {field('type', 'Employment type', select('type', EMPLOYMENT_TYPES))}
             {field('location', 'Work location', select('location', WORK_LOCATIONS))}

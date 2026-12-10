@@ -8,11 +8,14 @@
   border-radius: var(--radius-full);
   background: var(--color-surface-alt);
   cursor: text;
-  transition: background var(--transition);
+  transition:
+    background var(--transition),
+    box-shadow var(--transition);
 }
 
 .search:focus-within {
-  background: var(--color-primary-soft);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px rgba(20, 20, 20, 0.24);
 }
 
 .icon {

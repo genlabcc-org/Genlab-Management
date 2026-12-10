@@ -61,7 +61,7 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
             <tr>
               <th className={`${styles.stickyNo} ${styles.headCell}`}>#</th>
               <th className={`${styles.stickyEmp} ${styles.headCell}`}>Employee</th>
-              <th className={styles.headCell}>Department</th>
+              <th className={styles.headCell}>Team</th>
               <th className={styles.headCell}>Emp Status</th>
               {days.map((d) => (
                 <th

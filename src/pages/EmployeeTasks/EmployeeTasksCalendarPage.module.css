@@ -475,7 +475,6 @@
   min-width: 0;
 }
 
-.agendaLine > .checkBtn,
 .agendaLine > .staticDotWrap {
   margin-top: 2px;
 }
@@ -524,28 +523,6 @@
 .strike {
   text-decoration: line-through;
   color: var(--color-text-muted);
-}
-
-.checkBtn {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-full);
-  border: 1.5px solid rgba(20, 20, 20, 0.25);
-  background: transparent;
-  color: var(--color-white);
-  flex-shrink: 0;
-  transition: background var(--transition), border-color var(--transition);
-}
-
-.checkBtn:hover {
-  border-color: var(--color-ink);
-}
-
-.checkBtnDone {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
 }
 
 .staticDotWrap {

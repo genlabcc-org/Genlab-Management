@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   CalendarDays,
-  Check,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -309,21 +308,6 @@ function EmployeeTasksCalendarPage() {
     setSelectedDate(today)
   }
 
-  const handleToggleDone = async (task) => {
-    if (!task.isMine || task.status === 'dropped') return
-    const nextDone = !task.done
-    const now = Date.now()
-    try {
-      await updateTask(task.id, {
-        done: nextDone,
-        status: nextDone ? 'done' : 'todo',
-        ...(me?.id ? { seenByAssignees: { ...(task.seenByAssignees || {}), [me.id]: now } } : {}),
-      })
-    } catch (err) {
-      setToast(errorToast(dbErrorMessage(err)))
-    }
-  }
-
   const handleStatusChange = async (task, nextStatus) => {
     if (!task.isMine) return
     if (nextStatus === 'dropped') {
@@ -502,20 +486,9 @@ function EmployeeTasksCalendarPage() {
     return (
       <li key={t.id} className={styles.agendaItem}>
         <div className={styles.agendaLine}>
-          {t.isMine && t.status !== 'dropped' ? (
-            <button
-              type="button"
-              className={`${styles.checkBtn} ${t.done ? styles.checkBtnDone : ''}`}
-              onClick={() => handleToggleDone(t)}
-              aria-label={t.done ? `Mark "${t.title}" incomplete` : `Complete "${t.title}"`}
-            >
-              {t.done && <Check size={10} strokeWidth={3} />}
-            </button>
-          ) : (
-            <span className={styles.staticDotWrap} aria-hidden="true">
-              <span className={`${styles.chipDot} ${dotClassFor(t)}`} />
-            </span>
-          )}
+          <span className={styles.staticDotWrap} aria-hidden="true">
+            <span className={`${styles.chipDot} ${dotClassFor(t)}`} />
+          </span>
 
           <p className={styles.agendaInline} title={[t.title, t.projectName, ownerLabel].filter(Boolean).join(' · ')}>
             <span className={`${styles.agendaItemTitle} ${isClosed ? styles.strike : ''}`}>

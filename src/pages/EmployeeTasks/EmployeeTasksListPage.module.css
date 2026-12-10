@@ -160,66 +160,7 @@
 .taskCell {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
   min-width: 0;
-}
-
-.checkBtn {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border-radius: var(--radius-full);
-  border: 1.5px solid rgba(20, 20, 20, 0.25);
-  background: transparent;
-  color: var(--color-white);
-  flex-shrink: 0;
-  transition: background var(--transition), border-color var(--transition);
-}
-
-.checkBtn:hover {
-  border-color: var(--color-ink);
-}
-
-.checkBtnDone {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
-}
-
-.staticDotWrap {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  flex-shrink: 0;
-}
-
-.statusDot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-}
-
-.dotTodo {
-  background: var(--color-info);
-}
-
-.dotProgress {
-  background: var(--color-warning);
-}
-
-.dotHold {
-  background: var(--color-purple);
-}
-
-.dotDone {
-  background: var(--color-success);
-}
-
-.dotDropped {
-  background: var(--color-danger);
 }
 
 .taskText {

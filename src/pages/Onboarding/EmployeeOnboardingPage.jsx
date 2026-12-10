@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
-import { DEPARTMENTS, WORK_LOCATIONS } from '../../constants/employees.js'
+import { DEPARTMENTS, EMPLOYMENT_TYPES, WORK_LOCATIONS } from '../../constants/employees.js'
+import { nextEmployeeCodeFromList } from '../../services/db/employeesService.js'
 import {
   canReachDevice,
   captureFaceFromHikvisionTerminal,
@@ -21,6 +22,10 @@ import {
   pushSingleEmployeeToHikvision,
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import {
+  buildEmploymentTransition,
+  createInitialEmploymentHistory,
+} from '../../utils/employmentHistory.js'
 import { errorToast } from '../../utils/toast.js'
 import { isValidEmail } from '../../utils/validators.js'
 import Button from '../../components/common/Button/Button.jsx'
@@ -77,6 +82,7 @@ const emptyForm = () => ({
   designation: '',
   organizationId: '',
   department: '',
+  employmentType: '',
   personalEmail: '',
   orgEmail: '',
   contactNumber: '',
@@ -97,6 +103,7 @@ function validate(values, existingEmails, existingCodes, isEditMode = false) {
   }
   if (!values.designation.trim()) errors.designation = 'Designation is required.'
   if (!values.department) errors.department = 'Choose a team.'
+  if (!values.employmentType) errors.employmentType = 'Choose an employment type.'
   if (values.personalEmail.trim() && !isValidEmail(values.personalEmail)) {
     errors.personalEmail = 'Enter a valid personal email address.'
   }
@@ -130,6 +137,7 @@ function formFromEmployee(emp) {
     designation: emp.role || '',
     organizationId: emp.organizationId || '',
     department: emp.department || '',
+    employmentType: emp.type || 'Full-time',
     personalEmail: emp.personalEmail || '',
     orgEmail: emp.email || '',
     contactNumber: emp.phone || '',
@@ -170,6 +178,15 @@ function EmployeeOnboardingPage() {
 
   const [values, setValues] = useState(emptyForm)
   const [errors, setErrors] = useState({})
+
+  const selectedOrgName = useMemo(
+    () => organizations.find((o) => o.id === values.organizationId)?.name || '',
+    [organizations, values.organizationId],
+  )
+  const suggestedEmployeeId = useMemo(
+    () => nextEmployeeCodeFromList(employees, selectedOrgName),
+    [employees, selectedOrgName],
+  )
   const [photoBase64, setPhotoBase64] = useState('')
   const [photoLabel, setPhotoLabel] = useState('')
   const [loadedEditId, setLoadedEditId] = useState(null)
@@ -272,7 +289,10 @@ function EmployeeOnboardingPage() {
     const canvas = document.createElement('canvas')
     canvas.width = 600
     canvas.height = 600
-    canvas.getContext('2d').drawImage(video, sx, sy, size, size, 0, 0, 600, 600)
+    const ctx = canvas.getContext('2d')
+    ctx.translate(600, 0)
+    ctx.scale(-1, 1)
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, 600, 600)
     setPhotoBase64(canvas.toDataURL('image/jpeg', 0.88))
     setPhotoLabel('Camera snapshot')
     stopCamera()
@@ -325,6 +345,17 @@ function EmployeeOnboardingPage() {
       if (isEditMode && editingEmployee) {
         const customCode = values.employeeId.trim()
         const photoChanged = photoBase64 !== (editingEmployee.photoURL || '')
+        const nextType = values.employmentType || 'Full-time'
+        const typeChanged = Boolean(editingEmployee.type && editingEmployee.type !== nextType)
+        const historyPatch = typeChanged
+          ? buildEmploymentTransition(editingEmployee, {
+              nextType,
+              role: values.designation.trim(),
+              salary: values.salary !== '' ? Number(values.salary) : '',
+              note: 'Updated via profile edit',
+            })
+          : null
+
         const patch = {
           ...(customCode ? { code: customCode } : {}),
           name: values.name.trim(),
@@ -332,6 +363,8 @@ function EmployeeOnboardingPage() {
           organizationId: selectedOrg?.id || values.organizationId || '',
           organization: selectedOrg?.name || (values.organizationId ? editingEmployee.organization || '' : ''),
           department: values.department,
+          type: nextType,
+          ...(historyPatch ? { employmentHistory: historyPatch.employmentHistory } : {}),
           personalEmail: values.personalEmail.trim().toLowerCase(),
           email: values.orgEmail.trim().toLowerCase(),
           phone: values.contactNumber.trim(),
@@ -391,7 +424,13 @@ function EmployeeOnboardingPage() {
         shiftTiming: values.shiftTiming.trim(),
         location: values.workLocation,
         ...(values.salary !== '' ? { salary: Number(values.salary) } : {}),
-        type: 'Full-time',
+        type: values.employmentType || 'Full-time',
+        employmentHistory: createInitialEmploymentHistory({
+          type: values.employmentType || 'Full-time',
+          role: values.designation.trim(),
+          salary: values.salary !== '' ? Number(values.salary) : '',
+          startDate: values.startDate,
+        }),
         status: 'Active',
         devicePersonId: assignedPersonId,
         ...(photoBase64 ? { photoURL: photoBase64, numOfFace: 1 } : {}),
@@ -401,6 +440,8 @@ function EmployeeOnboardingPage() {
       }
 
       const created = await addEmployee(payload)
+      let savedEmployee = created
+      let nextToast = `${created.name} (${created.code}) onboarded successfully.`
 
       const cfg = loadDeviceConfig()
       if (values.syncToDevice && canReachDevice(cfg)) {
@@ -408,39 +449,38 @@ function EmployeeOnboardingPage() {
           const { employeeNo, faceUploaded } = await pushSingleEmployeeToHikvision(cfg, created, {
             faceBase64: photoBase64,
           })
-          await updateEmployee(created.id, {
+          const syncPatch = {
             devicePersonId: employeeNo,
             deviceSyncPending: false,
             pendingFaceBase64: '',
             deviceName: created.name,
-          })
-          setToast(
-            `${created.name} (${created.code}) onboarded & registered on DS-K1T320EFWX as #${employeeNo}${
-              faceUploaded ? ' with face photo' : ''
-            }.`,
-          )
+          }
+          await updateEmployee(created.id, syncPatch)
+          savedEmployee = { ...created, ...syncPatch }
+          nextToast = `${created.name} (${created.code}) onboarded & registered on DS-K1T320EFWX as #${employeeNo}${
+            faceUploaded ? ' with face photo' : ''
+          }.`
         } catch (devErr) {
           if (devErr.conflict) {
-            await updateEmployee(created.id, {
+            const conflictPatch = {
               deviceSyncPending: false,
               deviceConflict: { nameOnDevice: devErr.nameOnDevice },
-            }).catch(() => {})
-            setToast(
-              errorToast(
-                `${created.name} was onboarded, but Person ID ${devErr.employeeNo} already belongs to "${devErr.nameOnDevice}" on the device. Nothing was changed there.`,
-              ),
+            }
+            await updateEmployee(created.id, conflictPatch).catch(() => {})
+            savedEmployee = { ...created, ...conflictPatch }
+            nextToast = errorToast(
+              `${created.name} was onboarded, but Person ID ${devErr.employeeNo} already belongs to "${devErr.nameOnDevice}" on the device. Nothing was changed there.`,
             )
           } else {
-            setToast(
-              `${created.name} (${created.code}) onboarded & queued for DS-K1T320EFWX device sync.`,
-            )
+            nextToast = `${created.name} (${created.code}) onboarded & queued for DS-K1T320EFWX device sync.`
           }
         }
-      } else {
-        setToast(`${created.name} (${created.code}) onboarded successfully.`)
       }
 
-      handleReset()
+      navigate(`/employees/${created.id}`, {
+        state: { employee: savedEmployee, toast: nextToast },
+      })
+      return
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
@@ -613,7 +653,7 @@ function EmployeeOnboardingPage() {
                 <TextInput
                   id="ob-employeeId"
                   name="employeeId"
-                  placeholder="e.g. GL-019"
+                  placeholder={isEditMode ? 'e.g. GL-019' : `Auto: ${suggestedEmployeeId}`}
                   value={values.employeeId}
                   onChange={handleChange}
                   invalid={Boolean(errors.employeeId)}
@@ -672,6 +712,27 @@ function EmployeeOnboardingPage() {
                   onChange={handleChange}
                   options={DEPARTMENTS}
                   invalid={Boolean(errors.department)}
+                />
+              </FormField>
+
+              <FormField
+                label="Employment Type"
+                htmlFor="ob-employmentType"
+                error={errors.employmentType}
+                required
+              >
+                <SelectInput
+                  id="ob-employmentType"
+                  name="employmentType"
+                  placeholder="Select employment type"
+                  value={values.employmentType}
+                  onChange={handleChange}
+                  options={
+                    values.employmentType && !EMPLOYMENT_TYPES.includes(values.employmentType)
+                      ? [values.employmentType, ...EMPLOYMENT_TYPES]
+                      : EMPLOYMENT_TYPES
+                  }
+                  invalid={Boolean(errors.employmentType)}
                 />
               </FormField>
             </div>
@@ -810,7 +871,15 @@ function EmployeeOnboardingPage() {
                 />
               </FormField>
 
-              <FormField label="Salary" htmlFor="ob-salary" error={errors.salary}>
+              <FormField
+                label={
+                  values.employmentType === 'Intern' || values.employmentType === 'Trainee'
+                    ? 'Stipend / Salary'
+                    : 'Salary'
+                }
+                htmlFor="ob-salary"
+                error={errors.salary}
+              >
                 <TextInput
                   id="ob-salary"
                   name="salary"

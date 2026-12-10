@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   CalendarDays,
-  Check,
   CheckSquare,
   FolderKanban,
   Plus,
@@ -397,14 +396,6 @@ function EmployeeTasksListPage() {
   const loading = empLoading || tasksLoading
   const error = empError || tasksError
 
-  const dotClassFor = (task) => {
-    if (task.status === 'dropped') return styles.dotDropped
-    if (task.status === 'done' || task.done) return styles.dotDone
-    if (task.status === 'on-hold') return styles.dotHold
-    if (task.status === 'in-progress') return styles.dotProgress
-    return styles.dotTodo
-  }
-
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
@@ -514,23 +505,6 @@ function EmployeeTasksListPage() {
                     >
                       <td>
                         <div className={styles.taskCell}>
-                          {t.isMine && t.status !== 'dropped' ? (
-                            <button
-                              type="button"
-                              className={`${styles.checkBtn} ${t.done ? styles.checkBtnDone : ''}`}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleToggleDone(t)
-                              }}
-                              aria-label={t.done ? `Mark "${t.title}" incomplete` : `Complete "${t.title}"`}
-                            >
-                              {t.done && <Check size={12} strokeWidth={3} />}
-                            </button>
-                          ) : (
-                            <span className={styles.staticDotWrap} aria-hidden="true">
-                              <span className={`${styles.statusDot} ${dotClassFor(t)}`} />
-                            </span>
-                          )}
                           <div className={styles.taskText}>
                             <span className={styles.taskTitle}>{t.title}</span>
                             {t.notes && <span className={styles.taskNotes}>{t.notes}</span>}

@@ -264,7 +264,7 @@ function AttendancePage() {
     )
     downloadCsv(
       `attendance-${month}.csv`,
-      ['Employee ID', 'Name', 'Department', ...dates.map((d) => String(Number(d.slice(8)))), 'Days attended'],
+      ['Employee ID', 'Name', 'Team', ...dates.map((d) => String(Number(d.slice(8)))), 'Days attended'],
       monthVisible.map((emp) => {
         const marks = dates.map((d) => statusMeta(byKey.get(`${emp.id}_${d}`)?.status)?.short || '')
         const attended = dates.filter((d) => ATTENDED.includes(byKey.get(`${emp.id}_${d}`)?.status)).length
@@ -344,7 +344,7 @@ function AttendancePage() {
             title={employees.length ? 'No employees to show' : 'No employees yet'}
             description={
               employees.length
-                ? 'Nobody matches this search or department for the selected month.'
+                ? 'Nobody matches this search or team for the selected month.'
                 : 'Add employees first, then their attendance shows here.'
             }
           />

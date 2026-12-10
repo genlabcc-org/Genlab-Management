@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
   Briefcase,
   Building2,
   CalendarCheck,
@@ -12,12 +14,14 @@ import {
   Clock,
   FileText,
   Hash,
+  History,
   LogOut,
   Mail,
   MapPin,
   Pencil,
   Phone,
   RefreshCw,
+  RotateCcw,
   ScanFace,
   Trash2,
   TrendingUp,
@@ -38,8 +42,14 @@ import {
   pushSingleEmployeeToHikvision,
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import { statusTone } from '../../constants/employees.js'
+import { EMPLOYMENT_TYPES, statusTone } from '../../constants/employees.js'
 import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
+import {
+  buildEmploymentTransition,
+  getEmploymentHistory,
+  revertLastEmploymentTransition,
+  suggestedNextEmploymentType,
+} from '../../utils/employmentHistory.js'
 import {
   formatDate,
   formatDuration,
@@ -53,35 +63,63 @@ import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import {
+  FormField,
+  SelectInput,
+  TextInput,
+  TextareaInput,
+} from '../../components/common/FormField/FormField.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import SectionHeader from '../../components/common/SectionHeader/SectionHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import styles from './EmployeeDetailPage.module.css'
 
-function formatExperience(joinDate) {
+function addClampedMonths(base, monthCount) {
+  const total = base.getMonth() + monthCount
+  const year = base.getFullYear() + Math.floor(total / 12)
+  const month = ((total % 12) + 12) % 12
+  const maxDay = new Date(year, month + 1, 0).getDate()
+  return new Date(year, month, Math.min(base.getDate(), maxDay))
+}
+
+function formatExperience(joinDate, endDate = '') {
   if (!joinDate) return '—'
   const start = fromISODate(joinDate)
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (Number.isNaN(start.getTime())) return '—'
+
+  const endRef = endDate ? fromISODate(endDate) : new Date()
+  const endDay = new Date(endRef.getFullYear(), endRef.getMonth(), endRef.getDate())
   const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate())
-  const diffDays = Math.floor((todayStart - startDay) / (1000 * 60 * 60 * 24))
+  const diffDays = Math.round((endDay - startDay) / (1000 * 60 * 60 * 24))
   if (diffDays < 0) return 'Starts soon'
-  if (diffDays === 0) return 'Today (0 days)'
+  if (diffDays === 0) return '0 days (Today)'
 
-  let months = (todayStart.getFullYear() - startDay.getFullYear()) * 12 + (todayStart.getMonth() - startDay.getMonth())
-  if (todayStart.getDate() < startDay.getDate()) months -= 1
+  let totalMonths =
+    (endDay.getFullYear() - startDay.getFullYear()) * 12 +
+    (endDay.getMonth() - startDay.getMonth())
 
-  if (months <= 0) return `${diffDays} day${diffDays === 1 ? '' : 's'}`
-  const years = Math.floor(months / 12)
-  const remMonths = months % 12
-  if (years === 0) return `${remMonths} mo${remMonths === 1 ? '' : 's'}`
-  if (remMonths === 0) return `${years} yr${years === 1 ? '' : 's'}`
-  return `${years} yr${years === 1 ? '' : 's'} ${remMonths} mo${remMonths === 1 ? '' : 's'}`
+  let anchor = addClampedMonths(startDay, totalMonths)
+  if (anchor > endDay) {
+    totalMonths -= 1
+    anchor = addClampedMonths(startDay, totalMonths)
+  }
+
+  const years = Math.floor(totalMonths / 12)
+  const months = totalMonths % 12
+  const days = Math.round((endDay - anchor) / (1000 * 60 * 60 * 24))
+
+  const parts = []
+  if (years > 0) parts.push(`${years} yr${years === 1 ? '' : 's'}`)
+  if (months > 0) parts.push(`${months} mo${months === 1 ? '' : 's'}`)
+  if (days > 0 || parts.length === 0) parts.push(`${days} day${days === 1 ? '' : 's'}`)
+  return parts.join(' ')
 }
 
 function EmployeeDetailPage() {
   const { id } = useParams()
+  const location = useLocation()
   const navigate = useNavigate()
   const { user, logout, isEmployeeRole } = useAuth()
   const {
@@ -94,7 +132,11 @@ function EmployeeDetailPage() {
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
 
-  const employee = useMemo(() => employees.find((emp) => emp.id === id), [employees, id])
+  const stateEmployee = location.state?.employee?.id === id ? location.state.employee : null
+  const employee = useMemo(
+    () => employees.find((emp) => emp.id === id) || stateEmployee,
+    [employees, id, stateEmployee],
+  )
 
   // Restrict employee accounts to viewing only their own profile page.
   useEffect(() => {
@@ -118,8 +160,21 @@ function EmployeeDetailPage() {
     return { year: now.getFullYear(), month: now.getMonth() }
   })
   const [selectedCalDate, setSelectedCalDate] = useState(() => toISODate())
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState(() => location.state?.toast || '')
   const clearToast = useCallback(() => setToast(''), [])
+  const [transitionOpen, setTransitionOpen] = useState(false)
+  const [transitionForm, setTransitionForm] = useState({
+    nextType: '',
+    effectiveDate: '',
+    role: '',
+    salary: '',
+    note: '',
+  })
+  const [transitionError, setTransitionError] = useState('')
+  const [savingTransition, setSavingTransition] = useState(false)
+
+  const employmentStages = useMemo(() => getEmploymentHistory(employee), [employee])
+  const reversedStages = useMemo(() => [...employmentStages].reverse(), [employmentStages])
 
   const today = toISODate()
 
@@ -279,6 +334,105 @@ function EmployeeDetailPage() {
   const openEdit = () => navigate(`/employees/${employee.id}/edit`)
 
   const showError = (err) => setToast(errorToast(dbErrorMessage(err)))
+
+  const canChangeEmploymentType = !isEmployeeRole && employee.status !== 'Inactive'
+
+  const openTransitionModal = () => {
+    const suggested = suggestedNextEmploymentType(employee.type)
+    setTransitionForm({
+      nextType: suggested && suggested !== employee.type ? suggested : '',
+      effectiveDate: today,
+      role: employee.role || '',
+      salary: employee.salary != null && employee.salary !== '' ? String(employee.salary) : '',
+      note: '',
+    })
+    setTransitionError('')
+    setTransitionOpen(true)
+  }
+
+  const closeTransitionModal = () => {
+    if (savingTransition) return
+    setTransitionOpen(false)
+    setTransitionError('')
+  }
+
+  const handleTransitionFieldChange = (e) => {
+    const { name, value } = e.target
+    setTransitionForm((prev) => ({ ...prev, [name]: value }))
+    setTransitionError('')
+  }
+
+  const handleTransitionSubmit = async (e) => {
+    e.preventDefault()
+    if (savingTransition) return
+
+    const nextType = transitionForm.nextType.trim()
+    if (!nextType) {
+      setTransitionError('Select the new employment type.')
+      return
+    }
+    if (nextType === employee.type) {
+      setTransitionError(`${employee.name} is already marked as ${nextType}.`)
+      return
+    }
+    if (!transitionForm.effectiveDate) {
+      setTransitionError('Select the effective date for this change.')
+      return
+    }
+    const latestStage = employmentStages[employmentStages.length - 1]
+    if (latestStage?.startDate && transitionForm.effectiveDate < latestStage.startDate) {
+      setTransitionError(
+        `Effective date cannot be earlier than the current stage start date (${formatDate(latestStage.startDate)}).`,
+      )
+      return
+    }
+    if (
+      transitionForm.salary !== '' &&
+      (Number.isNaN(Number(transitionForm.salary)) || Number(transitionForm.salary) < 0)
+    ) {
+      setTransitionError('Enter a valid amount.')
+      return
+    }
+
+    setSavingTransition(true)
+    try {
+      const prevType = employee.type || 'Full-time'
+      const patch = buildEmploymentTransition(employee, {
+        nextType,
+        effectiveDate: transitionForm.effectiveDate,
+        role: transitionForm.role.trim() || employee.role || '',
+        salary: transitionForm.salary !== '' ? Number(transitionForm.salary) : '',
+        note: transitionForm.note.trim(),
+      })
+      await updateEmployee(employee.id, patch)
+      setTransitionOpen(false)
+      setToast(`${employee.name} updated from ${prevType} to ${nextType}.`)
+    } catch (err) {
+      setTransitionError(dbErrorMessage(err))
+    }
+    setSavingTransition(false)
+  }
+
+  const handleRevertLastTransition = () => {
+    const patch = revertLastEmploymentTransition(employee)
+    if (!patch) return
+    const previousType = patch.type
+    setConfirmState({
+      title: 'Undo last employment change',
+      message: `Revert ${employee.name} back to ${previousType} and remove the latest history entry?`,
+      confirmLabel: `Revert to ${previousType}`,
+      variant: 'danger',
+      icon: RotateCcw,
+      onConfirm: async () => {
+        try {
+          await updateEmployee(employee.id, patch)
+          setToast(`Reverted ${employee.name} back to ${previousType}.`)
+        } catch (err) {
+          showError(err)
+        }
+      },
+    })
+  }
 
   const handleRemove = () => {
     setConfirmState({
@@ -445,7 +599,7 @@ function EmployeeDetailPage() {
       value: employee.phone || 'Not provided',
       href: employee.phone ? `tel:${employee.phone}` : undefined,
     },
-    { icon: Building2, label: 'Department', value: employee.department },
+    { icon: Building2, label: 'Team', value: employee.department },
     { icon: Briefcase, label: 'Designation', value: employee.role },
     ...(employee.reportingTo
       ? [{ icon: UserCheck, label: 'Reporting to', value: employee.reportingTo }]
@@ -453,7 +607,20 @@ function EmployeeDetailPage() {
     ...(employee.shiftTiming
       ? [{ icon: Clock, label: 'Shift timing', value: employee.shiftTiming }]
       : []),
-    { icon: Users, label: 'Employment type', value: employee.type },
+    {
+      icon: Users,
+      label: 'Employment type',
+      value: employee.type,
+      action: canChangeEmploymentType ? (
+        <button
+          type="button"
+          className={styles.inlineActionBtn}
+          onClick={openTransitionModal}
+        >
+          Change
+        </button>
+      ) : null,
+    },
     { icon: MapPin, label: 'Work location', value: employee.location },
     ...(employee.dob ? [{ icon: CalendarDays, label: 'DOB', value: formatDate(employee.dob) }] : []),
     {
@@ -464,7 +631,10 @@ function EmployeeDetailPage() {
     {
       icon: Briefcase,
       label: 'Experience',
-      value: formatExperience(employee.joinDate),
+      value: formatExperience(
+        employee.joinDate,
+        employee.status === 'Inactive' ? employee.lastWorkingDay : '',
+      ),
     },
     ...(employee.status === 'Inactive' && employee.lastWorkingDay
       ? [
@@ -582,10 +752,23 @@ function EmployeeDetailPage() {
                 {employee.role} · <span>{employee.department}</span>
               </p>
               <div className={styles.tags}>
-                <span className={styles.tag}>
-                  <Briefcase size={13} />
-                  {employee.type}
-                </span>
+                {canChangeEmploymentType ? (
+                  <button
+                    type="button"
+                    className={`${styles.tag} ${styles.tagInteractive}`}
+                    onClick={openTransitionModal}
+                    title="Change employment type"
+                  >
+                    <Briefcase size={13} />
+                    <span>{employee.type}</span>
+                    <ArrowUpRight size={12} />
+                  </button>
+                ) : (
+                  <span className={styles.tag}>
+                    <Briefcase size={13} />
+                    {employee.type}
+                  </span>
+                )}
                 <span className={styles.tag}>
                   <MapPin size={13} />
                   {employee.location}
@@ -650,7 +833,7 @@ function EmployeeDetailPage() {
         </div>
 
         <dl className={styles.infoList}>
-          {infoItems.map(({ icon: Icon, label, value, href }) => (
+          {infoItems.map(({ icon: Icon, label, value, href, action }) => (
             <div key={label} className={styles.infoRow}>
               <dt className={styles.infoLabel}>
                 <Icon size={15} />
@@ -664,6 +847,7 @@ function EmployeeDetailPage() {
                 ) : (
                   value
                 )}
+                {action}
               </dd>
             </div>
           ))}
@@ -698,6 +882,19 @@ function EmployeeDetailPage() {
           >
             <CalendarCheck size={15} />
             <span>Attendance</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
+            onClick={() => setActiveTab('history')}
+            className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
+          >
+            <History size={15} />
+            <span>Employment history</span>
+            {employmentStages.length > 1 && (
+              <span className={styles.tabCount}>{employmentStages.length}</span>
+            )}
           </button>
           <button
             type="button"
@@ -851,6 +1048,83 @@ function EmployeeDetailPage() {
         </section>
       )}
 
+      {!isEmployeeRole && activeTab === 'history' && (
+        <section className={styles.card}>
+          <SectionHeader
+            title="Employment history"
+            subtitle={`Role & employment progression for ${employee.name}`}
+            action={
+              canChangeEmploymentType ? (
+                <Button size="sm" icon={ArrowUpRight} onClick={openTransitionModal}>
+                  Change employment type
+                </Button>
+              ) : null
+            }
+          />
+
+          <ol className={styles.timeline}>
+            {reversedStages.map((stage, idx) => {
+              const isCurrent = idx === 0 && employee.status !== 'Inactive' && !stage.endDate
+              const effectiveEnd =
+                stage.endDate || (employee.status === 'Inactive' ? employee.lastWorkingDay || '' : '')
+              const durationLabel = stage.startDate
+                ? formatExperience(stage.startDate, effectiveEnd)
+                : ''
+              const hasSalary = stage.salary !== '' && stage.salary != null && !Number.isNaN(Number(stage.salary))
+              const canRevertThis =
+                idx === 0 &&
+                canChangeEmploymentType &&
+                Array.isArray(employee.employmentHistory) &&
+                employee.employmentHistory.length > 1
+
+              return (
+                <li key={stage.id} className={styles.timelineItem}>
+                  <span
+                    className={`${styles.timelineDot} ${isCurrent ? styles.timelineDotActive : ''}`}
+                    aria-hidden="true"
+                  />
+                  <div className={styles.timelineContent}>
+                    <div className={styles.timelineTop}>
+                      <div className={styles.timelineTitleRow}>
+                        <strong className={styles.timelineType}>{stage.type}</strong>
+                        {isCurrent && <Badge tone="success">Current</Badge>}
+                        {stage.role && <span className={styles.timelineRole}>· {stage.role}</span>}
+                      </div>
+                      {canRevertThis && (
+                        <button
+                          type="button"
+                          className={styles.undoLink}
+                          onClick={handleRevertLastTransition}
+                        >
+                          <RotateCcw size={12} />
+                          <span>Undo</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className={styles.timelineMeta}>
+                      <span>
+                        {stage.startDate ? formatDate(stage.startDate) : '—'} –{' '}
+                        {effectiveEnd ? formatDate(effectiveEnd) : 'Present'}
+                      </span>
+                      {durationLabel && <span>· {durationLabel}</span>}
+                      {hasSalary && (
+                        <span>
+                          · ₹{Number(stage.salary).toLocaleString('en-IN')}
+                          {stage.type === 'Intern' || stage.type === 'Trainee' ? ' stipend' : '/mo'}
+                        </span>
+                      )}
+                    </div>
+
+                    {stage.note && <p className={styles.timelineNote}>{stage.note}</p>}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      )}
+
       {!isEmployeeRole && activeTab === 'payslips' && (
         <section className={styles.card}>
           <SectionHeader
@@ -866,6 +1140,118 @@ function EmployeeDetailPage() {
           </div>
         </section>
       )}
+
+      <Modal
+        open={transitionOpen}
+        onClose={closeTransitionModal}
+        title="Change employment type"
+        subtitle={`Transition ${employee.name} to a new employment stage`}
+        width={460}
+        footer={
+          <>
+            <Button variant="soft" onClick={closeTransitionModal} disabled={savingTransition}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="employment-transition-form"
+              disabled={savingTransition}
+            >
+              {savingTransition ? 'Saving…' : 'Save change'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="employment-transition-form"
+          className={styles.transitionForm}
+          onSubmit={handleTransitionSubmit}
+          noValidate
+        >
+          <div className={styles.transitionPreview}>
+            <span className={styles.stageChip}>{employee.type || 'Full-time'}</span>
+            <ArrowRight size={14} className={styles.stageArrow} />
+            <span
+              className={`${styles.stageChip} ${
+                transitionForm.nextType ? styles.stageChipNext : styles.stageChipMuted
+              }`}
+            >
+              {transitionForm.nextType || 'Select new type'}
+            </span>
+          </div>
+
+          <div className={styles.transitionRow}>
+            <FormField label="New employment type" htmlFor="tr-type" required>
+              <SelectInput
+                id="tr-type"
+                name="nextType"
+                value={transitionForm.nextType}
+                onChange={handleTransitionFieldChange}
+                placeholder="Select type"
+                options={EMPLOYMENT_TYPES.filter((t) => t !== employee.type)}
+              />
+            </FormField>
+
+            <FormField label="Effective date" htmlFor="tr-date" required>
+              <TextInput
+                id="tr-date"
+                name="effectiveDate"
+                type="date"
+                value={transitionForm.effectiveDate}
+                onChange={handleTransitionFieldChange}
+              />
+            </FormField>
+          </div>
+
+          <div className={styles.transitionRow}>
+            <FormField label="Designation" htmlFor="tr-role">
+              <TextInput
+                id="tr-role"
+                name="role"
+                placeholder="e.g. Frontend Developer"
+                value={transitionForm.role}
+                onChange={handleTransitionFieldChange}
+              />
+            </FormField>
+
+            <FormField
+              label={
+                transitionForm.nextType === 'Intern' || transitionForm.nextType === 'Trainee'
+                  ? 'Stipend (₹)'
+                  : 'Monthly salary (₹)'
+              }
+              htmlFor="tr-salary"
+            >
+              <TextInput
+                id="tr-salary"
+                name="salary"
+                type="number"
+                min="0"
+                placeholder="e.g. 25000"
+                value={transitionForm.salary}
+                onChange={handleTransitionFieldChange}
+              />
+            </FormField>
+          </div>
+
+          <FormField label="Note" htmlFor="tr-note">
+            <TextareaInput
+              id="tr-note"
+              name="note"
+              rows={2}
+              placeholder="Optional note (e.g. Completed 3-month internship)"
+              value={transitionForm.note}
+              onChange={handleTransitionFieldChange}
+            />
+          </FormField>
+
+          {transitionError && (
+            <p className={styles.transitionError} role="alert">
+              {transitionError}
+            </p>
+          )}
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(confirmState)}

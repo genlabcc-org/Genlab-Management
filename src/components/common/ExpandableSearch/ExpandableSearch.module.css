@@ -25,7 +25,8 @@
 }
 
 .open:focus-within {
-  background: var(--color-primary-soft);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px rgba(20, 20, 20, 0.24);
 }
 
 .iconBtn {

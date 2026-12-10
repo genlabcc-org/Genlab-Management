@@ -10,7 +10,23 @@ import {
   subscribeTable,
 } from './supabaseDb.js'
 
-const formatCode = (n) => `GL-${String(n).padStart(3, '0')}`
+export function employeeCodePrefixForOrg(organizationName = '') {
+  const clean = String(organizationName || '').trim()
+  if (/mark[\s-]*9/i.test(clean)) return 'M9'
+  return 'GL'
+}
+
+const formatCode = (n, prefix = 'GL') => `${prefix}-${String(n).padStart(3, '0')}`
+
+export function nextEmployeeCodeFromList(employees = [], organizationName = '') {
+  const prefix = employeeCodePrefixForOrg(organizationName)
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`, 'i')
+  const maxNum = (employees || []).reduce((max, row) => {
+    const match = String(row?.code || '').match(pattern)
+    return match ? Math.max(max, Number(match[1])) : max
+  }, 0)
+  return formatCode(maxNum + 1, prefix)
+}
 
 export function subscribeEmployees(onData, onError) {
   return subscribeTable(TABLES.employees, { onData, onError })
@@ -21,13 +37,9 @@ export async function listEmployeesOnce() {
   return rows.map(fromRow)
 }
 
-async function allocateNextEmployeeCode() {
+async function allocateNextEmployeeCode(organizationName = '') {
   const { data: rows } = await supabase.from(TABLES.employees).select('code')
-  const maxNum = (rows || []).reduce((max, row) => {
-    const match = String(row.code || '').match(/^GL-(\d+)$/i)
-    return match ? Math.max(max, Number(match[1])) : max
-  }, 0)
-  return formatCode(maxNum + 1)
+  return nextEmployeeCodeFromList(rows || [], organizationName)
 }
 
 /** The employee linked to this device Person ID, read fresh from the database. */
@@ -55,12 +67,21 @@ export async function createEmployeeOnce(data) {
 }
 
 /**
- * Creates an employee with the next sequential code (GL-001, GL-002 …).
+ * Creates an employee with the next sequential code (GL-001… or M9-001… for Mark 9).
  */
 export async function createEmployee(data) {
   const id = crypto.randomUUID()
   const customCode = String(data.code || '').trim()
-  const code = customCode || (await allocateNextEmployeeCode())
+  let orgName = String(data.organization || data.company || '').trim()
+  if (!customCode && !orgName && data.organizationId) {
+    const { data: orgRow } = await supabase
+      .from(TABLES.organizations)
+      .select('data')
+      .eq('id', data.organizationId)
+      .maybeSingle()
+    orgName = String(orgRow?.data?.name || '').trim()
+  }
+  const code = customCode || (await allocateNextEmployeeCode(orgName))
   const nowIso = new Date().toISOString()
   const payload = { ...data, code, ...createdStamp() }
 
@@ -127,6 +148,17 @@ export async function updateEmployee(id, patch) {
       module: 'Users & Roles',
       target,
       details: `${patch.permissions.length} page${patch.permissions.length === 1 ? '' : 's'} enabled`,
+    })
+  } else if (Array.isArray(patch.employmentHistory) && patch.type) {
+    const prev = patch.employmentHistory[patch.employmentHistory.length - 2]?.type
+    logActivity({
+      action: 'Changed employment type',
+      module: 'Employees',
+      target,
+      details: [prev ? `${prev} → ${patch.type}` : patch.type, patch.role || updated?.role]
+        .filter(Boolean)
+        .join(' · '),
+      tone: 'info',
     })
   } else if (patch.name || patch.role || patch.department || patch.salary !== undefined) {
     logActivity({

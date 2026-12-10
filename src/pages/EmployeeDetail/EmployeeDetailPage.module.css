@@ -360,6 +360,9 @@
 }
 
 .infoValue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--color-ink);
@@ -367,6 +370,51 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.inlineActionBtn {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+  transition: background var(--transition), color var(--transition);
+}
+
+.inlineActionBtn:hover {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.tagInteractive {
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.tagInteractive:hover {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.tabCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+.tabBtnActive .tabCount {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--color-on-primary);
 }
 
 .infoLink {
@@ -828,5 +876,182 @@
   .calStatusPill,
   .calTimes {
     display: none;
+  }
+}
+
+/* Employment history timeline */
+.timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timelineItem {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  padding-bottom: var(--space-5);
+}
+
+.timelineItem:last-child {
+  padding-bottom: 0;
+}
+
+.timelineItem:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 16px;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-border-subtle, rgba(0, 0, 0, 0.08));
+}
+
+.timelineDot {
+  position: relative;
+  width: 11px;
+  height: 11px;
+  margin-top: 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  border: 2px solid var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.timelineDotActive {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+
+.timelineContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.timelineTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.timelineTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.timelineType {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+}
+
+.timelineRole {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.timelineMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timelineNote {
+  margin: 2px 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+.undoLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  transition: background var(--transition), color var(--transition);
+}
+
+.undoLink:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-danger);
+}
+
+/* Employment type transition modal */
+.transitionForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.transitionPreview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+}
+
+.stageChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.stageChipNext {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.stageChipMuted {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.stageArrow {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.transitionRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.transitionError {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-danger);
+}
+
+@media (max-width: 560px) {
+  .transitionRow {
+    grid-template-columns: 1fr;
   }
 }

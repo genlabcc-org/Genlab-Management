@@ -8,7 +8,7 @@ function AttendanceTable({ employees, records, isToday, onStatusChange, onTimeCh
         <thead>
           <tr>
             <th>Employee</th>
-            <th>Department</th>
+            <th>Team</th>
             <th>Mark status</th>
             <th>Check in</th>
             <th>Check out</th>

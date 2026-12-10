@@ -763,7 +763,7 @@ function BiometricDeviceModal({
                   <tr>
                     <th>GenLab ID</th>
                     <th>Employee</th>
-                    <th>Department</th>
+                    <th>Team</th>
                     <th>Terminal Person ID</th>
                     <th aria-label="Save" />
                   </tr>

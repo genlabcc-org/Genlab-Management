@@ -7,7 +7,7 @@ import IconButton from '../../common/IconButton/IconButton.jsx'
 import SearchInput from '../../common/SearchInput/SearchInput.jsx'
 import styles from './AttendanceToolbar.module.css'
 
-const DEPARTMENT_OPTIONS = [{ value: 'all', label: 'All departments' }, ...DEPARTMENTS]
+const DEPARTMENT_OPTIONS = [{ value: 'all', label: 'All teams' }, ...DEPARTMENTS]
 
 /** 'YYYY-MM' shifted by n months. */
 function addMonths(month, n) {
@@ -80,7 +80,7 @@ function AttendanceToolbar({
           onChange={(e) => onDepartmentChange(e.target.value)}
           options={DEPARTMENT_OPTIONS}
           className={styles.select}
-          aria-label="Filter by department"
+          aria-label="Filter by team"
         />
         {actions && <div className={styles.actions}>{actions}</div>}
       </div>

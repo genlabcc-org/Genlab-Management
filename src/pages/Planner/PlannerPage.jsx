@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   CalendarDays,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -383,19 +382,6 @@ function PlannerPage() {
     if (formError) setFormError('')
   }
 
-  const handleToggleDone = async (entry) => {
-    if (!entry.raw || entry.status === 'dropped') return
-    const nextDone = !entry.done
-    try {
-      await updateTask(entry.raw.id, {
-        done: nextDone,
-        status: nextDone ? 'done' : 'todo',
-      })
-    } catch (err) {
-      setToast(errorToast(dbErrorMessage(err)))
-    }
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     const cleanTitle = form.title.trim()
@@ -716,20 +702,6 @@ function PlannerPage() {
                       <li key={ev.id} className={styles.agendaItem}>
                         <div className={styles.agendaItemTop}>
                           <div className={styles.agendaItemLead}>
-                            {ev.status === 'dropped' ? (
-                              <span className={styles.droppedDotWrap} aria-hidden="true">
-                                <span className={styles.droppedDot} />
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`${styles.checkBtn} ${ev.done ? styles.checkBtnDone : ''}`}
-                                onClick={() => handleToggleDone(ev)}
-                                aria-label={`Toggle ${ev.title}`}
-                              >
-                                {ev.done && <Check size={10} strokeWidth={3} />}
-                              </button>
-                            )}
                             <span
                               className={`${styles.agendaItemTitle} ${
                                 ev.done || ev.status === 'dropped' ? styles.strike : ''

@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   CalendarDays,
-  Check,
   CheckSquare,
   FolderKanban,
   Pencil,
@@ -618,23 +617,6 @@ function TasksPage() {
                     >
                       <td>
                         <div className={styles.taskCell}>
-                          {status === 'dropped' ? (
-                            <span className={styles.droppedDotWrap} aria-hidden="true">
-                              <span className={styles.droppedDot} />
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`${styles.checkBtn} ${isDone ? styles.checkBtnDone : ''}`}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleToggleDone(task)
-                              }}
-                              aria-label={isDone ? `Mark "${task.title}" incomplete` : `Complete "${task.title}"`}
-                            >
-                              {isDone && <Check size={12} strokeWidth={3} />}
-                            </button>
-                          )}
                           <div className={styles.taskText}>
                             <span className={styles.taskTitle}>{task.title}</span>
                             {(task.notes || task.createdByRole === 'employee') && (

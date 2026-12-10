@@ -122,11 +122,15 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
-  transition: background var(--transition);
+  transition:
+    background var(--transition),
+    box-shadow var(--transition);
 }
 
 .time:focus {
-  background: var(--color-primary-soft);
+  outline: none;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px rgba(20, 20, 20, 0.28);
 }
 
 .time:disabled {

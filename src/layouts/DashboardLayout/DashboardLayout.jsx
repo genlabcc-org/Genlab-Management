@@ -49,7 +49,7 @@ function DashboardLayout() {
         </div>
       </div>
       {isEmployeeRole && <MobileBottomNav />}
-      <FloatingBot raised={isEmployeeRole} />
+      {isEmployeeRole && <FloatingBot raised />}
     </div>
   )
 }

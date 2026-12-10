@@ -436,7 +436,7 @@ function MovementRegisterPage() {
       filtered.map((m) => ({
         Employee: m.employeeName,
         Code: m.employeeCode,
-        Department: m.department,
+        Team: m.department,
         Date: m.date,
         Purpose: m.purpose,
         Destination: m.destination,
