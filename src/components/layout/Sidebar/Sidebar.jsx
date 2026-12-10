@@ -9,6 +9,7 @@ import {
   FolderKanban,
   Home,
   LogOut,
+  Receipt,
   ShieldCheck,
   User,
   X,
@@ -67,8 +68,8 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   )
   const hasAdminAccess = Boolean(
     canAccessAdmin ||
-      userDoc?.role === 'admin' ||
-      (me && me.status !== 'Inactive' && me.accessRole === 'admin'),
+    userDoc?.role === 'admin' ||
+    (me && me.status !== 'Inactive' && me.accessRole === 'admin'),
   )
 
   const handlePortalSwitch = async (targetPortal) => {
@@ -99,10 +100,10 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     const base = !Array.isArray(myPermissions)
       ? NAV_ITEMS
       : NAV_ITEMS.map((group) =>
-          group.children
-            ? { ...group, children: group.children.filter((child) => myPermissions.includes(child.id)) }
-            : group,
-        ).filter((group) => !group.children || group.children.length > 0)
+        group.children
+          ? { ...group, children: group.children.filter((child) => myPermissions.includes(child.id)) }
+          : group,
+      ).filter((group) => !group.children || group.children.length > 0)
 
     if (unreadTasksCount <= 0 && pendingLeavesCount <= 0) return base
 
@@ -168,6 +169,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
             { id: 'emp-tasks-calendar', label: 'Calendar View', path: '/employee-dashboard/tasks' },
           ],
         },
+        {
+          id: 'reimbursement',
+          label: 'Reimbursements',
+          icon: Receipt,
+          path: '/employee-dashboard/reimbursement',
+        },
         { id: 'profile', label: 'Profile', icon: User, path: profilePath },
       ]
     : adminNavItems
@@ -203,9 +210,8 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         aria-hidden="true"
       />
       <aside
-        className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''} ${
-          mobileOpen ? styles.mobileOpen : ''
-        }`}
+        className={`${styles.sidebar} ${collapsed ? styles.collapsed : ''} ${mobileOpen ? styles.mobileOpen : ''
+          }`}
       >
         <div className={styles.top}>
           <Logo showText={!collapsed} stacked />

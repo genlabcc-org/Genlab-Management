@@ -10,6 +10,7 @@ import {
   FolderKanban,
   ListTodo,
   MessageSquareText,
+  Receipt,
 } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -39,6 +40,7 @@ const DASHBOARD_ITEMS = [
   { label: 'Movement Register', icon: ArrowLeftRight, action: 'movement' },
   { label: 'Projects', icon: FolderKanban, action: 'projects' },
   { label: 'Tasks', icon: ListTodo, action: 'tasks' },
+  { label: 'Reimbursements', icon: Receipt, action: 'reimbursement' },
   { label: 'HR Requests', icon: MessageSquareText },
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
 ]
@@ -181,140 +183,138 @@ function EmployeeDashboardPage() {
   return (
     <div className={`${styles.page} ${showCalendar ? styles.attendancePage : ''}`}>
       {showCalendar ? (
-          <section className={styles.calCard} aria-label="Attendance calendar">
-            {employeesLoading || attendanceLoading || employeesError || attendanceError ? (
-              <DataStatus
-                loading={employeesLoading || attendanceLoading}
-                error={employeesError || attendanceError}
-                label="Loading attendance calendar"
-              />
-            ) : !employee ? (
-              <p className={styles.noRecord}>
-                No employee profile is linked to {user?.email || 'this account'}.
-              </p>
-            ) : (
-              <>
-                <div className={styles.calHeader}>
-                  <div className={styles.calNav}>
-                    <button
-                      type="button"
-                      className={styles.calNavBtn}
-                      onClick={() => moveMonth(-1)}
-                      aria-label="Previous month"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <h3 className={styles.calMonthTitle}>
-                      {visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-                    </h3>
-                    <button
-                      type="button"
-                      className={styles.calNavBtn}
-                      onClick={() => moveMonth(1)}
-                      aria-label="Next month"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                    <button type="button" className={styles.calTodayBtn} onClick={jumpToToday}>
-                      Today
-                    </button>
-                  </div>
-
-                  <div className={styles.calLegend}>
-                    {ATTENDANCE_STATUSES.map((s) => (
-                      <span key={s.id} className={styles.calLegendItem}>
-                        <span className={`${styles.calDot} ${styles[`dot_${s.tone}`]}`} />
-                        {s.label}
-                      </span>
-                    ))}
-                  </div>
+        <section className={styles.calCard} aria-label="Attendance calendar">
+          {employeesLoading || attendanceLoading || employeesError || attendanceError ? (
+            <DataStatus
+              loading={employeesLoading || attendanceLoading}
+              error={employeesError || attendanceError}
+              label="Loading attendance calendar"
+            />
+          ) : !employee ? (
+            <p className={styles.noRecord}>
+              No employee profile is linked to {user?.email || 'this account'}.
+            </p>
+          ) : (
+            <>
+              <div className={styles.calHeader}>
+                <div className={styles.calNav}>
+                  <button
+                    type="button"
+                    className={styles.calNavBtn}
+                    onClick={() => moveMonth(-1)}
+                    aria-label="Previous month"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <h3 className={styles.calMonthTitle}>
+                    {visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                  </h3>
+                  <button
+                    type="button"
+                    className={styles.calNavBtn}
+                    onClick={() => moveMonth(1)}
+                    aria-label="Next month"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                  <button type="button" className={styles.calTodayBtn} onClick={jumpToToday}>
+                    Today
+                  </button>
                 </div>
 
-                <div className={styles.calWeekdays}>
-                  {WEEKDAYS.map((day) => (
-                    <span key={day} className={styles.calWeekday}>
-                      {day}
+                <div className={styles.calLegend}>
+                  {ATTENDANCE_STATUSES.map((s) => (
+                    <span key={s.id} className={styles.calLegendItem}>
+                      <span className={`${styles.calDot} ${styles[`dot_${s.tone}`]}`} />
+                      {s.label}
                     </span>
                   ))}
                 </div>
+              </div>
 
-                <div className={styles.calGrid}>
-                  {calendarDays.map((iso, index) => {
-                    if (!iso) return <div key={`empty-${index}`} className={styles.calCellEmpty} />
-                    const rec = attendanceByDate.get(iso) || null
-                    const meta = rec ? statusMeta(rec.status) : null
-                    const isTodayCell = iso === todayIso
-                    const isSelected = iso === selectedDate
-                    return (
-                      <button
-                        key={iso}
-                        type="button"
-                        onClick={() => setSelectedDate(iso)}
-                        className={`${styles.calCell} ${
-                          meta ? styles[`calTone_${meta.tone}`] : ''
-                        } ${isTodayCell ? styles.calCellToday : ''} ${
-                          isSelected ? styles.calCellSelected : ''
+              <div className={styles.calWeekdays}>
+                {WEEKDAYS.map((day) => (
+                  <span key={day} className={styles.calWeekday}>
+                    {day}
+                  </span>
+                ))}
+              </div>
+
+              <div className={styles.calGrid}>
+                {calendarDays.map((iso, index) => {
+                  if (!iso) return <div key={`empty-${index}`} className={styles.calCellEmpty} />
+                  const rec = attendanceByDate.get(iso) || null
+                  const meta = rec ? statusMeta(rec.status) : null
+                  const isTodayCell = iso === todayIso
+                  const isSelected = iso === selectedDate
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      onClick={() => setSelectedDate(iso)}
+                      className={`${styles.calCell} ${meta ? styles[`calTone_${meta.tone}`] : ''
+                        } ${isTodayCell ? styles.calCellToday : ''} ${isSelected ? styles.calCellSelected : ''
                         }`}
-                      >
-                        <div className={styles.calCellTop}>
-                          <span className={styles.calDayNum}>{Number(iso.slice(-2))}</span>
-                          {meta && (
-                            <span
-                              className={`${styles.calStatusPill} ${styles[`pill_${meta.tone}`]}`}
-                            >
-                              {meta.label}
+                    >
+                      <div className={styles.calCellTop}>
+                        <span className={styles.calDayNum}>{Number(iso.slice(-2))}</span>
+                        {meta && (
+                          <span
+                            className={`${styles.calStatusPill} ${styles[`pill_${meta.tone}`]}`}
+                          >
+                            {meta.label}
+                          </span>
+                        )}
+                      </div>
+                      {rec && (rec.checkIn || rec.checkOut) && (
+                        <div className={styles.calTimes}>
+                          <span>
+                            {rec.checkIn ? formatTime12h(rec.checkIn) : '—'}
+                            {rec.checkOut ? ` – ${formatTime12h(rec.checkOut)}` : ''}
+                          </span>
+                          {rec.minutes > 0 && (
+                            <span className={styles.calDuration}>
+                              {formatDuration(rec.minutes)}
                             </span>
                           )}
                         </div>
-                        {rec && (rec.checkIn || rec.checkOut) && (
-                          <div className={styles.calTimes}>
-                            <span>
-                              {rec.checkIn ? formatTime12h(rec.checkIn) : '—'}
-                              {rec.checkOut ? ` – ${formatTime12h(rec.checkOut)}` : ''}
-                            </span>
-                            {rec.minutes > 0 && (
-                              <span className={styles.calDuration}>
-                                {formatDuration(rec.minutes)}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div className={styles.calSelectedBar}>
-                  <div className={styles.calSelectedDate}>
-                    <strong>{formatDate(selectedDate, { weekday: 'long' })}</strong>
-                    <span>{formatDate(selectedDate)}</span>
-                  </div>
-                  {selectedAttendance ? (
-                    <div className={styles.calSelectedDetails}>
-                      {statusMeta(selectedAttendance.status) && (
-                        <Badge tone={statusMeta(selectedAttendance.status).tone}>
-                          {statusMeta(selectedAttendance.status).label}
-                        </Badge>
                       )}
-                      <span className={styles.calDetailItem}>
-                        In: <strong>{formatTime12h(selectedAttendance.checkIn)}</strong>
-                      </span>
-                      <span className={styles.calDetailItem}>
-                        Out: <strong>{formatTime12h(selectedAttendance.checkOut)}</strong>
-                      </span>
-                      <span className={styles.calDetailItem}>
-                        Worked: <strong>{formatDuration(selectedAttendance.minutes)}</strong>
-                      </span>
-                    </div>
-                  ) : (
-                    <span className={styles.calSelectedEmpty}>
-                      No attendance recorded for this date.
-                    </span>
-                  )}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className={styles.calSelectedBar}>
+                <div className={styles.calSelectedDate}>
+                  <strong>{formatDate(selectedDate, { weekday: 'long' })}</strong>
+                  <span>{formatDate(selectedDate)}</span>
                 </div>
-              </>
-            )}
-          </section>
+                {selectedAttendance ? (
+                  <div className={styles.calSelectedDetails}>
+                    {statusMeta(selectedAttendance.status) && (
+                      <Badge tone={statusMeta(selectedAttendance.status).tone}>
+                        {statusMeta(selectedAttendance.status).label}
+                      </Badge>
+                    )}
+                    <span className={styles.calDetailItem}>
+                      In: <strong>{formatTime12h(selectedAttendance.checkIn)}</strong>
+                    </span>
+                    <span className={styles.calDetailItem}>
+                      Out: <strong>{formatTime12h(selectedAttendance.checkOut)}</strong>
+                    </span>
+                    <span className={styles.calDetailItem}>
+                      Worked: <strong>{formatDuration(selectedAttendance.minutes)}</strong>
+                    </span>
+                  </div>
+                ) : (
+                  <span className={styles.calSelectedEmpty}>
+                    No attendance recorded for this date.
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+        </section>
       ) : showLeaves ? (
         <div className={styles.leavesLayout}>
           <CreateLeaveForm
@@ -472,7 +472,9 @@ function EmployeeDashboardPage() {
                             ? () => navigate('/employee-dashboard/projects')
                             : action === 'tasks'
                               ? () => navigate('/employee-dashboard/tasks')
-                              : showUnderProgress
+                              : action === 'reimbursement'
+                                ? () => navigate('/employee-dashboard/reimbursement')
+                                : showUnderProgress
                   }
                 >
                   {action === 'tasks' && unreadCount > 0 && (

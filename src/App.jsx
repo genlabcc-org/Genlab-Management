@@ -11,6 +11,7 @@ import ClientOnboardingPage from './pages/Onboarding/ClientOnboardingPage.jsx'
 import ClientsPage from './pages/Clients/ClientsPage.jsx'
 import LeadsPage from './pages/Leads/LeadsPage.jsx'
 import ServicesCatalogPage from './pages/Services/ServicesCatalogPage.jsx'
+import ReimbursementsPage from './pages/Reimbursements/ReimbursementsPage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
 import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
 import EmployeeTasksListPage from './pages/EmployeeTasks/EmployeeTasksListPage.jsx'
@@ -60,6 +61,7 @@ function App() {
             <Route path="/employee-dashboard/projects/:id" element={<ProjectsPage />} />
             <Route path="/employee-dashboard/tasks" element={<EmployeeTasksCalendarPage />} />
             <Route path="/employee-dashboard/tasks/list" element={<EmployeeTasksListPage />} />
+            <Route path="/employee-dashboard/reimbursement" element={<ReimbursementsPage />} />
           </Route>
 
           {/* Admin-only routes */}
@@ -82,7 +84,7 @@ function App() {
             <Route path="/quotes" element={<ComingSoonPage />} />
             <Route path="/invoices" element={<ComingSoonPage />} />
             <Route path="/expenses" element={<ComingSoonPage />} />
-            <Route path="/reimbursement" element={<ComingSoonPage />} />
+            <Route path="/reimbursement" element={<ReimbursementsPage />} />
             <Route path="/payments-received" element={<ComingSoonPage />} />
             <Route path="/payroll" element={<ComingSoonPage />} />
             <Route path="/finance-reports" element={<ComingSoonPage />} />

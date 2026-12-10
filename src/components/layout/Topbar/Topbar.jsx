@@ -35,6 +35,9 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
     if (pathname === '/employee-dashboard/leaves') {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Leaves' }]
     }
+    if (pathname === '/employee-dashboard/reimbursement') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Reimbursements' }]
+    }
     if (pathname === '/employee-dashboard/projects') {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Projects' }]
     }
@@ -348,9 +351,8 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                       }}
                     >
                       <span
-                        className={`${styles.notifDot} ${
-                          item.kind === 'leave' ? styles.notifDotLeave : ''
-                        }`}
+                        className={`${styles.notifDot} ${item.kind === 'leave' ? styles.notifDotLeave : ''
+                          }`}
                         aria-hidden="true"
                       />
                       <span className={styles.notifText}>

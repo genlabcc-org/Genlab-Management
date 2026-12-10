@@ -93,6 +93,14 @@ create table if not exists public.deals (
   updated_at timestamptz not null default now()
 );
 
+-- 7d. Reimbursements
+create table if not exists public.reimbursements (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- 7. Personal Tasks (scoped per Firebase Auth uid)
 create table if not exists public.tasks (
   id text primary key,
@@ -128,6 +136,7 @@ alter table public.activity_logs enable row level security;
 alter table public.catalog_items enable row level security;
 alter table public.leads enable row level security;
 alter table public.deals enable row level security;
+alter table public.reimbursements enable row level security;
 alter table public.tasks enable row level security;
 alter table public.leave_requests enable row level security;
 
@@ -135,7 +144,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','reimbursements','tasks']
   loop
     execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
     execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
@@ -160,6 +169,7 @@ grant select, insert, update, delete on table
   public.catalog_items,
   public.leads,
   public.deals,
+  public.reimbursements,
   public.tasks
 to anon, authenticated;
 
@@ -168,7 +178,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','reimbursements','tasks']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);
