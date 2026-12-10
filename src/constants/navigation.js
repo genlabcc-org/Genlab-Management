@@ -38,7 +38,6 @@ export const NAV_ITEMS = [
     children: [
       { id: 'sales-clients-list', label: 'Clients / Customers', path: '/onboarding/client' },
       { id: 'sales-leads', label: 'Leads', path: '/leads' },
-      { id: 'sales-deals', label: 'Deals', path: '/deals' },
       { id: 'sales-services', label: 'Services / Product Catalog', path: '/services' },
       { id: 'sales-quotes', label: 'Quotes / Proposals', path: '/quotes' },
     ],

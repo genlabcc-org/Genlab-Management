@@ -47,21 +47,10 @@ export const ACCESS_PRESETS = [
 
 export const PERMISSIONS_VERSION = 2
 
-/**
- * Automatically grants `'sales-deals'` to pre-v2 permission arrays that had
- * `'sales-leads'` (formerly combined as "Leads & Deals"), unless already
- * migrated (`permissionsVersion >= PERMISSIONS_VERSION`).
- */
-export function normalizePermissions(permissions, permissionsVersion = 0) {
+/** Filters out permission IDs for removed routes while keeping active permissions intact. */
+export function normalizePermissions(permissions) {
   if (!Array.isArray(permissions)) return permissions
-  if (
-    Number(permissionsVersion || 0) < PERMISSIONS_VERSION &&
-    permissions.includes('sales-leads') &&
-    !permissions.includes('sales-deals')
-  ) {
-    return [...permissions, 'sales-deals']
-  }
-  return permissions
+  return permissions.filter((id) => ALL_PERMISSION_IDS.includes(id))
 }
 
 /**
@@ -69,17 +58,17 @@ export function normalizePermissions(permissions, permissionsVersion = 0) {
  * - `null` / `undefined` on an admin means full access (all IDs checked).
  * - `null` / `undefined` on an employee means no admin modules yet (`[]`).
  */
-export function resolvePermissionIds(permissions, accountRole, permissionsVersion = 0) {
-  if (Array.isArray(permissions)) return normalizePermissions(permissions, permissionsVersion)
+export function resolvePermissionIds(permissions, accountRole) {
+  if (Array.isArray(permissions)) return normalizePermissions(permissions)
   return accountRole === 'admin' ? [...ALL_PERMISSION_IDS] : []
 }
 
 /** Short label for the Users & Roles table column. */
-export function summarizePermissions(permissions, accountRole, permissionsVersion = 0) {
+export function summarizePermissions(permissions, accountRole) {
   if (!Array.isArray(permissions)) {
     return accountRole === 'admin' ? 'Full access' : 'Employee portal'
   }
-  const set = new Set(normalizePermissions(permissions, permissionsVersion))
+  const set = new Set(normalizePermissions(permissions))
   if (set.size === 0) {
     return accountRole === 'admin' ? 'No modules' : 'Employee portal'
   }

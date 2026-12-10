@@ -8,18 +8,6 @@ import styles from './ClientOnboardingPage.module.css'
 
 export { FieldRow, InfoTip }
 
-export function CompanyNameCombobox({ emptyMessage, placeholder, ...props }) {
-  return (
-    <SelectOrTypeCombobox
-      {...props}
-      autoComplete="organization"
-      ariaLabel="Saved deal company names"
-      placeholder={placeholder || 'Select from saved deals or enter company name'}
-      emptyMessage={emptyMessage || 'No saved deals yet — type a company name above'}
-    />
-  )
-}
-
 export function DisplayNameCombobox(props) {
   return (
     <SelectOrTypeCombobox

@@ -8,11 +8,10 @@ function LeadsPage() {
   return (
     <CrmRecordsPage
       title="Leads"
-      subtitle="Manage prospective clients, assigned organizations, and contact info."
+      subtitle="Manage prospective clients, assigned organizations, services, and contact info."
       singularLabel="lead"
       pluralLabel="leads"
       includeServiceField
-      includeDealFields={false}
       records={leads}
       loading={loading}
       error={error}
