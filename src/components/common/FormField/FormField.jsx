@@ -740,14 +740,21 @@ export function SelectInput({
                 visibleOptions.map((opt) => {
                   const isActive = String(opt.value) === String(value)
                   const hasAvatar = opt.avatar !== undefined || opt.avatarName
+                  const toneClass = opt.tone ? styles[`selectOptionTone_${opt.tone}`] : ''
                   return (
                     <li key={opt.value} role="option" aria-selected={isActive}>
                       <button
                         type="button"
                         onClick={() => handleSelect(opt.value)}
-                        className={`${styles.selectOption} ${isActive ? styles.selectOptionActive : ''}`}
+                        className={`${styles.selectOption} ${toneClass} ${isActive ? styles.selectOptionActive : ''}`}
                       >
                         <span className={styles.selectOptionLead}>
+                          {opt.tone && (
+                            <span
+                              className={`${styles.selectOptionDot} ${styles[`selectOptionDot_${opt.tone}`]}`}
+                              aria-hidden="true"
+                            />
+                          )}
                           {hasAvatar && (
                             <Avatar
                               name={opt.avatarName || opt.label}

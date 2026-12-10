@@ -41,11 +41,11 @@ import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './TasksPage.module.css'
 
 const STATUS_OPTIONS = [
-  { value: 'todo', label: 'To do' },
-  { value: 'in-progress', label: 'In progress' },
-  { value: 'on-hold', label: 'On hold' },
-  { value: 'done', label: 'Completed' },
-  { value: 'dropped', label: 'Dropped' },
+  { value: 'todo', label: 'To do', tone: 'info' },
+  { value: 'in-progress', label: 'In progress', tone: 'warning' },
+  { value: 'on-hold', label: 'On hold', tone: 'purple' },
+  { value: 'done', label: 'Completed', tone: 'success' },
+  { value: 'dropped', label: 'Dropped', tone: 'danger' },
 ]
 
 const STATUS_FILTER = [{ value: 'all', label: 'All statuses' }, ...STATUS_OPTIONS]

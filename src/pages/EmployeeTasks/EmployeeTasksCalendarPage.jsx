@@ -34,11 +34,11 @@ import styles from './EmployeeTasksCalendarPage.module.css'
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 const STATUS_OPTIONS = [
-  { value: 'todo', label: 'To do' },
-  { value: 'in-progress', label: 'In progress' },
-  { value: 'on-hold', label: 'On hold' },
-  { value: 'done', label: 'Completed' },
-  { value: 'dropped', label: 'Dropped' },
+  { value: 'todo', label: 'To do', tone: 'info' },
+  { value: 'in-progress', label: 'In progress', tone: 'warning' },
+  { value: 'on-hold', label: 'On hold', tone: 'purple' },
+  { value: 'done', label: 'Completed', tone: 'success' },
+  { value: 'dropped', label: 'Dropped', tone: 'danger' },
 ]
 
 const STATUS_LABEL = {

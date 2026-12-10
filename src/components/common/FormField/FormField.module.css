@@ -346,6 +346,108 @@
   color: var(--color-ink);
 }
 
+.selectOptionDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.selectOptionDot_info {
+  background: var(--color-info);
+}
+
+.selectOptionDot_warning {
+  background: var(--color-warning);
+}
+
+.selectOptionDot_purple {
+  background: var(--color-purple);
+}
+
+.selectOptionDot_success {
+  background: var(--color-success);
+}
+
+.selectOptionDot_danger {
+  background: var(--color-danger);
+}
+
+.selectOptionTone_info {
+  color: var(--color-info);
+}
+
+.selectOptionTone_info:hover,
+.selectOptionTone_info.selectOptionActive,
+.selectOptionTone_info.selectOptionActive:hover {
+  background-color: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.selectOptionTone_info .selectCheck {
+  color: var(--color-info);
+}
+
+.selectOptionTone_warning {
+  color: var(--color-warning);
+}
+
+.selectOptionTone_warning:hover,
+.selectOptionTone_warning.selectOptionActive,
+.selectOptionTone_warning.selectOptionActive:hover {
+  background-color: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.selectOptionTone_warning .selectCheck {
+  color: var(--color-warning);
+}
+
+.selectOptionTone_purple {
+  color: var(--color-purple);
+}
+
+.selectOptionTone_purple:hover,
+.selectOptionTone_purple.selectOptionActive,
+.selectOptionTone_purple.selectOptionActive:hover {
+  background-color: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.selectOptionTone_purple .selectCheck {
+  color: var(--color-purple);
+}
+
+.selectOptionTone_success {
+  color: var(--color-success);
+}
+
+.selectOptionTone_success:hover,
+.selectOptionTone_success.selectOptionActive,
+.selectOptionTone_success.selectOptionActive:hover {
+  background-color: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.selectOptionTone_success .selectCheck {
+  color: var(--color-success);
+}
+
+.selectOptionTone_danger {
+  color: var(--color-danger);
+}
+
+.selectOptionTone_danger:hover,
+.selectOptionTone_danger.selectOptionActive,
+.selectOptionTone_danger.selectOptionActive:hover {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.selectOptionTone_danger .selectCheck {
+  color: var(--color-danger);
+}
+
 /* Custom Calendar Date Picker */
 .dateIcon {
   flex-shrink: 0;
