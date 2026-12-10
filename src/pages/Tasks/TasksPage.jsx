@@ -204,7 +204,7 @@ function TasksPage() {
   )
 
   const organizationFilterOptions = useMemo(() => {
-    const opts = [{ value: 'all', label: 'All organizations' }]
+    const opts = [{ value: 'all', label: 'All' }]
     const seenNames = new Set()
     organizations.forEach((org) => {
       opts.push({ value: org.id, label: org.name })
@@ -514,73 +514,44 @@ function TasksPage() {
 
       <section className={styles.card}>
         <div className={styles.toolbar}>
-          <div className={styles.filters}>
-            <SelectInput
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              options={STATUS_FILTER}
-              className={styles.filterSelect}
-            />
-            <SelectInput
-              aria-label="Filter by organization"
-              value={orgFilter}
-              onChange={(e) => handleOrgFilterChange(e.target.value)}
-              options={organizationFilterOptions}
-              className={styles.filterSelect}
-            />
-            <SelectInput
-              aria-label="Filter by employee"
-              value={assigneeFilter}
-              onChange={(e) => setAssigneeFilter(e.target.value)}
-              options={assigneeFilterOptions}
-              searchable
-              searchPlaceholder="Search employee…"
-              className={styles.filterSelect}
-            />
-            <SelectInput
-              aria-label="Filter by project"
-              value={projectFilter}
-              onChange={(e) => setProjectFilter(e.target.value)}
-              options={projectFilterOptions}
-              className={styles.filterSelect}
-            />
-            <SelectInput
-              aria-label="Filter by priority"
-              value={priorityFilter}
-              onChange={(e) => setPriorityFilter(e.target.value)}
-              options={PRIORITY_FILTER}
-              className={styles.filterSelect}
-            />
+          <div className={styles.tabs} role="tablist" aria-label="Filter by organization">
+            {organizationFilterOptions.map((org) => (
+              <button
+                key={org.value}
+                type="button"
+                role="tab"
+                aria-selected={orgFilter === org.value}
+                className={`${styles.tab} ${orgFilter === org.value ? styles.tabActive : ''}`}
+                onClick={() => handleOrgFilterChange(org.value)}
+              >
+                {org.label}
+              </button>
+            ))}
+          </div>
+          <div className={styles.toolbarRight}>
             {hasFilters && (
               <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
-                Clear
+                Clear filters
               </button>
             )}
+            <span className={styles.countMeta}>
+              {filtered.length} {filtered.length === 1 ? 'task' : 'tasks'}
+            </span>
           </div>
-          <span className={styles.countMeta}>
-            {filtered.length} {filtered.length === 1 ? 'task' : 'tasks'}
-          </span>
         </div>
 
         {loading || error ? (
           <DataStatus loading={loading} error={error} rows={5} label="Loading tasks" />
-        ) : filtered.length === 0 ? (
+        ) : tasks.length === 0 ? (
           <div className={styles.empty}>
             <EmptyState
               icon={CheckSquare}
-              title={tasks.length ? 'No matching tasks' : 'No tasks yet'}
-              description={
-                tasks.length
-                  ? 'Try clearing the filters or search keyword.'
-                  : 'Create a task to track work and due dates across your team.'
-              }
+              title="No tasks yet"
+              description="Create a task to track work and due dates across your team."
               action={
-                !tasks.length ? (
-                  <Button icon={Plus} onClick={openCreate}>
-                    New task
-                  </Button>
-                ) : undefined
+                <Button icon={Plus} onClick={openCreate}>
+                  New task
+                </Button>
               }
             />
           </div>
@@ -590,16 +561,68 @@ function TasksPage() {
               <thead>
                 <tr>
                   <th>Task</th>
-                  <th>Project</th>
-                  <th>Assignee</th>
-                  <th>Priority</th>
-                  <th>Status</th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by project"
+                      value={projectFilter}
+                      onChange={(e) => setProjectFilter(e.target.value)}
+                      options={projectFilterOptions}
+                      triggerLabel={projectFilter === 'all' ? 'Project' : undefined}
+                      searchable
+                      searchPlaceholder="Search project…"
+                      className={`${styles.thFilterSelect} ${projectFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by employee"
+                      value={assigneeFilter}
+                      onChange={(e) => setAssigneeFilter(e.target.value)}
+                      options={assigneeFilterOptions}
+                      triggerLabel={assigneeFilter === 'all' ? 'Assignee' : undefined}
+                      hideTriggerAvatar
+                      searchable
+                      searchPlaceholder="Search employee…"
+                      className={`${styles.thFilterSelect} ${assigneeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by priority"
+                      value={priorityFilter}
+                      onChange={(e) => setPriorityFilter(e.target.value)}
+                      options={PRIORITY_FILTER}
+                      triggerLabel={priorityFilter === 'all' ? 'Priority' : undefined}
+                      className={`${styles.thFilterSelect} ${priorityFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by status"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      options={STATUS_FILTER}
+                      triggerLabel={statusFilter === 'all' ? 'Status' : undefined}
+                      className={`${styles.thFilterSelect} ${statusFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
                   <th>Due date</th>
                   <th className={styles.actionsCol} />
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((task) => {
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={CheckSquare}
+                        title="No matching tasks"
+                        description="Try clearing the filters or search keyword."
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((task) => {
                   const status = resolveStatus(task)
                   const isDone = status === 'done'
                   const isClosed = isDone || status === 'dropped'
@@ -728,7 +751,8 @@ function TasksPage() {
                       </td>
                     </tr>
                   )
-                })}
+                })
+                )}
               </tbody>
             </table>
           </div>

@@ -609,6 +609,8 @@ export function SelectInput({
   searchable = false,
   searchPlaceholder = 'Search…',
   prefix = null,
+  triggerLabel,
+  hideTriggerAvatar = false,
   className = '',
   ...rest
 }) {
@@ -695,7 +697,7 @@ export function SelectInput({
       >
         <span className={styles.selectValueWrap}>
           {prefix}
-          {selected && (selected.avatar !== undefined || selected.avatarName) && (
+          {!hideTriggerAvatar && selected && (selected.avatar !== undefined || selected.avatarName) && (
             <Avatar
               name={selected.avatarName || selected.label}
               src={selected.avatar}
@@ -704,7 +706,9 @@ export function SelectInput({
               className={styles.selectAvatar}
             />
           )}
-          <span className={styles.selectValue}>{selected ? selected.label : placeholder}</span>
+          <span className={styles.selectValue}>
+            {triggerLabel !== undefined ? triggerLabel : selected ? selected.label : placeholder}
+          </span>
         </span>
         <ChevronDown
           size={16}

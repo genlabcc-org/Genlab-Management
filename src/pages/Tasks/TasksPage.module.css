@@ -53,21 +53,11 @@
   color: var(--color-white);
 }
 
-.filters {
+.toolbarRight {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.filterSelect {
-  width: 156px;
-}
-
-.filterSelect > button {
-  height: 34px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
+  gap: var(--space-3);
+  margin-left: auto;
 }
 
 .clearFiltersBtn {
@@ -121,11 +111,11 @@
 }
 
 .table th:nth-child(4) {
-  width: 82px;
+  width: 96px;
 }
 
 .table th:nth-child(5) {
-  width: 118px;
+  width: 120px;
 }
 
 .table th:nth-child(6) {
@@ -146,6 +136,62 @@
   padding: 10px 10px;
   border-bottom: 1px solid rgba(20, 20, 20, 0.07);
   white-space: nowrap;
+}
+
+.table th.filterTh {
+  padding: 6px 4px;
+}
+
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+
+.thFilterSelect > button:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface-alt);
+  box-shadow: none;
+}
+
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.thFilterActive > button {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.table td.emptyCell {
+  padding: var(--space-8) var(--space-4);
+  border-bottom: none;
+}
+
+.table tbody tr:hover td.emptyCell {
+  background: transparent;
 }
 
 .table td {
