@@ -45,7 +45,7 @@ const STATUS_LABEL = {
   todo: 'To do',
   'in-progress': 'In progress',
   'on-hold': 'On hold',
-  done: 'Done',
+  done: 'Completed',
   dropped: 'Dropped',
 }
 

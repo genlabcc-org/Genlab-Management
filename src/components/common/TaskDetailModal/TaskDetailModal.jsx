@@ -10,7 +10,7 @@ const STATUS_LABEL = {
   todo: 'To do',
   'in-progress': 'In progress',
   'on-hold': 'On hold',
-  done: 'Done',
+  done: 'Completed',
   dropped: 'Dropped',
 }
 
@@ -136,7 +136,7 @@ function TaskDetailModal({
                 onClick={() => onToggleDone(task)}
                 disabled={busy}
               >
-                {isDone ? 'Mark incomplete' : 'Mark done'}
+                {isDone ? 'Mark incomplete' : 'Mark completed'}
               </Button>
             ) : (
               <Button variant="soft" size="sm" onClick={onClose}>

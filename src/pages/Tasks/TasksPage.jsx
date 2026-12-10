@@ -45,7 +45,7 @@ const STATUS_OPTIONS = [
   { value: 'todo', label: 'To do' },
   { value: 'in-progress', label: 'In progress' },
   { value: 'on-hold', label: 'On hold' },
-  { value: 'done', label: 'Done' },
+  { value: 'done', label: 'Completed' },
   { value: 'dropped', label: 'Dropped' },
 ]
 
