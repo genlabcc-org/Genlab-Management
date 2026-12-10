@@ -32,6 +32,7 @@ import {
   TextInput,
 } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
+import TaskDetailModal from '../../components/common/TaskDetailModal/TaskDetailModal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './EmployeeTasksListPage.module.css'
@@ -97,6 +98,7 @@ function EmployeeTasksListPage() {
   const [query, setQuery] = useState('')
   const [startingId, setStartingId] = useState('')
   const [unassigningId, setUnassigningId] = useState('')
+  const [detailTaskId, setDetailTaskId] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState(() => emptyTaskForm(today))
   const [formError, setFormError] = useState('')
@@ -191,6 +193,7 @@ function EmployeeTasksListPage() {
           title: item.title || 'Untitled',
           date: item.dueDate || item.date || '',
           time: item.dueTime || '',
+          endTime: item.endTime || '',
           status,
           done: Boolean(item.done || status === 'done'),
           priority: item.priority || 'Medium',
@@ -204,6 +207,10 @@ function EmployeeTasksListPage() {
           seenByAssignees: item.seenByAssignees || {},
           isMine,
           isUnassigned: resolved.isUnassigned,
+          assignedByName: item.assignedByName || '',
+          createdByName: item.createdByName || '',
+          createdByRole: item.createdByRole || '',
+          createdAt: item.createdAt || 0,
           notes: item.notes || '',
           dropNote: item.dropNote || '',
         }
@@ -382,6 +389,11 @@ function EmployeeTasksListPage() {
     }
   }
 
+  const detailTask = useMemo(
+    () => (detailTaskId ? teamTasks.find((t) => t.id === detailTaskId) || null : null),
+    [teamTasks, detailTaskId],
+  )
+
   const loading = empLoading || tasksLoading
   const error = empError || tasksError
 
@@ -495,14 +507,21 @@ function EmployeeTasksListPage() {
                   const canClaim = t.isUnassigned && me?.id && !isClosed
 
                   return (
-                    <tr key={t.id} className={isClosed ? styles.rowDone : ''}>
+                    <tr
+                      key={t.id}
+                      className={`${styles.rowClickable} ${isClosed ? styles.rowDone : ''}`}
+                      onClick={() => setDetailTaskId(t.id)}
+                    >
                       <td>
                         <div className={styles.taskCell}>
                           {t.isMine && t.status !== 'dropped' ? (
                             <button
                               type="button"
                               className={`${styles.checkBtn} ${t.done ? styles.checkBtnDone : ''}`}
-                              onClick={() => handleToggleDone(t)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleToggleDone(t)
+                              }}
                               aria-label={t.done ? `Mark "${t.title}" incomplete` : `Complete "${t.title}"`}
                             >
                               {t.done && <Check size={12} strokeWidth={3} />}
@@ -566,7 +585,7 @@ function EmployeeTasksListPage() {
                       <td>
                         <Badge tone={priorityTone(t.priority)}>{t.priority}</Badge>
                       </td>
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         {t.isMine ? (
                           <SelectInput
                             aria-label={`Status for ${t.title}`}
@@ -591,7 +610,7 @@ function EmployeeTasksListPage() {
                           <span className={styles.muted}>—</span>
                         )}
                       </td>
-                      <td className={styles.actionsCol}>
+                      <td className={styles.actionsCol} onClick={(e) => e.stopPropagation()}>
                         {t.isMine && !isClosed && (
                           <button
                             type="button"
@@ -786,6 +805,30 @@ function EmployeeTasksListPage() {
           {dropPrompt?.error && <p className={styles.formError}>{dropPrompt.error}</p>}
         </form>
       </Modal>
+
+      <TaskDetailModal
+        open={Boolean(detailTask)}
+        onClose={() => setDetailTaskId('')}
+        task={detailTask}
+        projectName={detailTask?.projectName || ''}
+        assignees={detailTask?.assignees || []}
+        assigneeNames={detailTask?.assigneeNames || []}
+        currentEmployeeId={me?.id || ''}
+        today={today}
+        canToggleDone={Boolean(detailTask?.isMine)}
+        canClaim={Boolean(
+          detailTask && detailTask.isUnassigned && me?.id && !detailTask.done && detailTask.status !== 'dropped',
+        )}
+        canUnassign={Boolean(
+          detailTask && detailTask.isMine && !detailTask.done && detailTask.status !== 'dropped',
+        )}
+        onToggleDone={handleToggleDone}
+        onClaim={handleStartTask}
+        onUnassign={handleUnassignTask}
+        busy={Boolean(
+          detailTask && (startingId === detailTask.id || unassigningId === detailTask.id),
+        )}
+      />
 
       <Toast message={toast} onClose={clearToast} />
     </div>

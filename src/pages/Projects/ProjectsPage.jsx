@@ -47,6 +47,7 @@ import {
   TextInput,
 } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
+import TaskDetailModal from '../../components/common/TaskDetailModal/TaskDetailModal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './ProjectsPage.module.css'
@@ -498,6 +499,7 @@ function ProjectsPage() {
   const [saving, setSaving] = useState(false)
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [editingTaskId, setEditingTaskId] = useState('')
+  const [detailTaskId, setDetailTaskId] = useState('')
   const [taskForm, setTaskForm] = useState(emptyTaskForm)
   const [taskFormError, setTaskFormError] = useState('')
   const [taskSaving, setTaskSaving] = useState(false)
@@ -1048,11 +1050,21 @@ function ProjectsPage() {
     if (!confirmDeleteTask) return
     try {
       await deleteTask(confirmDeleteTask.id)
+      if (detailTaskId === confirmDeleteTask.id) setDetailTaskId('')
       setToast(`Deleted task "${confirmDeleteTask.title}".`)
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
   }
+
+  const detailTask = useMemo(
+    () => (detailTaskId ? tasks.find((t) => t.id === detailTaskId) || null : null),
+    [tasks, detailTaskId],
+  )
+  const detailTaskAssignees = useMemo(
+    () => (detailTask ? resolveTaskAssignees(detailTask, employees) : null),
+    [detailTask, employees],
+  )
 
   const handleDelete = async () => {
     if (!confirmDelete) return
@@ -1357,7 +1369,11 @@ function ProjectsPage() {
                       const isOverdue = Boolean(dueDate && dueDate < today && !isClosed)
 
                       return (
-                        <tr key={task.id} className={isClosed ? styles.rowDone : ''}>
+                        <tr
+                          key={task.id}
+                          className={`${styles.taskRowClickable} ${isClosed ? styles.rowDone : ''}`}
+                          onClick={() => setDetailTaskId(task.id)}
+                        >
                           <td>
                             <div className={styles.taskCell}>
                               {status === 'dropped' ? (
@@ -1368,7 +1384,10 @@ function ProjectsPage() {
                                 <button
                                   type="button"
                                   className={`${styles.checkBtn} ${isDone ? styles.checkBtnDone : ''}`}
-                                  onClick={() => handleToggleTaskDone(task)}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleToggleTaskDone(task)
+                                  }}
                                   aria-label={
                                     isDone
                                       ? `Mark "${task.title}" incomplete`
@@ -1448,7 +1467,7 @@ function ProjectsPage() {
                               {task.priority || 'Medium'}
                             </Badge>
                           </td>
-                          <td>
+                          <td onClick={(e) => e.stopPropagation()}>
                             {canEditTask ? (
                               <SelectInput
                                 aria-label={`Status for ${task.title}`}
@@ -1476,7 +1495,7 @@ function ProjectsPage() {
                             )}
                           </td>
                           {!isEmployeeRole && (
-                            <td className={styles.actionsCol}>
+                            <td className={styles.actionsCol} onClick={(e) => e.stopPropagation()}>
                               <div className={styles.rowActions}>
                                 <button
                                   type="button"
@@ -2272,6 +2291,24 @@ function ProjectsPage() {
           {dropPrompt?.error && <p className={styles.formError}>{dropPrompt.error}</p>}
         </form>
       </Modal>
+
+      <TaskDetailModal
+        open={Boolean(detailTask)}
+        onClose={() => setDetailTaskId('')}
+        task={detailTask}
+        projectName={selectedProject?.name || detailTask?.projectName || ''}
+        assignees={detailTaskAssignees?.members || []}
+        assigneeNames={detailTaskAssignees?.names || []}
+        currentEmployeeId={me?.id || ''}
+        today={today}
+        canEdit={!isEmployeeRole}
+        canToggleDone={Boolean(
+          detailTask && (!isEmployeeRole || isTaskAssignedToEmployee(detailTask, me, employees)),
+        )}
+        onEdit={openEditTask}
+        onDelete={(t) => setConfirmDeleteTask(t)}
+        onToggleDone={handleToggleTaskDone}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDeleteTask)}

@@ -1,0 +1,241 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.headRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+}
+
+.taskTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  color: var(--color-ink);
+  word-break: break-word;
+}
+
+.strike {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.statusTodo {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.statusProgress {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.statusHold {
+  background: var(--color-purple-soft);
+  color: var(--color-purple);
+}
+
+.statusDone {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.statusDropped {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.metaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.metaFull {
+  grid-column: 1 / -1;
+}
+
+.metaLabel {
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-subtle);
+}
+
+.metaValue {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  min-width: 0;
+}
+
+.metaValue > span {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.metaIcon {
+  margin-top: 3px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.overdue {
+  color: var(--color-danger);
+}
+
+.overdue .metaIcon {
+  color: var(--color-danger);
+}
+
+.muted {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-subtle);
+}
+
+.assigneeList {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.assigneeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+  word-break: break-word;
+}
+
+.chipAvatar {
+  width: 20px !important;
+  height: 20px !important;
+  font-size: 9px !important;
+}
+
+.dropBox {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-danger-soft);
+}
+
+.dropLabel {
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-danger);
+}
+
+.dropText {
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  color: var(--color-ink);
+  white-space: pre-wrap;
+}
+
+.notesBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(20, 20, 20, 0.06);
+}
+
+.notesText {
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.metaFooter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(20, 20, 20, 0.06);
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+
+.footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.footerLeft,
+.footerRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.textBtn {
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.textBtn:hover:not(:disabled) {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.textBtnDanger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.textBtn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}

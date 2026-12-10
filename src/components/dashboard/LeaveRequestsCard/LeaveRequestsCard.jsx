@@ -1,16 +1,15 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Check, X } from 'lucide-react'
+import { CalendarDays, Check, RotateCcw, X } from 'lucide-react'
 import { updateLeaveRequestStatus } from '../../../services/db/leaveRequestsService.js'
-import { saveAttendance } from '../../../services/db/attendanceService.js'
+import { clearLeaveAttendance, saveAttendance } from '../../../services/db/attendanceService.js'
 import { dbErrorMessage } from '../../../utils/dbError.js'
-import { formatDate } from '../../../utils/date.js'
+import { formatDate, toISODate } from '../../../utils/date.js'
 import { errorToast } from '../../../utils/toast.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
-import Button from '../../common/Button/Button.jsx'
 import DataStatus from '../../common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../common/EmptyState/EmptyState.jsx'
-import SectionHeader from '../../common/SectionHeader/SectionHeader.jsx'
+import { SelectInput } from '../../common/FormField/FormField.jsx'
 import styles from './LeaveRequestsCard.module.css'
 
 const STATUS_META = {
@@ -19,6 +18,14 @@ const STATUS_META = {
   rejected: { label: 'Rejected', tone: 'danger' },
   withdrawn: { label: 'Withdrawn', tone: 'neutral' },
 }
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'withdrawn', label: 'Withdrawn' },
+]
 
 function formatPeriod(period) {
   if (!period) return 'Single day'
@@ -44,9 +51,11 @@ function expandDates(startIso, endIso) {
   return dates
 }
 
-function LeaveRequestsCard({ leaves = [], loading, error, employees = [], onNotify }) {
+function LeaveRequestsCard({ leaves = [], loading, error, employees = [], query = '', onNotify }) {
   const [filter, setFilter] = useState('pending') // 'pending' | 'all'
+  const [statusFilter, setStatusFilter] = useState('all')
   const [busyId, setBusyId] = useState(null)
+  const today = toISODate()
 
   const empById = useMemo(
     () => new Map(employees.map((e) => [e.id, e])),
@@ -58,10 +67,25 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], onNoti
     [leaves],
   )
 
-  const visible = useMemo(
-    () => (filter === 'pending' ? leaves.filter((r) => r.status === 'pending') : leaves),
-    [leaves, filter],
-  )
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return leaves
+      .filter((r) => {
+        if (filter === 'pending' && r.status !== 'pending') return false
+        if (filter === 'all' && statusFilter !== 'all' && r.status !== statusFilter) return false
+        if (!q) return true
+        const emp = empById.get(r.employeeId)
+        return [emp?.name, emp?.code, emp?.department, r.leaveType, r.reason, r.status].some((v) =>
+          String(v || '').toLowerCase().includes(q),
+        )
+      })
+      .sort((a, b) => {
+        const aPending = a.status === 'pending' ? 0 : 1
+        const bPending = b.status === 'pending' ? 0 : 1
+        if (aPending !== bPending) return aPending - bPending
+        return Number(b.createdAt || 0) - Number(a.createdAt || 0)
+      })
+  }, [leaves, filter, statusFilter, query, empById])
 
   const handleDecision = async (req, nextStatus) => {
     setBusyId(req.id)
@@ -90,38 +114,64 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], onNoti
     setBusyId(null)
   }
 
+  const handleUndo = async (req) => {
+    if (!req.leaveDate || req.leaveDate < today) return
+    setBusyId(req.id)
+    try {
+      const wasApproved = req.status === 'approved' || req.status === 'accepted'
+      await updateLeaveRequestStatus(req.id, 'pending')
+      if (wasApproved && req.employeeId && req.leaveDate) {
+        const dates = expandDates(req.leaveDate, req.endDate)
+        await Promise.all(dates.map((iso) => clearLeaveAttendance(iso, req.employeeId)))
+      }
+      const emp = empById.get(req.employeeId)
+      onNotify?.(`Reverted ${req.leaveType} for ${emp?.name || 'employee'} back to Pending.`)
+    } catch (err) {
+      onNotify?.(errorToast(dbErrorMessage(err)))
+    }
+    setBusyId(null)
+  }
+
   return (
     <section className={styles.card} aria-label="Leave requests">
-      <SectionHeader
-        title="Leave requests"
-        subtitle={
-          pendingCount > 0
-            ? `${pendingCount} pending approval`
-            : 'All employee leave requests are up to date'
-        }
-        action={
-          <div className={styles.tabs} role="tablist" aria-label="Filter leave requests">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'pending'}
-              onClick={() => setFilter('pending')}
-              className={`${styles.tab} ${filter === 'pending' ? styles.tabActive : ''}`}
-            >
-              Pending ({pendingCount})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'all'}
-              onClick={() => setFilter('all')}
-              className={`${styles.tab} ${filter === 'all' ? styles.tabActive : ''}`}
-            >
-              All ({leaves.length})
-            </button>
-          </div>
-        }
-      />
+      <div className={styles.toolbar}>
+        <div className={styles.tabs} role="tablist" aria-label="Filter leave requests">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'pending'}
+            onClick={() => setFilter('pending')}
+            className={`${styles.tab} ${filter === 'pending' ? styles.tabActive : ''}`}
+          >
+            Pending
+            {pendingCount > 0 && <span className={styles.tabCount}>{pendingCount}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'all'}
+            onClick={() => setFilter('all')}
+            className={`${styles.tab} ${filter === 'all' ? styles.tabActive : ''}`}
+          >
+            All ({leaves.length})
+          </button>
+        </div>
+
+        <div className={styles.toolbarRight}>
+          {filter === 'all' && (
+            <SelectInput
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={STATUS_FILTER_OPTIONS}
+              className={styles.filterSelect}
+            />
+          )}
+          <span className={styles.countMeta}>
+            {visible.length} {visible.length === 1 ? 'request' : 'requests'}
+          </span>
+        </div>
+      </div>
 
       {loading || error ? (
         <DataStatus loading={loading} error={error} label="Loading leave requests" />
@@ -129,67 +179,135 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], onNoti
         <div className={styles.empty}>
           <EmptyState
             icon={CalendarDays}
-            title={filter === 'pending' ? 'No pending leave requests' : 'No leave requests yet'}
+            title={
+              query.trim()
+                ? 'No matching leave requests'
+                : filter === 'pending'
+                  ? 'No pending leave requests'
+                  : 'No leave requests yet'
+            }
             description={
-              filter === 'pending'
-                ? 'New requests submitted by employees will appear here for approval.'
-                : 'Employee leave requests will appear here once submitted.'
+              query.trim()
+                ? 'Try clearing your search or switching tabs.'
+                : filter === 'pending'
+                  ? 'New requests submitted by employees will appear here for approval.'
+                  : 'Employee leave requests will appear here once submitted.'
             }
           />
         </div>
       ) : (
-        <ul className={styles.list}>
-          {visible.map((req) => {
-            const emp = empById.get(req.employeeId)
-            const statusInfo = STATUS_META[req.status] || STATUS_META.pending
-            const dateLabel =
-              req.endDate && req.endDate !== req.leaveDate
-                ? `${formatDate(req.leaveDate)} – ${formatDate(req.endDate)}`
-                : formatDate(req.leaveDate)
-            const isBusy = busyId === req.id
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Leave</th>
+                <th>Dates</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th className={styles.actionsCol} />
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((req) => {
+                const emp = empById.get(req.employeeId)
+                const statusInfo = STATUS_META[req.status] || STATUS_META.pending
+                const dateLabel =
+                  req.endDate && req.endDate !== req.leaveDate
+                    ? `${formatDate(req.leaveDate)} – ${formatDate(req.endDate)}`
+                    : formatDate(req.leaveDate)
+                const isBusy = busyId === req.id
+                const canUndo =
+                  (req.status === 'approved' ||
+                    req.status === 'accepted' ||
+                    req.status === 'rejected') &&
+                  Boolean(req.leaveDate && req.leaveDate >= today)
 
-            return (
-              <li key={req.id} className={styles.row}>
-                <div className={styles.person}>
-                  <Avatar name={emp?.name || 'Employee'} size="sm" src={emp?.photoURL} />
-                  <div className={styles.personText}>
-                    <div className={styles.nameLine}>
-                      <span className={styles.name}>{emp?.name || 'Unknown employee'}</span>
-                      {emp?.code && <span className={styles.code}>{emp.code}</span>}
+                return (
+                  <tr key={req.id}>
+                    <td>
+                      <div className={styles.person}>
+                        <Avatar
+                          name={emp?.name || 'Employee'}
+                          size="sm"
+                          src={emp?.photoURL}
+                          viewable={false}
+                        />
+                        <div className={styles.personText}>
+                          <span className={styles.name}>{emp?.name || 'Unknown employee'}</span>
+                          {(emp?.code || emp?.department) && (
+                            <span className={styles.subMeta}>
+                              {[emp.code, emp.department].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div className={styles.leaveCell}>
+                        <span className={styles.leaveType}>{req.leaveType}</span>
+                        <span className={styles.subMeta}>{formatPeriod(req.leavePeriod)}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className={styles.dateCell}>
+                        <CalendarDays size={12} />
+                        {dateLabel}
+                      </span>
+                    </td>
+                    <td>
+                      {req.reason ? (
+                        <span className={styles.reason} title={req.reason}>
+                          {req.reason}
+                        </span>
+                      ) : (
+                        <span className={styles.muted}>—</span>
+                      )}
+                    </td>
+                    <td>
                       <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge>
-                    </div>
-                    <p className={styles.meta}>
-                      <strong>{req.leaveType}</strong> · {formatPeriod(req.leavePeriod)} · {dateLabel}
-                    </p>
-                    {req.reason && <p className={styles.reason}>{req.reason}</p>}
-                  </div>
-                </div>
-
-                {req.status === 'pending' && (
-                  <div className={styles.actions}>
-                    <Button
-                      size="sm"
-                      icon={Check}
-                      onClick={() => handleDecision(req, 'approved')}
-                      disabled={isBusy}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      icon={X}
-                      onClick={() => handleDecision(req, 'rejected')}
-                      disabled={isBusy}
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+                    </td>
+                    <td className={styles.actionsCol}>
+                      {req.status === 'pending' ? (
+                        <div className={styles.actions}>
+                          <button
+                            type="button"
+                            className={styles.approveBtn}
+                            onClick={() => handleDecision(req, 'approved')}
+                            disabled={isBusy}
+                          >
+                            <Check size={12} strokeWidth={2.5} />
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.rejectBtn}
+                            onClick={() => handleDecision(req, 'rejected')}
+                            disabled={isBusy}
+                          >
+                            <X size={12} strokeWidth={2.5} />
+                            Reject
+                          </button>
+                        </div>
+                      ) : canUndo ? (
+                        <button
+                          type="button"
+                          className={styles.undoBtn}
+                          onClick={() => handleUndo(req)}
+                          disabled={isBusy}
+                          title="Revert back to Pending"
+                        >
+                          <RotateCcw size={12} strokeWidth={2} />
+                          {isBusy ? 'Undoing…' : 'Undo'}
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )

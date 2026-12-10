@@ -83,17 +83,47 @@
 }
 
 .tableWrap {
-  overflow-x: auto;
+  width: 100%;
+  overflow-x: visible;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th:nth-child(1) {
+  width: 26%;
+}
+
+.table th:nth-child(2) {
+  width: 18%;
+}
+
+.table th:nth-child(3) {
+  width: 18%;
+}
+
+.table th:nth-child(4) {
+  width: 82px;
+}
+
+.table th:nth-child(5) {
+  width: 116px;
+}
+
+.table th:nth-child(6) {
+  width: 106px;
+}
+
+.table th:nth-child(7) {
+  width: 112px;
 }
 
 .table th {
   text-align: left;
-  padding: 10px 12px;
+  padding: 10px 10px;
   font-size: 11px;
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
@@ -104,13 +134,22 @@
 }
 
 .table td {
-  padding: 12px;
+  padding: 12px 10px;
   border-bottom: 1px solid rgba(20, 20, 20, 0.05);
   vertical-align: middle;
 }
 
 .table tbody tr:last-child td {
   border-bottom: none;
+}
+
+.rowClickable {
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.rowClickable:hover {
+  background: var(--color-surface-alt);
 }
 
 .rowDone .taskTitle {
@@ -122,7 +161,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  min-width: 220px;
+  min-width: 0;
 }
 
 .checkBtn {
@@ -195,30 +234,50 @@
   font-weight: var(--font-weight-semibold);
   color: var(--color-ink);
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .taskNotes {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dropNoteText {
   font-size: 11px;
   color: var(--color-danger);
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .projectPill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
   padding: 4px 10px;
   border-radius: var(--radius-full);
   background: var(--color-surface-alt);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-ink);
+  overflow: hidden;
+}
+
+.projectPill svg {
+  flex-shrink: 0;
+}
+
+.projectPill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -226,7 +285,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .avatarStack {
@@ -264,6 +324,9 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .statusSelect {

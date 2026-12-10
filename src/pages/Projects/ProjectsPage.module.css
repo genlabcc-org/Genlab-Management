@@ -855,17 +855,43 @@
 }
 
 .tableWrap {
-  overflow-x: auto;
+  width: 100%;
+  overflow-x: visible;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th:nth-child(1) {
+  width: 34%;
+}
+
+.table th:nth-child(2) {
+  width: 22%;
+}
+
+.table th:nth-child(3) {
+  width: 84px;
+}
+
+.table th:nth-child(4) {
+  width: 120px;
+}
+
+.table th:nth-child(5) {
+  width: 110px;
+}
+
+.table th:nth-child(6) {
+  width: 72px;
 }
 
 .table th {
   text-align: left;
-  padding: 10px 12px;
+  padding: 10px 10px;
   font-size: 11px;
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
@@ -876,13 +902,22 @@
 }
 
 .table td {
-  padding: 12px;
+  padding: 12px 10px;
   border-bottom: 1px solid rgba(20, 20, 20, 0.05);
   vertical-align: middle;
 }
 
 .table tbody tr:last-child td {
   border-bottom: none;
+}
+
+.taskRowClickable {
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.taskRowClickable:hover {
+  background: var(--color-surface-alt);
 }
 
 .rowDone .taskTitle {
@@ -894,7 +929,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  min-width: 220px;
+  min-width: 0;
 }
 
 .checkBtn {
@@ -948,6 +983,9 @@
   font-weight: var(--font-weight-semibold);
   color: var(--color-ink);
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .taskNotes {

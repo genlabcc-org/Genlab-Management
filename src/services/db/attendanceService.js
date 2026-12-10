@@ -79,6 +79,17 @@ export async function clearAttendance(date, employeeId) {
   })
 }
 
+/** Removes an attendance row only if it was auto-created by an approved leave request. */
+export async function clearLeaveAttendance(date, employeeId) {
+  const id = attendanceId(date, employeeId)
+  const existing = assertOk(
+    await supabase.from(TABLES.attendance).select('data').eq('id', id).maybeSingle(),
+  )
+  if (!existing || existing.data?.source !== 'leave-request') return
+  assertOk(await supabase.from(TABLES.attendance).delete().eq('id', id))
+  notifyTable(TABLES.attendance)
+}
+
 /** Runs `task` over `items` with at most `limit` running at once. */
 async function forEachLimited(items, limit, task) {
   let index = 0
