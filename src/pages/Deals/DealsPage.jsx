@@ -8,10 +8,11 @@ function DealsPage() {
   return (
     <CrmRecordsPage
       title="Deals"
-      subtitle="Track active deals with contacts, outreach month, and pipeline status."
+      subtitle="Track active deals with services, contacts, contact date, and pipeline status."
       singularLabel="deal"
       pluralLabel="deals"
       nameLabel="Company Name"
+      includeServiceField
       includeDealFields
       records={deals}
       loading={loading}

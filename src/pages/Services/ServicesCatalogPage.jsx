@@ -11,6 +11,7 @@ import {
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import { customerTypeMeta } from '../Onboarding/customerOnboardingConstants.js'
+import { SERVICE_CATEGORIES } from '../../constants/services.js'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
@@ -32,22 +33,6 @@ import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import SearchInput from '../../components/common/SearchInput/SearchInput.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import styles from './ServicesCatalogPage.module.css'
-
-const SERVICE_CATEGORIES = [
-  'Marketing',
-  'Software',
-  'Photoshoot',
-  'Video Production',
-  'Branding & Design',
-  'UI/UX Design',
-  'Web Development',
-  'Mobile App Development',
-  'Social Media Management',
-  'SEO & Content',
-  'Consulting',
-  'Training & Workshop',
-  'Maintenance & Support',
-]
 
 const SERVICE_UNITS = [
   'Hour',

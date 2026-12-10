@@ -118,6 +118,12 @@
   text-underline-offset: 2px;
 }
 
+.monthDatePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
 /* Month & Year Picker */
 .monthTrigger {
   display: flex;
@@ -470,18 +476,20 @@
 .tableLead {
   --label-1: 'Client';
   --label-2: 'Organization';
-  --label-3: 'Primary Contact';
-  --label-4: 'Contacts';
-  --label-5: 'Actions';
+  --label-3: 'Service';
+  --label-4: 'Primary Contact';
+  --label-5: 'Contacts';
+  --label-6: 'Actions';
 }
 
 .tableDeal {
   --label-1: 'Company Name';
   --label-2: 'Organization';
-  --label-3: 'Primary Contact';
-  --label-4: 'Month of Contact';
-  --label-5: 'Status';
-  --label-6: 'Actions';
+  --label-3: 'Service';
+  --label-4: 'Primary Contact';
+  --label-5: 'Month & Date';
+  --label-6: 'Status';
+  --label-7: 'Actions';
 }
 
 .table thead {
@@ -598,6 +606,12 @@
   font-weight: var(--font-weight-medium);
   color: var(--color-ink);
   white-space: nowrap;
+}
+
+.monthDateStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .muted {
@@ -837,6 +851,13 @@
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-muted);
   }
+
+  .table tbody td:nth-child(7)::before {
+    content: var(--label-7) ': ';
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+  }
 }
 
 @media (max-width: 900px) {
@@ -852,7 +873,8 @@
 @media (max-width: 720px) {
   .statsGrid,
   .contactGrid,
-  .detailSummary {
+  .detailSummary,
+  .monthDatePair {
     grid-template-columns: 1fr;
   }
 

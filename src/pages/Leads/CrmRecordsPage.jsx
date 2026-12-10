@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
+import { SERVICE_CATEGORIES } from '../../constants/services.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
@@ -36,8 +37,10 @@ import LeadDetailDialog from './LeadDetailDialog.jsx'
 import MonthYearPicker from './MonthYearPicker.jsx'
 import {
   buildLeadPayload,
+  DATE_PATTERN,
   emptyLeadContact,
   emptyLeadForm,
+  formatContactDate,
   formatYearMonth,
   getCrmRecordName,
   LEAD_STATUSES,
@@ -55,7 +58,9 @@ const STATUS_FILTER_OPTIONS = [
 function fieldIdForErrorKey(key) {
   if (key === 'organizationId') return 'crm-organization'
   if (key === 'clientName') return 'crm-clientName'
+  if (key === 'service') return 'crm-service'
   if (key === 'monthOfContact') return 'crm-month'
+  if (key === 'contactDate') return 'crm-contactDate'
   if (key === 'status') return 'crm-status'
   const match = /^contact(Name|Number|Email)_(\d+)$/.exec(key)
   if (match) {
@@ -72,6 +77,7 @@ function CrmRecordsPage({
   singularLabel,
   pluralLabel,
   nameLabel,
+  includeServiceField = false,
   includeDealFields = false,
   records,
   loading,
@@ -84,13 +90,16 @@ function CrmRecordsPage({
   const tableNameLabel = nameLabel || (includeDealFields ? 'Company Name' : 'Client')
   const { organizations, loading: orgsLoading, error: orgsError } = useOrganizations()
 
-  const [values, setValues] = useState(() => emptyLeadForm({ includeDealFields }))
+  const [values, setValues] = useState(() =>
+    emptyLeadForm({ includeDealFields, includeServiceField }),
+  )
   const [errors, setErrors] = useState({})
   const [editingId, setEditingId] = useState(null)
   const [saving, setSaving] = useState(false)
 
   const [query, setQuery] = useState('')
   const [orgFilter, setOrgFilter] = useState('all')
+  const [serviceFilter, setServiceFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [selectedRecord, setSelectedRecord] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
@@ -125,6 +134,19 @@ function CrmRecordsPage({
       { value: '__unassigned__', label: 'Unassigned' },
     ],
     [organizations],
+  )
+
+  const serviceOptions = useMemo(() => {
+    const custom = records.map((rec) => String(rec.service || '').trim()).filter(Boolean)
+    return [...new Set([...SERVICE_CATEGORIES, ...custom])]
+  }, [records])
+
+  const serviceFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All services' },
+      ...serviceOptions.map((service) => ({ value: service, label: service })),
+    ],
+    [serviceOptions],
   )
 
   const stats = useMemo(() => {
@@ -166,6 +188,9 @@ function CrmRecordsPage({
     const q = query.trim().toLowerCase()
     return records.filter((rec) => {
       if (includeDealFields && statusFilter !== 'all' && rec.status !== statusFilter) return false
+      if (includeServiceField && serviceFilter !== 'all' && (rec.service || '') !== serviceFilter) {
+        return false
+      }
 
       const orgName = resolveOrgName(rec)
       if (orgFilter === '__unassigned__' && orgName) return false
@@ -187,18 +212,75 @@ function CrmRecordsPage({
         c.department,
       ])
       const dealTokens = includeDealFields
-        ? [formatYearMonth(rec.monthOfContact), rec.status]
+        ? [
+            formatYearMonth(rec.monthOfContact),
+            formatContactDate(rec.contactDate),
+            rec.contactDate,
+            rec.status,
+          ]
         : []
-      return [rec.companyName, rec.clientName, orgName, ...dealTokens, ...contactTokens].some((v) =>
-        String(v || '').toLowerCase().includes(q),
-      )
+      const serviceTokens = includeServiceField ? [rec.service] : []
+      return [
+        rec.companyName,
+        rec.clientName,
+        orgName,
+        ...serviceTokens,
+        ...dealTokens,
+        ...contactTokens,
+      ].some((v) => String(v || '').toLowerCase().includes(q))
     })
-  }, [records, query, orgFilter, statusFilter, includeDealFields, resolveOrgName, orgById])
+  }, [
+    records,
+    query,
+    orgFilter,
+    serviceFilter,
+    statusFilter,
+    includeDealFields,
+    includeServiceField,
+    resolveOrgName,
+    orgById,
+  ])
 
   const handleChange = useCallback((event) => {
     const { name, value } = event.target
     setValues((prev) => ({ ...prev, [name]: value }))
     setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
+  }, [])
+
+  const handleMonthChange = useCallback((event) => {
+    const nextMonth = event.target.value
+    setValues((prev) => ({
+      ...prev,
+      monthOfContact: nextMonth,
+      contactDate:
+        prev.contactDate && nextMonth && prev.contactDate.startsWith(nextMonth)
+          ? prev.contactDate
+          : '',
+    }))
+    setErrors((prev) =>
+      prev.monthOfContact || prev.contactDate
+        ? { ...prev, monthOfContact: undefined, contactDate: undefined }
+        : prev,
+    )
+  }, [])
+
+  const handleContactDateChange = useCallback((event) => {
+    const nextDate = event.target.value
+    const nextMonth = DATE_PATTERN.test(nextDate) ? nextDate.slice(0, 7) : ''
+    setValues((prev) => ({
+      ...prev,
+      contactDate: nextDate,
+      ...(nextMonth ? { monthOfContact: nextMonth } : {}),
+    }))
+    setErrors((prev) =>
+      prev.contactDate || (nextMonth && prev.monthOfContact)
+        ? {
+            ...prev,
+            contactDate: undefined,
+            ...(nextMonth ? { monthOfContact: undefined } : {}),
+          }
+        : prev,
+    )
   }, [])
 
   const handleContactChange = useCallback((index, field, value) => {
@@ -233,19 +315,19 @@ function CrmRecordsPage({
   }, [])
 
   const handleReset = useCallback(() => {
-    setValues(emptyLeadForm({ includeDealFields }))
+    setValues(emptyLeadForm({ includeDealFields, includeServiceField }))
     setErrors({})
     setEditingId(null)
-  }, [includeDealFields])
+  }, [includeDealFields, includeServiceField])
 
   const handleEdit = useCallback(
     (rec) => {
       setEditingId(rec.id)
-      setValues(leadToFormValues(rec, { includeDealFields }))
+      setValues(leadToFormValues(rec, { includeDealFields, includeServiceField }))
       setErrors({})
       window.scrollTo({ top: 0, behavior: 'smooth' })
     },
-    [includeDealFields],
+    [includeDealFields, includeServiceField],
   )
 
   const handleSubmit = async (event) => {
@@ -255,6 +337,7 @@ function CrmRecordsPage({
     const nextErrors = validateLeadForm(values, {
       requireOrganization: organizationOptions.length > 0,
       includeDealFields,
+      includeServiceField,
     })
     setErrors(nextErrors)
 
@@ -267,7 +350,10 @@ function CrmRecordsPage({
       return
     }
 
-    const payload = buildLeadPayload(values, organizations, { includeDealFields })
+    const payload = buildLeadPayload(values, organizations, {
+      includeDealFields,
+      includeServiceField,
+    })
     const savedName = getCrmRecordName(payload)
     setSaving(true)
     try {
@@ -300,7 +386,10 @@ function CrmRecordsPage({
   }
 
   const hasFilters = Boolean(
-    query.trim() || orgFilter !== 'all' || (includeDealFields && statusFilter !== 'all'),
+    query.trim() ||
+      orgFilter !== 'all' ||
+      (includeServiceField && serviceFilter !== 'all') ||
+      (includeDealFields && statusFilter !== 'all'),
   )
   const capSingular = singularLabel[0].toUpperCase() + singularLabel.slice(1)
 
@@ -310,7 +399,7 @@ function CrmRecordsPage({
         <ExpandableSearch
           value={query}
           onChange={setQuery}
-          placeholder={`Search ${pluralLabel}, org, contact or email`}
+          placeholder={`Search ${pluralLabel}, org, ${includeServiceField ? 'service, ' : ''}contact or email`}
           label={`Search ${pluralLabel}`}
           width={240}
         />
@@ -325,6 +414,15 @@ function CrmRecordsPage({
             className={styles.topbarSelect}
             aria-label="Filter by organization"
           />
+          {includeServiceField && (
+            <SelectInput
+              value={serviceFilter}
+              onChange={(e) => setServiceFilter(e.target.value)}
+              options={serviceFilterOptions}
+              className={styles.topbarSelect}
+              aria-label="Filter by service"
+            />
+          )}
           {includeDealFields && (
             <SelectInput
               value={statusFilter}
@@ -444,23 +542,60 @@ function CrmRecordsPage({
             />
           </FieldRow>
 
+          {includeServiceField && (
+            <FieldRow
+              label="Service"
+              htmlFor="crm-service"
+              required
+              info={`Select the service category for this ${singularLabel}.`}
+              error={errors.service}
+              errorId="crm-service-error"
+            >
+              <SelectInput
+                id="crm-service"
+                name="service"
+                searchable
+                searchPlaceholder="Search services…"
+                value={values.service}
+                onChange={handleChange}
+                options={serviceOptions}
+                placeholder="Select service"
+                invalid={Boolean(errors.service)}
+                aria-describedby={errors.service ? 'crm-service-error' : undefined}
+              />
+            </FieldRow>
+          )}
+
           {includeDealFields && (
             <>
               <FieldRow
-                label="Month of Contact"
-                htmlFor="crm-month"
+                label="Month & Date"
                 required
-                error={errors.monthOfContact}
+                info="Select the contact month and optional exact contact date."
+                error={errors.monthOfContact || errors.contactDate}
                 errorId="crm-month-error"
+                asFieldset
               >
-                <MonthYearPicker
-                  id="crm-month"
-                  name="monthOfContact"
-                  value={values.monthOfContact}
-                  onChange={handleChange}
-                  invalid={Boolean(errors.monthOfContact)}
-                  errorId="crm-month-error"
-                />
+                <div className={styles.monthDatePair}>
+                  <MonthYearPicker
+                    id="crm-month"
+                    name="monthOfContact"
+                    value={values.monthOfContact}
+                    onChange={handleMonthChange}
+                    invalid={Boolean(errors.monthOfContact)}
+                    errorId="crm-month-error"
+                  />
+                  <TextInput
+                    id="crm-contactDate"
+                    name="contactDate"
+                    type="date"
+                    placeholder="Select contact date"
+                    aria-label="Date of contact"
+                    value={values.contactDate || ''}
+                    onChange={handleContactDateChange}
+                    invalid={Boolean(errors.contactDate)}
+                  />
+                </div>
               </FieldRow>
 
               <FieldRow
@@ -687,6 +822,7 @@ function CrmRecordsPage({
                   onClick={() => {
                     setQuery('')
                     setOrgFilter('all')
+                    setServiceFilter('all')
                     setStatusFilter('all')
                   }}
                 >
@@ -713,10 +849,11 @@ function CrmRecordsPage({
                 <tr>
                   <th scope="col">{tableNameLabel}</th>
                   <th scope="col">Organization</th>
+                  {includeServiceField && <th scope="col">Service</th>}
                   <th scope="col">Primary Contact</th>
                   {includeDealFields ? (
                     <>
-                      <th scope="col">Month of Contact</th>
+                      <th scope="col">Month &amp; Date</th>
                       <th scope="col">Status</th>
                     </>
                   ) : (
@@ -768,6 +905,16 @@ function CrmRecordsPage({
                         />
                       </td>
 
+                      {includeServiceField && (
+                        <td>
+                          {rec.service ? (
+                            <Badge tone="info">{rec.service}</Badge>
+                          ) : (
+                            <span className={styles.muted}>—</span>
+                          )}
+                        </td>
+                      )}
+
                       <td>
                         <div className={styles.contactCol}>
                           <span className={styles.contactName}>{primary.name || '—'}</span>
@@ -798,7 +945,16 @@ function CrmRecordsPage({
                       {includeDealFields ? (
                         <>
                           <td className={styles.monthCell}>
-                            {formatYearMonth(rec.monthOfContact) || rec.monthOfContact || '—'}
+                            {rec.contactDate ? (
+                              <div className={styles.monthDateStack}>
+                                <span>{formatContactDate(rec.contactDate)}</span>
+                                <span className={styles.muted}>
+                                  {formatYearMonth(rec.monthOfContact || rec.contactDate.slice(0, 7))}
+                                </span>
+                              </div>
+                            ) : (
+                              formatYearMonth(rec.monthOfContact) || rec.monthOfContact || '—'
+                            )}
                           </td>
                           <td>
                             <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
@@ -853,6 +1009,7 @@ function CrmRecordsPage({
         organizationName={selectedRecord ? resolveOrgName(selectedRecord) : ''}
         organizations={organizations}
         includeDealFields={includeDealFields}
+        includeServiceField={includeServiceField}
         singularLabel={singularLabel}
         onClose={() => setSelectedRecord(null)}
         onEdit={handleEdit}

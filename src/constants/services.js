@@ -1,0 +1,15 @@
+export const SERVICE_CATEGORIES = [
+  'Marketing',
+  'Software',
+  'Photoshoot',
+  'Video Production',
+  'Branding & Design',
+  'UI/UX Design',
+  'Web Development',
+  'Mobile App Development',
+  'Social Media Management',
+  'SEO & Content',
+  'Consulting',
+  'Training & Workshop',
+  'Maintenance & Support',
+]

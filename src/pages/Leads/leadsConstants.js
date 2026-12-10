@@ -1,3 +1,4 @@
+import { formatDate, toISODate } from '../../utils/date.js'
 import { isValidEmail } from '../../utils/validators.js'
 
 export const LEAD_STATUSES = [
@@ -27,6 +28,7 @@ export const MONTHS_SHORT = [
 
 const PHONE_PATTERN = /^[+\d][\d\s()-]{6,}$/
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+export const DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 
 export function leadStatusMeta(status) {
   return LEAD_STATUSES.find((s) => s.value === status) || LEAD_STATUSES[0]
@@ -47,6 +49,10 @@ export function formatYearMonth(ym) {
   return `${MONTHS_SHORT[Number(month) - 1]} ${year}`
 }
 
+export function formatContactDate(iso) {
+  return DATE_PATTERN.test(iso || '') ? formatDate(iso) : ''
+}
+
 export function emptyLeadContact() {
   return {
     id: crypto.randomUUID(),
@@ -58,22 +64,27 @@ export function emptyLeadContact() {
   }
 }
 
-export function emptyLeadForm({ includeDealFields = false } = {}) {
+export function emptyLeadForm({ includeDealFields = false, includeServiceField = false } = {}) {
   return {
     organizationId: '',
     clientName: '',
+    ...(includeServiceField ? { service: '' } : {}),
     contacts: [emptyLeadContact()],
     ...(includeDealFields
       ? {
           monthOfContact: currentYearMonth(),
+          contactDate: toISODate(),
           status: 'New',
         }
       : {}),
   }
 }
 
-export function leadToFormValues(record, { includeDealFields = false } = {}) {
-  if (!record) return emptyLeadForm({ includeDealFields })
+export function leadToFormValues(
+  record,
+  { includeDealFields = false, includeServiceField = false } = {},
+) {
+  if (!record) return emptyLeadForm({ includeDealFields, includeServiceField })
   const rawContacts =
     Array.isArray(record.contacts) && record.contacts.length
       ? record.contacts
@@ -95,12 +106,16 @@ export function leadToFormValues(record, { includeDealFields = false } = {}) {
   return {
     organizationId: record.organizationId || '',
     clientName: getCrmRecordName(record),
+    ...(includeServiceField ? { service: String(record.service || '').trim() } : {}),
     contacts,
     ...(includeDealFields
       ? {
+          contactDate: DATE_PATTERN.test(record.contactDate || '') ? record.contactDate : '',
           monthOfContact: MONTH_PATTERN.test(record.monthOfContact || '')
             ? record.monthOfContact
-            : currentYearMonth(),
+            : DATE_PATTERN.test(record.contactDate || '')
+              ? record.contactDate.slice(0, 7)
+              : currentYearMonth(),
           status: LEAD_STATUSES.some((s) => s.value === record.status) ? record.status : 'New',
         }
       : {}),
@@ -109,7 +124,7 @@ export function leadToFormValues(record, { includeDealFields = false } = {}) {
 
 export function validateLeadForm(
   values,
-  { requireOrganization = false, includeDealFields = false } = {},
+  { requireOrganization = false, includeDealFields = false, includeServiceField = false } = {},
 ) {
   const errors = {}
 
@@ -119,6 +134,10 @@ export function validateLeadForm(
 
   if (!values.clientName.trim()) {
     errors.clientName = includeDealFields ? 'Company name is required.' : 'Client name is required.'
+  }
+
+  if (includeServiceField && !String(values.service || '').trim()) {
+    errors.service = 'Select a service.'
   }
 
   const primary = values.contacts[0]
@@ -140,6 +159,10 @@ export function validateLeadForm(
       errors.monthOfContact = 'Select month of contact.'
     }
 
+    if (values.contactDate && !DATE_PATTERN.test(values.contactDate)) {
+      errors.contactDate = 'Select a valid contact date.'
+    }
+
     if (!values.status) {
       errors.status = 'Select a deal status.'
     }
@@ -148,7 +171,11 @@ export function validateLeadForm(
   return errors
 }
 
-export function buildLeadPayload(values, organizations = [], { includeDealFields = false } = {}) {
+export function buildLeadPayload(
+  values,
+  organizations = [],
+  { includeDealFields = false, includeServiceField = false } = {},
+) {
   const selectedOrg = organizations.find((o) => o.id === values.organizationId) || null
   const contacts = values.contacts
     .map((c) => ({
@@ -162,10 +189,16 @@ export function buildLeadPayload(values, organizations = [], { includeDealFields
 
   const recordName = values.clientName.trim()
 
+  const cleanContactDate =
+    includeDealFields && DATE_PATTERN.test(values.contactDate || '') ? values.contactDate : ''
+  const cleanMonth =
+    includeDealFields && cleanContactDate ? cleanContactDate.slice(0, 7) : values.monthOfContact
+
   return {
     ...(selectedOrg ? { organizationId: selectedOrg.id, organization: selectedOrg.name } : {}),
     clientName: recordName,
     ...(includeDealFields ? { companyName: recordName } : {}),
+    ...(includeServiceField ? { service: String(values.service || '').trim() } : {}),
     primaryContact: contacts[0] || {
       name: '',
       contactNumber: '',
@@ -176,7 +209,8 @@ export function buildLeadPayload(values, organizations = [], { includeDealFields
     contacts,
     ...(includeDealFields
       ? {
-          monthOfContact: values.monthOfContact,
+          monthOfContact: cleanMonth,
+          contactDate: cleanContactDate,
           status: values.status,
         }
       : {}),

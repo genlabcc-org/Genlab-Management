@@ -11,6 +11,7 @@ function LeadsPage() {
       subtitle="Manage prospective clients, assigned organizations, and contact info."
       singularLabel="lead"
       pluralLabel="leads"
+      includeServiceField
       includeDealFields={false}
       records={leads}
       loading={loading}

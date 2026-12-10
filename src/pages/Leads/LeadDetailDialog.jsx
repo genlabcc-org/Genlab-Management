@@ -4,7 +4,7 @@ import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
 import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
-import { formatYearMonth, leadStatusMeta } from './leadsConstants.js'
+import { formatContactDate, formatYearMonth, leadStatusMeta } from './leadsConstants.js'
 import styles from './LeadsPage.module.css'
 
 function LeadDetailDialog({
@@ -12,6 +12,7 @@ function LeadDetailDialog({
   organizationName,
   organizations = [],
   includeDealFields = false,
+  includeServiceField = false,
   singularLabel = 'lead',
   onClose,
   onEdit,
@@ -78,15 +79,18 @@ function LeadDetailDialog({
               </h1>
               <div className={styles.dialogBadges}>
                 {includeDealFields && <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>}
+                {includeServiceField && lead.service && <Badge tone="info">{lead.service}</Badge>}
                 <OrganizationBadge
                   organizationId={lead.organizationId}
                   organizationName={organizationName}
                   organizations={organizations}
                 />
-                {includeDealFields && lead.monthOfContact && (
+                {includeDealFields && (lead.contactDate || lead.monthOfContact) && (
                   <Badge tone="neutral">
                     <CalendarDays size={12} aria-hidden="true" />
-                    {formatYearMonth(lead.monthOfContact) || lead.monthOfContact}
+                    {formatContactDate(lead.contactDate) ||
+                      formatYearMonth(lead.monthOfContact) ||
+                      lead.monthOfContact}
                   </Badge>
                 )}
               </div>
@@ -110,12 +114,24 @@ function LeadDetailDialog({
                 </span>
                 <p className={styles.detailMetaValue}>{lead.companyName || lead.clientName || '—'}</p>
               </div>
+              {includeServiceField && (
+                <div>
+                  <span className={styles.detailMetaLabel}>Service</span>
+                  <p className={styles.detailMetaValue}>{lead.service || '—'}</p>
+                </div>
+              )}
               {includeDealFields && (
                 <>
                   <div>
                     <span className={styles.detailMetaLabel}>Month of Contact</span>
                     <p className={styles.detailMetaValue}>
                       {formatYearMonth(lead.monthOfContact) || lead.monthOfContact || '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <span className={styles.detailMetaLabel}>Date of Contact</span>
+                    <p className={styles.detailMetaValue}>
+                      {formatContactDate(lead.contactDate) || '—'}
                     </p>
                   </div>
                   <div>
