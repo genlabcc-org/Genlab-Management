@@ -26,7 +26,7 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
       return [{ label: 'Home' }, { label: 'Dashboard' }]
     }
     if (pathname === '/employee-dashboard/attendance') {
-      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Attendance' }]
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Attendance Calendar' }]
     }
     if (pathname === '/employee-dashboard/movement') {
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Movement Register' }]

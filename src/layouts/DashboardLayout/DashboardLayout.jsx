@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import FloatingBot from '../../components/common/FloatingBot/FloatingBot.jsx'
 import MobileBottomNav from '../../components/layout/MobileBottomNav/MobileBottomNav.jsx'
 import Sidebar from '../../components/layout/Sidebar/Sidebar.jsx'
 import Topbar from '../../components/layout/Topbar/Topbar.jsx'
@@ -48,6 +49,7 @@ function DashboardLayout() {
         </div>
       </div>
       {isEmployeeRole && <MobileBottomNav />}
+      <FloatingBot raised={isEmployeeRole} />
     </div>
   )
 }

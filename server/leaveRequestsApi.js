@@ -7,6 +7,47 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body)
+    } catch {
+      return {}
+    }
+  }
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const raw = Buffer.concat(chunks).toString('utf8').trim()
+  if (!raw) return {}
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return {}
+  }
+}
+
+function getTodayIso() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  } catch {
+    return new Date().toISOString().slice(0, 10)
+  }
+}
+
+function expandDates(startIso, endIso) {
+  if (!startIso) return []
+  const end = endIso && endIso >= startIso ? endIso : startIso
+  const dates = []
+  const cur = new Date(`${startIso}T00:00:00Z`)
+  const last = new Date(`${end}T00:00:00Z`)
+  while (cur <= last && dates.length < 60) {
+    dates.push(cur.toISOString().slice(0, 10))
+    cur.setUTCDate(cur.getUTCDate() + 1)
+  }
+  return dates
+}
+
 function getConfig() {
   loadLocalEnv()
   return {
@@ -26,8 +67,8 @@ function getConfig() {
 }
 
 export async function handleLeaveRequests(req, res) {
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET')
+  if (req.method !== 'GET' && req.method !== 'PATCH') {
+    res.setHeader('Allow', 'GET, PATCH')
     return sendJson(res, 405, { error: 'Method not allowed.' })
   }
 
@@ -44,7 +85,7 @@ export async function handleLeaveRequests(req, res) {
   }
 
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
-  if (!token) return sendJson(res, 401, { error: 'Sign in to view leave requests.' })
+  if (!token) return sendJson(res, 401, { error: 'Sign in to manage leave requests.' })
 
   try {
     const identityResponse = await fetch(
@@ -83,10 +124,94 @@ export async function handleLeaveRequests(req, res) {
     }
 
     const [employee] = await employeeResponse.json()
+
+    if (req.method === 'PATCH') {
+      if (!employee?.id) {
+        return sendJson(res, 403, { error: 'No employee profile is linked to your account.' })
+      }
+      const body = await readJsonBody(req)
+      const url = new URL(req.url, 'http://localhost')
+      const requestId = String(body?.id || url.searchParams.get('id') || '').trim()
+      if (!requestId) {
+        return sendJson(res, 400, { error: 'Leave request ID is required.' })
+      }
+
+      const checkParams = new URLSearchParams({
+        select: 'id,status,leave_date,end_date',
+        id: `eq.${requestId}`,
+        employee_id: `eq.${employee.id}`,
+        limit: '1',
+      })
+      const checkResponse = await fetch(
+        `${supabaseUrl}/rest/v1/leave_requests?${checkParams.toString()}`,
+        { headers },
+      )
+      if (!checkResponse.ok) {
+        return sendJson(res, 502, { error: 'Could not verify the leave request.' })
+      }
+      const [existing] = await checkResponse.json()
+      if (!existing) {
+        return sendJson(res, 404, { error: 'Leave request not found.' })
+      }
+      const curStatus = String(existing.status || '').toLowerCase()
+      const todayIso = getTodayIso()
+      const isPending = curStatus === 'pending'
+      const isApproved = curStatus === 'approved' || curStatus === 'accepted'
+      const isUpcomingApproved = isApproved && Boolean(existing.leave_date && existing.leave_date > todayIso)
+
+      if (!isPending && !isUpcomingApproved) {
+        return sendJson(res, 400, {
+          error: isApproved
+            ? 'Approved leave cannot be withdrawn on or after its start date.'
+            : 'Only pending or upcoming approved leave requests can be withdrawn.',
+        })
+      }
+
+      const updateParams = new URLSearchParams({
+        id: `eq.${requestId}`,
+        employee_id: `eq.${employee.id}`,
+        status: `eq.${curStatus}`,
+      })
+      const updateResponse = await fetch(
+        `${supabaseUrl}/rest/v1/leave_requests?${updateParams.toString()}`,
+        {
+          method: 'PATCH',
+          headers: {
+            ...headers,
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation',
+          },
+          body: JSON.stringify({ status: 'withdrawn' }),
+        },
+      )
+      if (!updateResponse.ok) {
+        return sendJson(res, 502, { error: 'Could not withdraw the leave request.' })
+      }
+      const updated = await updateResponse.json()
+
+      if (isUpcomingApproved && existing.leave_date) {
+        const dates = expandDates(existing.leave_date, existing.end_date)
+        await Promise.allSettled(
+          dates.map((iso) => {
+            const delParams = new URLSearchParams({
+              id: `eq.${iso}_${employee.id}`,
+              'data->>source': 'eq.leave-request',
+            })
+            return fetch(`${supabaseUrl}/rest/v1/attendance?${delParams.toString()}`, {
+              method: 'DELETE',
+              headers,
+            })
+          }),
+        )
+      }
+
+      return sendJson(res, 200, { request: updated?.[0] || { id: requestId, status: 'withdrawn' } })
+    }
+
     if (!employee?.id) return sendJson(res, 200, { requests: [] })
 
     const leaveParams = new URLSearchParams({
-      select: 'id,created_at,leave_type,leave_period,leave_date,end_date,status',
+      select: 'id,created_at,leave_type,leave_period,leave_date,end_date,reason,status',
       employee_id: `eq.${employee.id}`,
       order: 'created_at.desc',
     })

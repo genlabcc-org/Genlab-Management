@@ -35,7 +35,15 @@
 
 /* Header */
 .grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   background: var(--color-surface-alt);
+}
+
+.grid thead .stickyNo,
+.grid thead .stickyEmp {
+  z-index: 4;
 }
 
 .headCell {
@@ -221,59 +229,4 @@ button.empty:hover {
   text-align: center !important;
   font-weight: var(--font-weight-bold);
   color: var(--color-ink);
-}
-
-/* Footer */
-.footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-alt);
-}
-
-.showing {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
-.pager {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.pageBtn {
-  display: inline-grid;
-  place-items: center;
-  min-width: 36px;
-  height: 36px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-  transition: background var(--transition);
-}
-
-.pageBtn:hover:not(:disabled) {
-  background: var(--color-surface-hover);
-}
-
-.pageBtn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.pageActive,
-.pageActive:hover:not(:disabled) {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-.gap {
-  color: var(--color-text-muted);
 }

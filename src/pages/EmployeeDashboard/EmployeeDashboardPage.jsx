@@ -16,9 +16,13 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useEmployeeTaskNotifications } from '../../hooks/useEmployeeTaskNotifications.js'
-import { createLeaveRequest, getMyLeaveRequests } from '../../services/db/leaveRequestsService.js'
-import Button from '../../components/common/Button/Button.jsx'
+import {
+  createLeaveRequest,
+  getMyLeaveRequests,
+  withdrawMyLeaveRequest,
+} from '../../services/db/leaveRequestsService.js'
 import Badge from '../../components/common/Badge/Badge.jsx'
+import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
@@ -26,6 +30,7 @@ import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeave
 import { ATTENDANCE_STATUSES, statusMeta } from '../../constants/attendance.js'
 import { formatDate, formatDuration, formatTime12h, minutesBetween, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
+import { errorToast } from '../../utils/toast.js'
 import styles from './EmployeeDashboardPage.module.css'
 
 const DASHBOARD_ITEMS = [
@@ -59,6 +64,8 @@ function EmployeeDashboardPage() {
   const [toast, setToast] = useState('')
   const [employeeLeaveRequests, setEmployeeLeaveRequests] = useState([])
   const [leaveRequestsError, setLeaveRequestsError] = useState('')
+  const [withdrawingId, setWithdrawingId] = useState('')
+  const [confirmWithdraw, setConfirmWithdraw] = useState(null)
   const [selectedDate, setSelectedDate] = useState(toISODate)
   const [visibleMonth, setVisibleMonth] = useState(() => {
     const now = new Date()
@@ -156,23 +163,24 @@ function EmployeeDashboardPage() {
     await refreshLeaveRequests()
   }
 
+  const handleWithdrawLeave = async () => {
+    if (!confirmWithdraw || withdrawingId) return
+    const target = confirmWithdraw
+    setWithdrawingId(target.id)
+    try {
+      await withdrawMyLeaveRequest(target.id)
+      await refreshLeaveRequests()
+      setToast(`Withdrew ${target.leaveType} request.`)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    } finally {
+      setWithdrawingId('')
+    }
+  }
+
   return (
     <div className={`${styles.page} ${showCalendar ? styles.attendancePage : ''}`}>
       {showCalendar ? (
-        <>
-          <PageHeader
-            title="Attendance calendar"
-            subtitle={`Select a date for ${employeeName}.`}
-            actions={
-              <Button
-                variant="surface"
-                icon={ChevronLeft}
-                onClick={() => navigate('/employee-dashboard')}
-              >
-                Dashboard
-              </Button>
-            }
-          />
           <section className={styles.calCard} aria-label="Attendance calendar">
             {employeesLoading || attendanceLoading || employeesError || attendanceError ? (
               <DataStatus
@@ -307,82 +315,76 @@ function EmployeeDashboardPage() {
               </>
             )}
           </section>
-        </>
       ) : showLeaves ? (
-        <>
-          <PageHeader
-            title="Leaves"
-            subtitle={`Submit a leave request for ${employeeName}.`}
-            actions={
-              <Button
-                variant="surface"
-                icon={ChevronLeft}
-                onClick={() => navigate('/employee-dashboard')}
-              >
-                Dashboard
-              </Button>
-            }
+        <div className={styles.leavesLayout}>
+          <CreateLeaveForm
+            onCancel={() => navigate('/employee-dashboard')}
+            onSave={handleLeaveSave}
           />
-          <div className={styles.leavesLayout}>
-            <CreateLeaveForm
-              onCancel={() => navigate('/employee-dashboard')}
-              onSave={handleLeaveSave}
-            />
-            {(employeeLeaveRequests.length > 0 || leaveRequestsError) && (
-              <aside className={styles.leaveNotice} aria-labelledby="leave-notice-title">
-                <header className={styles.leaveNoticeHeader}>
-                  <span className={styles.leaveNoticeIcon} aria-hidden="true">
-                    <CalendarCheck size={18} />
-                  </span>
-                  <div className={styles.leaveNoticeTitle}>
-                    <p className={styles.leaveNoticeEyebrow}>Your submissions</p>
-                    <h2 id="leave-notice-title">Leave requests</h2>
-                  </div>
-                </header>
-                {leaveRequestsError && (
-                  <p className={styles.leaveNoticeError} role="alert">
-                    {leaveRequestsError}
-                  </p>
+          {(employeeLeaveRequests.length > 0 || leaveRequestsError) && (
+            <aside className={styles.leaveNotice} aria-labelledby="leave-notice-title">
+              <header className={styles.leaveNoticeHeader}>
+                <h2 id="leave-notice-title" className={styles.leaveNoticeHeading}>
+                  My leaves
+                </h2>
+                {employeeLeaveRequests.length > 0 && (
+                  <span className={styles.leaveNoticeCount}>{employeeLeaveRequests.length}</span>
                 )}
-                <div className={styles.leaveNoticeList}>
-                  {employeeLeaveRequests.map((request) => {
-                    const accepted = ['approved', 'accepted'].includes(request.status)
-                    const statusLabel = accepted
-                      ? 'Accepted'
-                      : request.status.charAt(0).toUpperCase() + request.status.slice(1)
-                    const statusTone =
-                      request.status === 'pending'
-                        ? 'warning'
-                        : accepted
-                          ? 'success'
-                          : request.status === 'rejected'
-                            ? 'danger'
-                            : 'neutral'
-                    return (
-                      <div key={request.id} className={styles.leaveNoticeDetails}>
-                        <div className={styles.leaveNoticeField}>
-                          <span>Request for</span>
-                          <strong>{request.leaveType}</strong>
-                        </div>
-                        <div className={styles.leaveNoticeField}>
-                          <span>Date</span>
-                          <strong>
-                            {formatDate(request.leaveDate)}
-                            {request.endDate && ` – ${formatDate(request.endDate)}`}
-                          </strong>
-                        </div>
-                        <div className={styles.leaveNoticeField}>
-                          <span>Status</span>
-                          <Badge tone={statusTone}>{statusLabel}</Badge>
-                        </div>
+              </header>
+              {leaveRequestsError && (
+                <p className={styles.leaveNoticeError} role="alert">
+                  {leaveRequestsError}
+                </p>
+              )}
+              <ul className={styles.leaveNoticeList}>
+                {employeeLeaveRequests.map((request) => {
+                  const accepted = ['approved', 'accepted'].includes(request.status)
+                  const canWithdraw =
+                    request.status === 'pending' ||
+                    (accepted && Boolean(request.leaveDate && request.leaveDate > todayIso))
+                  const statusLabel = accepted
+                    ? 'Accepted'
+                    : request.status.charAt(0).toUpperCase() + request.status.slice(1)
+                  const statusTone =
+                    request.status === 'pending'
+                      ? 'warning'
+                      : accepted
+                        ? 'success'
+                        : request.status === 'rejected'
+                          ? 'danger'
+                          : 'neutral'
+                  return (
+                    <li key={request.id} className={styles.leaveRow}>
+                      <div className={styles.leaveRowMain}>
+                        <span className={styles.leaveRowType}>{request.leaveType}</span>
+                        <span className={styles.leaveRowDate}>
+                          {formatDate(request.leaveDate)}
+                          {request.endDate && ` – ${formatDate(request.endDate)}`}
+                        </span>
+                        {request.reason && (
+                          <span className={styles.leaveRowReason}>{request.reason}</span>
+                        )}
                       </div>
-                    )
-                  })}
-                </div>
-              </aside>
-            )}
-          </div>
-        </>
+                      <div className={styles.leaveRowRight}>
+                        <Badge tone={statusTone}>{statusLabel}</Badge>
+                        {canWithdraw && (
+                          <button
+                            type="button"
+                            className={styles.withdrawBtn}
+                            onClick={() => setConfirmWithdraw(request)}
+                            disabled={withdrawingId === request.id}
+                          >
+                            {withdrawingId === request.id ? 'Withdrawing…' : 'Withdraw'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </aside>
+          )}
+        </div>
       ) : (
         <>
           <PageHeader
@@ -488,6 +490,21 @@ function EmployeeDashboardPage() {
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={Boolean(confirmWithdraw)}
+        onClose={() => setConfirmWithdraw(null)}
+        onConfirm={handleWithdrawLeave}
+        title="Withdraw leave request"
+        message={
+          confirmWithdraw
+            ? ['approved', 'accepted'].includes(confirmWithdraw.status)
+              ? `Withdraw your approved ${confirmWithdraw.leaveType} for ${formatDate(confirmWithdraw.leaveDate)}${confirmWithdraw.endDate ? ` – ${formatDate(confirmWithdraw.endDate)}` : ''}? Any pre-marked leave attendance for those dates will also be cleared.`
+              : `Withdraw your ${confirmWithdraw.leaveType} request for ${formatDate(confirmWithdraw.leaveDate)}${confirmWithdraw.endDate ? ` – ${formatDate(confirmWithdraw.endDate)}` : ''}?`
+            : ''
+        }
+        confirmLabel="Withdraw"
+        variant="danger"
+      />
       <Toast message={toast} onClose={clearToast} />
     </div>
   )

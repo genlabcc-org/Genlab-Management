@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ATTENDED, statusMeta } from '../../../constants/attendance.js'
 import { statusTone } from '../../../constants/employees.js'
 import { formatTime12h, toISODate } from '../../../utils/date.js'
@@ -8,7 +7,6 @@ import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
 import styles from './MonthlyAttendanceGrid.module.css'
 
-const PAGE_SIZE = 10
 const pad = (n) => String(n).padStart(2, '0')
 
 /** Every day of a 'YYYY-MM' month as { iso, day, weekday, isSunday }. */
@@ -24,16 +22,6 @@ function daysOfMonth(month) {
       isSunday: date.getDay() === 0,
     }
   })
-}
-
-/** Page numbers with gaps: 1 2 3 4 5 … 15 */
-function pageList(current, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
-  const pages = new Set([1, total, current - 1, current, current + 1])
-  if (current <= 4) [2, 3, 4, 5].forEach((p) => pages.add(p))
-  if (current >= total - 3) [total - 4, total - 3, total - 2, total - 1].forEach((p) => pages.add(p))
-  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b)
-  return sorted.flatMap((p, i) => (i && p - sorted[i - 1] > 1 ? ['gap' + p, p] : [p]))
 }
 
 /** What one day cell shows: { label, tone, title }. */
@@ -54,7 +42,6 @@ function cellFor(emp, day, rec, today) {
 function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
   const days = useMemo(() => daysOfMonth(month), [month])
   const today = toISODate()
-  const [page, setPage] = useState(1)
 
   // employeeId -> date -> record, for this month only.
   const byEmployee = useMemo(() => {
@@ -65,11 +52,6 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
     })
     return map
   }, [allRecords, month])
-
-  const pageCount = Math.max(1, Math.ceil(employees.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pageCount)
-  const start = (currentPage - 1) * PAGE_SIZE
-  const rows = employees.slice(start, start + PAGE_SIZE)
 
   return (
     <div className={styles.wrap}>
@@ -96,14 +78,14 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((emp, index) => {
+            {employees.map((emp, index) => {
               const recs = byEmployee[emp.id] || {}
               const attended = Object.values(recs).filter((r) => ATTENDED.includes(r.status)).length
               const empStatus = emp.status === 'Inactive' ? 'Ex-Employee' : emp.status || 'Active'
               return (
                 <tr key={emp.id}>
                   <td className={styles.stickyNo}>
-                    <span className={styles.rowNo}>{start + index + 1}</span>
+                    <span className={styles.rowNo}>{index + 1}</span>
                   </td>
                   <td className={styles.stickyEmp}>
                     <Link to={`/employees/${emp.id}`} className={styles.person}>
@@ -153,52 +135,6 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
             })}
           </tbody>
         </table>
-      </div>
-
-      <div className={styles.footer}>
-        <p className={styles.showing}>
-          Showing {employees.length ? start + 1 : 0}-{start + rows.length} of {employees.length} employee
-          {employees.length === 1 ? '' : 's'}
-        </p>
-        {pageCount > 1 && (
-          <nav className={styles.pager} aria-label="Pages">
-            <button
-              type="button"
-              className={styles.pageBtn}
-              onClick={() => setPage(currentPage - 1)}
-              disabled={currentPage === 1}
-              aria-label="Previous page"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            {pageList(currentPage, pageCount).map((p) =>
-              typeof p === 'string' ? (
-                <span key={p} className={styles.gap}>
-                  …
-                </span>
-              ) : (
-                <button
-                  key={p}
-                  type="button"
-                  className={`${styles.pageBtn} ${p === currentPage ? styles.pageActive : ''}`}
-                  onClick={() => setPage(p)}
-                  aria-current={p === currentPage ? 'page' : undefined}
-                >
-                  {p}
-                </button>
-              ),
-            )}
-            <button
-              type="button"
-              className={styles.pageBtn}
-              onClick={() => setPage(currentPage + 1)}
-              disabled={currentPage === pageCount}
-              aria-label="Next page"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </nav>
-        )}
       </div>
     </div>
   )

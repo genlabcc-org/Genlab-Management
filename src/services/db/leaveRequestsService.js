@@ -78,3 +78,31 @@ export async function updateLeaveRequestStatus(id, status) {
   )
   notifyTable(TABLES.leaveRequests)
 }
+
+export async function withdrawMyLeaveRequest(id) {
+  const firebaseUser = auth.currentUser
+  if (!firebaseUser) {
+    const error = new Error('Your session has expired. Please sign in again.')
+    error.code = 'unauthenticated'
+    throw error
+  }
+
+  const token = await firebaseUser.getIdToken()
+  const response = await fetch('/api/leave-requests', {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ id }),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(result.error || 'Could not withdraw leave request.')
+    error.code = response.status === 401 ? 'unauthenticated' : 'leave-request-withdraw-failed'
+    throw error
+  }
+  notifyTable(TABLES.leaveRequests)
+  notifyTable(TABLES.attendance)
+  return normalizeLeaveRequest(result.request)
+}
