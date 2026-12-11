@@ -4,11 +4,7 @@ import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeCatalogItems } from '../services/db/catalogService.js'
 import { subscribeLeads } from '../services/db/leadsService.js'
-<<<<<<< Updated upstream
-=======
-import { subscribeDeals } from '../services/db/dealsService.js'
 import { subscribeReimbursements } from '../services/db/reimbursementsService.js'
->>>>>>> Stashed changes
 import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { subscribeAllMovements, subscribeEmployeeMovements } from '../services/db/movementService.js'
@@ -41,21 +37,12 @@ export function useLeads() {
   return { leads, loading, error }
 }
 
-<<<<<<< Updated upstream
-=======
-export function useDeals() {
-  const { data, loading, error } = useSubscription(subscribeDeals)
-  const deals = useMemo(() => [...data].sort(byNewest), [data])
-  return { deals, loading, error }
-}
-
 export function useReimbursements() {
   const { data, loading, error } = useSubscription(subscribeReimbursements)
   const reimbursements = useMemo(() => [...data].sort(byNewest), [data])
   return { reimbursements, loading, error }
 }
 
->>>>>>> Stashed changes
 export function useLeaveRequests() {
   const { data, loading, error } = useSubscription(subscribeLeaveRequests)
   const leaves = useMemo(() => [...data].sort(byNewest), [data])

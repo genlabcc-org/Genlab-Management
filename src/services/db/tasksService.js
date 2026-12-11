@@ -24,6 +24,93 @@ export function subscribeAllTasks(onData, onError) {
   return subscribeTable(TABLES.tasks, { onData, onError })
 }
 
+const isTaskDropped = (task) => {
+  const raw = String(task?.status || '').trim().toLowerCase()
+  return raw === 'dropped' || raw === 'drop' || raw === 'cancelled' || raw === 'canceled'
+}
+
+const isTaskCompleted = (task) => {
+  if (isTaskDropped(task)) return false
+  const raw = String(task?.status || '').trim().toLowerCase()
+  return Boolean(task?.done) || raw === 'done' || raw === 'completed' || raw === 'complete'
+}
+
+/**
+ * Keeps a project's status & progress synced with its tasks:
+ *  - When all active (non-dropped) tasks are completed, automatically marks the project Completed (100%).
+ *  - When a Completed project receives a new open task or has a task reopened, moves it back to Active.
+ *  - Leaves Dropped projects untouched.
+ */
+async function syncProjectCompletion(projectId) {
+  const cleanProjectId = String(projectId || '').trim()
+  if (!cleanProjectId) return
+
+  try {
+    const projectRow = assertOk(
+      await supabase
+        .from(TABLES.projects)
+        .select('data')
+        .eq('id', cleanProjectId)
+        .maybeSingle(),
+    )
+    if (!projectRow?.data) return
+
+    const project = projectRow.data
+    const currentStatus = project.status || 'Active'
+    if (currentStatus === 'Dropped') return
+
+    const projNameKey = String(project.name || '').trim().toLowerCase()
+    const taskRows = assertOk(await supabase.from(TABLES.tasks).select('data')) || []
+    const activeTasks = taskRows
+      .map((row) => row?.data)
+      .filter((d) => {
+        if (!d || d.kind === 'event' || isTaskDropped(d)) return false
+        if (d.projectId === cleanProjectId) return true
+        return Boolean(
+          !d.projectId &&
+            projNameKey &&
+            String(d.projectName || '').trim().toLowerCase() === projNameKey,
+        )
+      })
+
+    if (activeTasks.length === 0) return
+
+    const doneCount = activeTasks.filter(isTaskCompleted).length
+    const progress = Math.round((doneCount / activeTasks.length) * 100)
+    const allDone = doneCount === activeTasks.length
+
+    if (allDone && currentStatus !== 'Completed') {
+      await patchRow(TABLES.projects, cleanProjectId, {
+        status: 'Completed',
+        progress: 100,
+      })
+      logActivity({
+        action: 'Auto-completed project',
+        module: 'Projects',
+        target: project.name || cleanProjectId,
+        details: `All ${activeTasks.length} ${activeTasks.length === 1 ? 'task' : 'tasks'} completed`,
+        tone: 'success',
+      })
+    } else if (!allDone && currentStatus === 'Completed') {
+      await patchRow(TABLES.projects, cleanProjectId, {
+        status: 'Active',
+        progress,
+      })
+      logActivity({
+        action: 'Reopened project',
+        module: 'Projects',
+        target: project.name || cleanProjectId,
+        details: `${doneCount}/${activeTasks.length} tasks completed`,
+        tone: 'info',
+      })
+    } else if (Number(project.progress || 0) !== progress) {
+      await patchRow(TABLES.projects, cleanProjectId, { progress })
+    }
+  } catch {
+    // Non-blocking: task save already succeeded.
+  }
+}
+
 export async function createTask(data) {
   const id = crypto.randomUUID()
   const ownerUid = auth.currentUser?.uid || ''
@@ -54,11 +141,38 @@ export async function createTask(data) {
     details: [task.dueDate || task.date, task.projectName].filter(Boolean).join(' · '),
     tone: 'success',
   })
+  if (task.projectId && task.kind !== 'event') {
+    await syncProjectCompletion(task.projectId)
+  }
   return { ...task, id }
 }
 
 export async function updateTask(id, patch) {
-  await patchRow(TABLES.tasks, id, patch)
+  const affectsCompletion =
+    patch.status !== undefined ||
+    patch.done !== undefined ||
+    patch.projectId !== undefined ||
+    patch.kind !== undefined
+
+  let prevProjectId = ''
+  if (affectsCompletion && patch.projectId !== undefined) {
+    const { data: existingRow } = await supabase
+      .from(TABLES.tasks)
+      .select('data')
+      .eq('id', id)
+      .maybeSingle()
+    prevProjectId = String(existingRow?.data?.projectId || '').trim()
+  }
+
+  const updated = await patchRow(TABLES.tasks, id, patch)
+
+  if (affectsCompletion) {
+    const nextProjectId = String(updated?.projectId || '').trim()
+    const projectIds = [...new Set([prevProjectId, nextProjectId].filter(Boolean))]
+    for (const pid of projectIds) {
+      await syncProjectCompletion(pid)
+    }
+  }
 }
 
 /**
@@ -202,6 +316,9 @@ export async function unassignTask(id, employeeOrName = '') {
     details: [empName, updated?.projectName].filter(Boolean).join(' · '),
     tone: 'neutral',
   })
+  if (isNowUnassigned && updated?.projectId && updated?.kind !== 'event') {
+    await syncProjectCompletion(updated.projectId)
+  }
   return { updated, isNowUnassigned }
 }
 
@@ -220,4 +337,7 @@ export async function deleteTask(id) {
     target: item?.title || id,
     tone: 'danger',
   })
+  if (item?.projectId && item?.kind !== 'event') {
+    await syncProjectCompletion(item.projectId)
+  }
 }

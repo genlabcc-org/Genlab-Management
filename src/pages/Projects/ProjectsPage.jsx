@@ -52,19 +52,25 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './ProjectsPage.module.css'
 
-const STATUS_OPTIONS = ['Planning', 'Active', 'On hold', 'Completed', 'Dropped']
+const STATUS_OPTIONS = [
+  { value: 'Planning', label: 'Planning', tone: 'info' },
+  { value: 'Active', label: 'Active', tone: 'success' },
+  { value: 'On hold', label: 'On hold', tone: 'warning' },
+  { value: 'Completed', label: 'Completed', tone: 'purple' },
+  { value: 'Dropped', label: 'Dropped', tone: 'danger' },
+]
 const STATUS_FILTER_OPTIONS = [
   { value: 'All', label: 'All statuses' },
-  { value: 'Active', label: 'Active' },
-  { value: 'Planning', label: 'Planning' },
-  { value: 'On hold', label: 'On hold' },
-  { value: 'Completed', label: 'Completed' },
-  { value: 'Dropped', label: 'Dropped' },
+  ...STATUS_OPTIONS,
 ]
-const PRIORITY_OPTIONS = ['High', 'Medium', 'Low']
+const PRIORITY_OPTIONS = [
+  { value: 'High', label: 'High', tone: 'danger' },
+  { value: 'Medium', label: 'Medium', tone: 'warning' },
+  { value: 'Low', label: 'Low' },
+]
 const PRIORITY_FILTER_OPTIONS = [
   { value: 'all', label: 'All priorities' },
-  ...PRIORITY_OPTIONS.map((p) => ({ value: p, label: p })),
+  ...PRIORITY_OPTIONS,
 ]
 
 const TASK_STATUS_OPTIONS = [
@@ -136,7 +142,7 @@ const statusTone = (status) => {
   if (status === 'Planning') return 'info'
   if (status === 'On hold') return 'warning'
   if (status === 'Dropped') return 'danger'
-  if (status === 'Completed') return 'neutral'
+  if (status === 'Completed') return 'purple'
   return 'neutral'
 }
 
@@ -671,10 +677,12 @@ function ProjectsPage() {
   const taskStatsByProject = useMemo(() => {
     const map = new Map()
     tasks.forEach((t) => {
-      if (!t.projectId) return
+      if (!t.projectId || t.kind === 'event') return
+      const status = resolveTaskStatus(t)
+      if (status === 'dropped') return
       const cur = map.get(t.projectId) || { total: 0, done: 0 }
       cur.total += 1
-      if (t.done || t.status === 'done') cur.done += 1
+      if (t.done || status === 'done') cur.done += 1
       map.set(t.projectId, cur)
     })
     return map
@@ -959,24 +967,78 @@ function ProjectsPage() {
     }
   }
 
+  const handleProjectStatusChange = async (project, nextStatus) => {
+    if (isEmployeeRole || !project) return
+    const current = project.status || 'Active'
+    if (nextStatus === current) return
+    if (nextStatus === 'Dropped') {
+      setDropPrompt({
+        kind: 'project',
+        project,
+        note: project.dropNote || '',
+        error: '',
+        saving: false,
+      })
+      return
+    }
+    try {
+      await updateProject(project.id, {
+        status: nextStatus,
+        dropNote: '',
+        ...(nextStatus === 'Completed' ? { progress: 100 } : {}),
+      })
+      setToast(`Updated "${project.name}" status to ${nextStatus}.`)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
+  const handleProjectPriorityChange = async (project, nextPriority) => {
+    if (isEmployeeRole || !project) return
+    const current = project.priority || 'Medium'
+    if (nextPriority === current) return
+    try {
+      await updateProject(project.id, { priority: nextPriority })
+      setToast(`Updated "${project.name}" priority to ${nextPriority}.`)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
   const handleConfirmTaskDrop = async (e) => {
     e.preventDefault()
     if (!dropPrompt) return
+    const isProjectDrop = dropPrompt.kind === 'project'
     const cleanNote = dropPrompt.note.trim()
     if (!cleanNote) {
       setDropPrompt((prev) =>
-        prev ? { ...prev, error: 'Please add a reason for dropping this task.' } : null,
+        prev
+          ? {
+              ...prev,
+              error: isProjectDrop
+                ? 'Please add a reason for dropping this project.'
+                : 'Please add a reason for dropping this task.',
+            }
+          : null,
       )
       return
     }
     setDropPrompt((prev) => (prev ? { ...prev, saving: true, error: '' } : null))
     try {
-      await updateTask(dropPrompt.task.id, {
-        status: 'dropped',
-        done: false,
-        dropNote: cleanNote,
-      })
-      setToast(`Marked "${dropPrompt.task.title}" as Dropped.`)
+      if (isProjectDrop) {
+        await updateProject(dropPrompt.project.id, {
+          status: 'Dropped',
+          dropNote: cleanNote,
+        })
+        setToast(`Marked "${dropPrompt.project.name}" as Dropped.`)
+      } else {
+        await updateTask(dropPrompt.task.id, {
+          status: 'dropped',
+          done: false,
+          dropNote: cleanNote,
+        })
+        setToast(`Marked "${dropPrompt.task.title}" as Dropped.`)
+      }
       setDropPrompt(null)
     } catch (err) {
       setDropPrompt((prev) => (prev ? { ...prev, saving: false, error: dbErrorMessage(err) } : null))
@@ -1185,13 +1247,34 @@ function ProjectsPage() {
               </div>
 
               <div className={styles.overviewBadges}>
-                <Badge tone={statusTone(selectedProject.status || 'Active')}>
-                  {selectedProject.status || 'Active'}
-                </Badge>
-                {selectedProject.priority && (
-                  <Badge tone={priorityTone(selectedProject.priority)}>
-                    {selectedProject.priority}
-                  </Badge>
+                {isEmployeeRole ? (
+                  <>
+                    <Badge tone={statusTone(selectedProject.status || 'Active')}>
+                      {selectedProject.status || 'Active'}
+                    </Badge>
+                    {selectedProject.priority && (
+                      <Badge tone={priorityTone(selectedProject.priority)}>
+                        {selectedProject.priority}
+                      </Badge>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <SelectInput
+                      aria-label={`Status for ${selectedProject.name}`}
+                      value={selectedProject.status || 'Active'}
+                      options={STATUS_OPTIONS}
+                      onChange={(e) => handleProjectStatusChange(selectedProject, e.target.value)}
+                      className={`${styles.pillSelect} ${styles[`pillTone_${statusTone(selectedProject.status || 'Active')}`]}`}
+                    />
+                    <SelectInput
+                      aria-label={`Priority for ${selectedProject.name}`}
+                      value={selectedProject.priority || 'Medium'}
+                      options={PRIORITY_OPTIONS}
+                      onChange={(e) => handleProjectPriorityChange(selectedProject, e.target.value)}
+                      className={`${styles.pillSelect} ${styles[`pillTone_${priorityTone(selectedProject.priority || 'Medium')}`]}`}
+                    />
+                  </>
                 )}
               </div>
             </div>
@@ -1652,16 +1735,36 @@ function ProjectsPage() {
                               <span className={styles.muted}>—</span>
                             )}
                           </td>
-                          <td>
-                            <Badge tone={statusTone(project.status || 'Active')}>
-                              {project.status || 'Active'}
-                            </Badge>
-                          </td>
-                          <td>
-                            {project.priority ? (
-                              <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
+                          <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
+                            {isEmployeeRole ? (
+                              <Badge tone={statusTone(project.status || 'Active')}>
+                                {project.status || 'Active'}
+                              </Badge>
                             ) : (
-                              <span className={styles.muted}>—</span>
+                              <SelectInput
+                                aria-label={`Status for ${project.name}`}
+                                value={project.status || 'Active'}
+                                options={STATUS_OPTIONS}
+                                onChange={(e) => handleProjectStatusChange(project, e.target.value)}
+                                className={`${styles.pillSelect} ${styles[`pillTone_${statusTone(project.status || 'Active')}`]}`}
+                              />
+                            )}
+                          </td>
+                          <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
+                            {isEmployeeRole ? (
+                              project.priority ? (
+                                <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
+                              ) : (
+                                <span className={styles.muted}>—</span>
+                              )
+                            ) : (
+                              <SelectInput
+                                aria-label={`Priority for ${project.name}`}
+                                value={project.priority || 'Medium'}
+                                options={PRIORITY_OPTIONS}
+                                onChange={(e) => handleProjectPriorityChange(project, e.target.value)}
+                                className={`${styles.pillSelect} ${styles[`pillTone_${priorityTone(project.priority || 'Medium')}`]}`}
+                              />
                             )}
                           </td>
                           <td>
@@ -1792,12 +1895,36 @@ function ProjectsPage() {
                     onClick={() => openProjectTasks(project)}
                   >
                     <div className={styles.cardTop}>
-                      <div className={styles.badges}>
-                        <Badge tone={statusTone(project.status || 'Active')}>
-                          {project.status || 'Active'}
-                        </Badge>
-                        {project.priority && (
-                          <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
+                      <div
+                        className={styles.badges}
+                        onClick={(e) => !isEmployeeRole && e.stopPropagation()}
+                      >
+                        {isEmployeeRole ? (
+                          <>
+                            <Badge tone={statusTone(project.status || 'Active')}>
+                              {project.status || 'Active'}
+                            </Badge>
+                            {project.priority && (
+                              <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <SelectInput
+                              aria-label={`Status for ${project.name}`}
+                              value={project.status || 'Active'}
+                              options={STATUS_OPTIONS}
+                              onChange={(e) => handleProjectStatusChange(project, e.target.value)}
+                              className={`${styles.pillSelect} ${styles[`pillTone_${statusTone(project.status || 'Active')}`]}`}
+                            />
+                            <SelectInput
+                              aria-label={`Priority for ${project.name}`}
+                              value={project.priority || 'Medium'}
+                              options={PRIORITY_OPTIONS}
+                              onChange={(e) => handleProjectPriorityChange(project, e.target.value)}
+                              className={`${styles.pillSelect} ${styles[`pillTone_${priorityTone(project.priority || 'Medium')}`]}`}
+                            />
+                          </>
                         )}
                       </div>
                       {!isEmployeeRole && (
@@ -2224,8 +2351,12 @@ function ProjectsPage() {
       <Modal
         open={Boolean(dropPrompt)}
         onClose={() => !dropPrompt?.saving && setDropPrompt(null)}
-        title="Drop task"
-        subtitle={dropPrompt?.task?.title || ''}
+        title={dropPrompt?.kind === 'project' ? 'Drop project' : 'Drop task'}
+        subtitle={
+          dropPrompt?.kind === 'project'
+            ? dropPrompt?.project?.name || ''
+            : dropPrompt?.task?.title || ''
+        }
         width={420}
         footer={
           <>
@@ -2254,7 +2385,11 @@ function ProjectsPage() {
               id="project-drop-reason"
               name="dropNote"
               rows={3}
-              placeholder="Why is this task being dropped?"
+              placeholder={
+                dropPrompt?.kind === 'project'
+                  ? 'Why is this project being dropped?'
+                  : 'Why is this task being dropped?'
+              }
               value={dropPrompt?.note || ''}
               onChange={(e) =>
                 setDropPrompt((prev) => (prev ? { ...prev, note: e.target.value, error: '' } : null))

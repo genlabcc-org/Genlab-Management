@@ -27,11 +27,7 @@ export const TABLES = {
   activityLogs: 'activity_logs',
   catalogItems: 'catalog_items',
   leads: 'leads',
-<<<<<<< Updated upstream
-=======
-  deals: 'deals',
   reimbursements: 'reimbursements',
->>>>>>> Stashed changes
   tasks: 'tasks',
   leaveRequests: 'leave_requests',
 }
