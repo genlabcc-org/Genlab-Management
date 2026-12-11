@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CalendarDays, Eye, Megaphone, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { CalendarDays, Megaphone, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAnnouncements } from '../../hooks/useCollections.js'
@@ -94,29 +94,6 @@ function AnnouncementsPage() {
   const audienceLabelMap = useMemo(
     () => Object.fromEntries(audienceOptions.map((o) => [o.value, o.label])),
     [audienceOptions],
-  )
-
-  const targetCountFor = useCallback(
-    (ann) => {
-      if (!ann.audience || ann.audience === 'all') return activeEmployees.length
-      if (ann.audience.startsWith('org:')) {
-        const orgId = ann.audience.slice(4)
-        const labelKey = String(ann.audienceLabel || '').trim().toLowerCase()
-        return activeEmployees.filter(
-          (e) =>
-            e.organizationId === orgId ||
-            (labelKey && String(e.organization || '').trim().toLowerCase() === labelKey),
-        ).length
-      }
-      if (ann.audience.startsWith('name:')) {
-        const key = ann.audience.slice(5)
-        return activeEmployees.filter(
-          (e) => String(e.organization || '').trim().toLowerCase() === key,
-        ).length
-      }
-      return activeEmployees.length
-    },
-    [activeEmployees],
   )
 
   const filtered = useMemo(() => {
@@ -319,7 +296,6 @@ function AnnouncementsPage() {
                   <th>Announcement</th>
                   <th>Priority</th>
                   <th>Audience</th>
-                  <th>Seen</th>
                   <th>Posted</th>
                   <th className={styles.actionsCol} />
                 </tr>
@@ -327,8 +303,6 @@ function AnnouncementsPage() {
               <tbody>
                 {filtered.map((ann) => {
                   const meta = PRIORITY_META[ann.priority] || PRIORITY_META.normal
-                  const seenCount = Object.keys(ann.seenBy || {}).length
-                  const totalAudience = targetCountFor(ann)
                   const postedDate = ann.createdAt
                     ? formatDate(new Date(ann.createdAt).toISOString().slice(0, 10))
                     : '—'
@@ -352,15 +326,6 @@ function AnnouncementsPage() {
                         <span className={styles.audienceCell}>
                           <Users size={12} />
                           <span>{ann.audienceLabel || 'All employees'}</span>
-                        </span>
-                      </td>
-                      <td>
-                        <span className={styles.seenCell}>
-                          <Eye size={12} />
-                          <span>
-                            {seenCount}
-                            {totalAudience > 0 ? ` / ${totalAudience}` : ''}
-                          </span>
                         </span>
                       </td>
                       <td>
