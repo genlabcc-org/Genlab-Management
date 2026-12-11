@@ -507,7 +507,7 @@ function TasksPage() {
       </TopbarActions>
 
       <TopbarActions>
-        <Button icon={Plus} onClick={openCreate}>
+        <Button size="sm" icon={Plus} onClick={openCreate}>
           New task
         </Button>
       </TopbarActions>
@@ -549,7 +549,7 @@ function TasksPage() {
               title="No tasks yet"
               description="Create a task to track work and due dates across your team."
               action={
-                <Button icon={Plus} onClick={openCreate}>
+                <Button size="sm" icon={Plus} onClick={openCreate}>
                   New task
                 </Button>
               }

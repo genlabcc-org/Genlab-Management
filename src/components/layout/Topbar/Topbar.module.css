@@ -121,6 +121,20 @@
   white-space: nowrap;
 }
 
+.actions > button,
+.actions > a {
+  height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-xs);
+  gap: 6px;
+}
+
+.actions > button svg,
+.actions > a svg {
+  width: 14px;
+  height: 14px;
+}
+
 .notifWrap {
   position: relative;
   flex-shrink: 0;

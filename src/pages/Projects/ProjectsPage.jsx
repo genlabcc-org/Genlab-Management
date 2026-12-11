@@ -1319,7 +1319,7 @@ function ProjectsPage() {
               </Button>
             </>
           ) : (
-            <Button icon={Plus} onClick={openCreate}>
+            <Button size="sm" icon={Plus} onClick={openCreate}>
               New project
             </Button>
           )}
@@ -1533,7 +1533,7 @@ function ProjectsPage() {
                   }
                   action={
                     taskStatusFilter === 'all' && !taskQuery ? (
-                      <Button icon={Plus} onClick={openCreateTask}>
+                      <Button size="sm" icon={Plus} onClick={openCreateTask}>
                         New task
                       </Button>
                     ) : undefined

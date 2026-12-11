@@ -7,8 +7,8 @@ import { createClient, updateClient } from '../../services/db/clientsService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import Button from '../../components/common/Button/Button.jsx'
 import { SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import {
   buildClientPayload,
   buildDisplayNameSuggestions,
@@ -194,19 +194,11 @@ function ClientOnboardingPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={isEditMode ? 'Edit Customer' : 'Customer Onboarding'}
-        subtitle={
-          isEditMode
-            ? 'Update customer contact, organization, and billing details.'
-            : 'Register a new customer with contact, organization, and billing details.'
-        }
-        actions={
-          <Button variant="surface" onClick={() => navigate('/clients')}>
-            View all customers
-          </Button>
-        }
-      />
+      <TopbarActions>
+        <Button variant="soft" size="sm" onClick={() => navigate('/clients')}>
+          View all customers
+        </Button>
+      </TopbarActions>
 
       <form onSubmit={handleSubmit} noValidate className={styles.formCard}>
         <div className={styles.rowsStack}>

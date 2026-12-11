@@ -5,16 +5,6 @@
   padding-bottom: var(--space-8);
 }
 
-.topbarFilters {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.topbarSelect {
-  min-width: 165px;
-}
-
 /* Stats strip */
 .statsGrid {
   display: grid;
@@ -37,7 +27,7 @@
   width: 40px;
   height: 40px;
   border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
+  background: var(--color-surface-alt);
   color: var(--color-ink);
   flex-shrink: 0;
 }
@@ -102,6 +92,22 @@
   color: var(--color-ink);
 }
 
+.clearFiltersBtn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--transition), background-color var(--transition);
+}
+
+.clearFiltersBtn:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
+}
+
 /* Responsive table */
 .tableWrap {
   overflow: auto;
@@ -144,6 +150,55 @@
   color: var(--color-text-muted);
   text-align: left;
   white-space: nowrap;
+}
+
+.table th.filterTh {
+  padding: 4px 6px;
+}
+
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+
+.thFilterSelect > button:hover,
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.thFilterActive > button {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.table tbody td.emptyCell {
+  background: transparent;
+  padding: var(--space-8) var(--space-4);
+}
+
+.table tbody tr:hover td.emptyCell {
+  background: transparent;
 }
 
 .actionsHeader {

@@ -22,7 +22,6 @@ import ExpandableSearch from '../../components/common/ExpandableSearch/Expandabl
 import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
 import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import ClientDetailDialog from './ClientDetailDialog.jsx'
@@ -164,35 +163,11 @@ function ClientsPage() {
         />
       </TopbarActions>
 
-      <TopbarActions slot="filters">
-        <div className={styles.topbarFilters}>
-          <SelectInput
-            value={orgFilter}
-            onChange={(e) => setOrgFilter(e.target.value)}
-            options={orgFilterOptions}
-            className={styles.topbarSelect}
-            aria-label="Filter by organization"
-          />
-          <SelectInput
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            options={TYPE_OPTIONS}
-            className={styles.topbarSelect}
-            aria-label="Filter by customer type"
-          />
-        </div>
-      </TopbarActions>
-
       <TopbarActions slot="actions">
         <Button size="sm" icon={Plus} onClick={() => navigate('/onboarding/client')}>
           Add customer
         </Button>
       </TopbarActions>
-
-      <PageHeader
-        title="Customers"
-        subtitle="All onboarded clients, their assigned organizations, and contact details."
-      />
 
       {/* Summary stats */}
       <section className={styles.statsGrid} aria-label="Customer summary">
@@ -232,46 +207,20 @@ function ClientsPage() {
             <p className={styles.statLabel}>Edutech</p>
           </div>
         </div>
-        <div className={styles.statCard}>
-          <span className={`${styles.statIcon} ${styles.statIconSuccess}`}>
-            <Building2 size={18} aria-hidden="true" />
-          </span>
-          <div>
-            <p className={styles.statValue}>{stats.assigned}</p>
-            <p className={styles.statLabel}>Assigned to org</p>
-          </div>
-        </div>
       </section>
 
       {loading || error ? (
         <DataStatus loading={loading} error={error} rows={5} label="Loading customers" />
-      ) : filteredClients.length === 0 ? (
+      ) : clients.length === 0 ? (
         <div className={styles.emptyCard}>
           <EmptyState
             icon={Building2}
-            title={hasFilters ? 'No matching customers' : 'No customers yet'}
-            description={
-              hasFilters
-                ? 'Try clearing your search or organization filter.'
-                : 'Onboard your first customer to assign an organization and manage billing.'
-            }
+            title="No customers yet"
+            description="Onboard your first customer to assign an organization and manage billing."
             action={
-              hasFilters ? (
-                <Button
-                  variant="soft"
-                  onClick={() => {
-                    setQuery('')
-                    setOrgFilter('all')
-                    setTypeFilter('all')
-                  }}
-                >
-                  Clear filters
-                </Button>
-              ) : (
-                <Button icon={Plus} onClick={() => navigate('/onboarding/client')}>
-                  Add customer
-                </Button>
-              )
+              <Button icon={Plus} onClick={() => navigate('/onboarding/client')}>
+                Add customer
+              </Button>
             }
           />
         </div>
@@ -284,6 +233,19 @@ function ClientsPage() {
               </h2>
               <Badge tone="neutral">{filteredClients.length}</Badge>
             </div>
+            {hasFilters && (
+              <button
+                type="button"
+                className={styles.clearFiltersBtn}
+                onClick={() => {
+                  setQuery('')
+                  setOrgFilter('all')
+                  setTypeFilter('all')
+                }}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
 
           <div
@@ -296,8 +258,26 @@ function ClientsPage() {
               <thead>
                 <tr>
                   <th scope="col">Customer</th>
-                  <th scope="col">Organization</th>
-                  <th scope="col">Type</th>
+                  <th scope="col" className={styles.filterTh}>
+                    <SelectInput
+                      value={orgFilter}
+                      onChange={(e) => setOrgFilter(e.target.value)}
+                      options={orgFilterOptions}
+                      triggerLabel={orgFilter === 'all' ? 'Organization' : undefined}
+                      aria-label="Filter by organization"
+                      className={`${styles.thFilterSelect} ${orgFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th scope="col" className={styles.filterTh}>
+                    <SelectInput
+                      value={typeFilter}
+                      onChange={(e) => setTypeFilter(e.target.value)}
+                      options={TYPE_OPTIONS}
+                      triggerLabel={typeFilter === 'all' ? 'Type' : undefined}
+                      aria-label="Filter by customer type"
+                      className={`${styles.thFilterSelect} ${typeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
                   <th scope="col">Contact</th>
                   <th scope="col">Currency</th>
                   <th scope="col">Projects</th>
@@ -307,7 +287,18 @@ function ClientsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredClients.map((client) => {
+                {filteredClients.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={Building2}
+                        title="No matching customers"
+                        description="Try clearing your search or column filters."
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  filteredClients.map((client) => {
                   const displayName = clientDisplayName(client)
                   const subtitle = clientCompanySubtitle(client)
                   const orgName = resolveOrgName(client)
@@ -407,7 +398,8 @@ function ClientsPage() {
                       </td>
                     </tr>
                   )
-                })}
+                })
+                )}
               </tbody>
             </table>
           </div>

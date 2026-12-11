@@ -243,12 +243,12 @@
 
 /* Sync / Export in the top bar: icon only until there is room for the labels. */
 .barBtn.barBtn {
-  height: 38px;
+  height: 32px;
 }
 
 @media (max-width: 1599px) {
   .barBtn.barBtn {
-    width: 38px;
+    width: 32px;
     padding: 0;
     justify-content: center;
   }

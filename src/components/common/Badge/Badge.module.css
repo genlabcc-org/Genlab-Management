@@ -47,59 +47,49 @@
 .orgBlue {
   background: #e5edfd;
   color: #1e4eb8;
-  box-shadow: inset 0 0 0 1px rgba(30, 78, 184, 0.14);
 }
 
 .orgEmerald {
   background: #e3f6ea;
   color: #166e3b;
-  box-shadow: inset 0 0 0 1px rgba(22, 110, 59, 0.14);
 }
 
 .orgPurple {
   background: #f0e7fc;
   color: #672eb5;
-  box-shadow: inset 0 0 0 1px rgba(103, 46, 181, 0.14);
 }
 
 .orgAmber {
   background: #fef3c7;
   color: #92400e;
-  box-shadow: inset 0 0 0 1px rgba(146, 64, 14, 0.14);
 }
 
 .orgRose {
   background: #fce7f3;
   color: #9d174d;
-  box-shadow: inset 0 0 0 1px rgba(157, 23, 77, 0.14);
 }
 
 .orgTeal {
   background: #ccfbef;
   color: #0f766e;
-  box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.14);
 }
 
 .orgIndigo {
   background: #e0e7ff;
   color: #3730a3;
-  box-shadow: inset 0 0 0 1px rgba(55, 48, 163, 0.14);
 }
 
 .orgOrange {
   background: #ffedd5;
   color: #9a3412;
-  box-shadow: inset 0 0 0 1px rgba(154, 52, 18, 0.14);
 }
 
 .orgCyan {
   background: #e0f2fe;
   color: #075985;
-  box-shadow: inset 0 0 0 1px rgba(7, 89, 133, 0.14);
 }
 
 .orgCrimson {
   background: #fee2e2;
   color: #991b1b;
-  box-shadow: inset 0 0 0 1px rgba(153, 27, 27, 0.14);
 }

@@ -562,7 +562,7 @@ function EmployeeTasksCalendarPage() {
   return (
     <div className={styles.page}>
       <TopbarActions>
-        <Button icon={Plus} onClick={openCreateModal}>
+        <Button size="sm" icon={Plus} onClick={openCreateModal}>
           New task
         </Button>
       </TopbarActions>
