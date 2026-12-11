@@ -149,7 +149,6 @@ export function emptyReimbursementForm(defaultEmployeeId = '') {
     amount: '',
     receipt: null,
     purpose: '',
-    description: '',
   }
 }
 
@@ -161,7 +160,6 @@ export function reimbursementToFormValues(rec) {
     amount: rec?.amount != null ? String(rec.amount) : '',
     receipt: rec?.receipt || null,
     purpose: rec?.purpose || '',
-    description: rec?.description || '',
   }
 }
 

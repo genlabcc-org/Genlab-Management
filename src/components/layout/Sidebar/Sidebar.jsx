@@ -3,7 +3,6 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeftRight,
   CalendarCheck,
-  CheckSquare,
   ChevronDown,
   ChevronLeft,
   FolderKanban,
@@ -94,7 +93,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       return normalizePermissions(me.permissions, me.permissionsVersion)
     }
     return null
-  }, [userDoc?.permissions, userDoc?.permissionsVersion, me?.permissions, me?.permissionsVersion])
+  }, [userDoc, me])
 
   const adminNavItems = useMemo(() => {
     const base = !Array.isArray(myPermissions)
@@ -149,17 +148,16 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           path: '/employee-dashboard/movement',
         },
         {
-          id: 'projects',
-          label: 'Projects',
+          id: 'emp-projects-work',
+          label: 'Projects & Work',
           icon: FolderKanban,
-          path: '/employee-dashboard/projects',
-        },
-        {
-          id: 'tasks',
-          label: 'Tasks',
-          icon: CheckSquare,
           badge: unreadTasksCount > 0 ? unreadTasksCount : undefined,
           children: [
+            {
+              id: 'emp-projects',
+              label: 'Projects',
+              path: '/employee-dashboard/projects',
+            },
             {
               id: 'emp-tasks-list',
               label: 'Tasks List',
@@ -189,7 +187,9 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       return (
         target === pathname ||
         (target === '/employees' && pathname.startsWith('/employees/')) ||
-        (target === '/projects' && pathname.startsWith('/projects/'))
+        (target === '/projects' && pathname.startsWith('/projects/')) ||
+        (target === '/employee-dashboard/projects' &&
+          pathname.startsWith('/employee-dashboard/projects/'))
       )
     })
 
@@ -276,7 +276,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                         <li key={child.id}>
                           <NavLink
                             to={resolveChildPath(child)}
-                            end
+                            end={child.id !== 'emp-projects' && child.id !== 'work-projects'}
                             className={subItemClass}
                             onClick={onCloseMobile}
                           >

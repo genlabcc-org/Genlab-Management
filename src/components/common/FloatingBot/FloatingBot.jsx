@@ -4,7 +4,7 @@ import styles from './FloatingBot.module.css'
 const RobotCanvas = lazy(() => import('./RobotCanvas.jsx'))
 
 const EDGE = 24 // px kept clear of the left edge of the screen
-const BUBBLE_OVERHANG = 124 // 220px bubble − 96px bot: how far the bubble sticks out to the left
+const BUBBLE_OVERHANG = 158 // 220px bubble − 62px bot: how far the bubble sticks out to the left
 const RUN_SPEED = 0.2 // px per ms (constant, so the legs can match it)
 const WAVE_MS = 2400
 

@@ -995,7 +995,10 @@ function ProjectsPage() {
 
   const openCreateTask = () => {
     setEditingTaskId('')
-    setTaskForm(emptyTaskForm())
+    setTaskForm({
+      ...emptyTaskForm(),
+      ...(isEmployeeRole && me?.id ? { assigneeIds: [me.id], dueDate: today } : {}),
+    })
     setTaskFormError('')
     setTaskModalOpen(true)
   }
@@ -1152,7 +1155,14 @@ function ProjectsPage() {
       setTaskFormError('Please add a reason for dropping this task.')
       return
     }
-    const assigneePayload = buildTaskAssigneePayload(taskForm.assigneeIds, employeeById)
+    const myName = me?.name || user?.name || ''
+    const effectiveAssigneeIds =
+      isEmployeeRole && !editingTaskId ? (me?.id ? [me.id] : []) : taskForm.assigneeIds
+    const assigneePayload = buildTaskAssigneePayload(effectiveAssigneeIds, employeeById)
+    if (isEmployeeRole && !editingTaskId && !assigneePayload.assigneeName && myName) {
+      assigneePayload.assigneeName = myName
+      assigneePayload.assigneeNames = [myName]
+    }
     const existingTask = editingTaskId ? tasks.find((t) => t.id === editingTaskId) : null
     const assignedByName =
       employees.find(
@@ -1162,12 +1172,14 @@ function ProjectsPage() {
       )?.name ||
       user?.name ||
       ''
-    const notificationPatch = buildTaskAssignmentNotificationPatch(
-      existingTask,
-      assigneePayload.assigneeIds,
-      employees,
-      assignedByName,
-    )
+    const notificationPatch = isEmployeeRole
+      ? {}
+      : buildTaskAssignmentNotificationPatch(
+          existingTask,
+          assigneePayload.assigneeIds,
+          employees,
+          assignedByName,
+        )
     const payload = {
       kind: 'task',
       title: cleanTitle,
@@ -1175,6 +1187,9 @@ function ProjectsPage() {
       projectName: selectedProject.name,
       ...assigneePayload,
       ...notificationPatch,
+      ...(isEmployeeRole && !editingTaskId
+        ? { createdByName: myName, createdByRole: 'employee' }
+        : {}),
       status: taskForm.status,
       done: taskForm.status === 'done',
       priority: taskForm.priority,
@@ -1275,26 +1290,30 @@ function ProjectsPage() {
         )}
       </TopbarActions>
 
-      {!isEmployeeRole && (selectedProject || selectedClientKey) && (
+      {(selectedProject || (!isEmployeeRole && selectedClientKey)) && (
         <TopbarActions>
           {selectedProject ? (
             <>
-              <Button
-                variant="soft"
-                size="sm"
-                icon={Users}
-                onClick={() => openAssignModal(selectedProject)}
-              >
-                Assign people
-              </Button>
-              <Button
-                variant="soft"
-                size="sm"
-                icon={Pencil}
-                onClick={() => openEdit(selectedProject)}
-              >
-                Edit
-              </Button>
+              {!isEmployeeRole && (
+                <>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon={Users}
+                    onClick={() => openAssignModal(selectedProject)}
+                  >
+                    Assign people
+                  </Button>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon={Pencil}
+                    onClick={() => openEdit(selectedProject)}
+                  >
+                    Edit
+                  </Button>
+                </>
+              )}
               <Button size="sm" icon={Plus} onClick={openCreateTask}>
                 New task
               </Button>
@@ -1513,7 +1532,7 @@ function ProjectsPage() {
                       : 'Add tasks to track progress and assign work for this project.'
                   }
                   action={
-                    !isEmployeeRole && taskStatusFilter === 'all' && !taskQuery ? (
+                    taskStatusFilter === 'all' && !taskQuery ? (
                       <Button icon={Plus} onClick={openCreateTask}>
                         New task
                       </Button>
@@ -2579,18 +2598,20 @@ function ProjectsPage() {
             />
           </FormField>
 
-          <FormField label="Assignees" htmlFor="ptask-assignee">
-            <MultiSelectInput
-              id="ptask-assignee"
-              name="assigneeIds"
-              value={taskForm.assigneeIds}
-              onChange={handleTaskField}
-              options={leadOptions}
-              placeholder="Unassigned"
-              searchPlaceholder="Search employee…"
-              disabled={taskSaving}
-            />
-          </FormField>
+          {!isEmployeeRole && (
+            <FormField label="Assignees" htmlFor="ptask-assignee">
+              <MultiSelectInput
+                id="ptask-assignee"
+                name="assigneeIds"
+                value={taskForm.assigneeIds}
+                onChange={handleTaskField}
+                options={leadOptions}
+                placeholder="Unassigned"
+                searchPlaceholder="Search employee…"
+                disabled={taskSaving}
+              />
+            </FormField>
+          )}
 
           <div className={styles.formRow}>
             <FormField label="Status" htmlFor="ptask-status">

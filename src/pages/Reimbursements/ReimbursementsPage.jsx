@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   BadgeIndianRupee,
   Check,
@@ -10,7 +10,6 @@ import {
   Pencil,
   Plus,
   Receipt,
-  RotateCcw,
   Trash2,
   UploadCloud,
   Wallet,
@@ -42,7 +41,7 @@ import {
 } from '../../components/common/FormField/FormField.jsx'
 import { FieldRow } from '../../components/common/HorizontalForm/HorizontalForm.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import PhotoViewer from '../../components/common/PhotoViewer/PhotoViewer.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
@@ -88,6 +87,7 @@ function ReimbursementsPage() {
 
   const [values, setValues] = useState(() => emptyReimbursementForm(defaultEmployeeId))
   const [errors, setErrors] = useState({})
+  const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [saving, setSaving] = useState(false)
   const [uploadingReceipt, setUploadingReceipt] = useState(false)
@@ -103,15 +103,7 @@ function ReimbursementsPage() {
   const [toast, setToast] = useState('')
 
   const fileInputRef = useRef(null)
-  const formRef = useRef(null)
   const clearToast = useCallback(() => setToast(''), [])
-
-  // Pre-fill claimant once employee directory finishes loading (only when creating fresh)
-  useEffect(() => {
-    if (!editingId && defaultEmployeeId) {
-      setValues((prev) => (prev.employeeId ? prev : { ...prev, employeeId: defaultEmployeeId }))
-    }
-  }, [defaultEmployeeId, editingId])
 
   const employeeById = useMemo(
     () => new Map(employees.map((e) => [e.id, e])),
@@ -256,11 +248,23 @@ function ReimbursementsPage() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  const openCreate = () => {
+    handleReset()
+    setFormOpen(true)
+  }
+
+  const closeForm = () => {
+    if (saving) return
+    setFormOpen(false)
+    handleReset()
+  }
+
   const handleEdit = (claim) => {
+    setSelectedClaimId(null)
     setEditingId(claim.id)
     setValues(reimbursementToFormValues(claim))
     setErrors({})
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setFormOpen(true)
   }
 
   const handleSubmit = async (e) => {
@@ -288,7 +292,6 @@ function ReimbursementsPage() {
       amount: Number(Number(values.amount).toFixed(2)),
       receipt: values.receipt,
       purpose: values.purpose.trim(),
-      description: values.description.trim(),
     }
 
     setSaving(true)
@@ -300,6 +303,7 @@ function ReimbursementsPage() {
         await createReimbursement(payload)
         setToast(`Reimbursement claim (${formatInr(payload.amount)}) submitted.`)
       }
+      setFormOpen(false)
       handleReset()
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -349,7 +353,6 @@ function ReimbursementsPage() {
         'Amount (INR)',
         'Status',
         'Requirement / Purpose',
-        'Additional Description',
         'Receipt File',
       ],
       filteredClaims.map((c) => [
@@ -359,7 +362,6 @@ function ReimbursementsPage() {
         c.amount ?? '',
         reimbursementStatusMeta(c.status).label,
         c.purpose || '',
-        c.description || '',
         c.receipt?.name || '',
       ]),
     )
@@ -384,19 +386,14 @@ function ReimbursementsPage() {
         />
       </TopbarActions>
 
-      <PageHeader
-        title="Reimbursements"
-        subtitle={
-          isEmployeeRole
-            ? 'Submit your work-related expense claims with invoices and track reimbursement status.'
-            : 'Submit work-related expense claims with invoices and track finance approvals.'
-        }
-        actions={
-          <Button variant="surface" size="sm" icon={Download} onClick={handleExportCsv}>
-            Export CSV
-          </Button>
-        }
-      />
+      <TopbarActions>
+        <Button variant="soft" size="sm" icon={Download} onClick={handleExportCsv}>
+          Export CSV
+        </Button>
+        <Button size="sm" icon={Plus} onClick={openCreate}>
+          New claim
+        </Button>
+      </TopbarActions>
 
       {/* Stats Strip */}
       <section className={styles.statsGrid} aria-label="Reimbursement summary">
@@ -448,292 +445,6 @@ function ReimbursementsPage() {
           </div>
         </div>
       </section>
-
-      {/* Submit Reimbursement Form */}
-      <form
-        ref={formRef}
-        onSubmit={handleSubmit}
-        noValidate
-        className={styles.formCard}
-        aria-labelledby="reimbursement-form-title"
-      >
-        <div className={styles.cardHeader}>
-          <div>
-            <h2 id="reimbursement-form-title" className={styles.cardTitle}>
-              {editingId ? 'Edit Reimbursement' : 'Submit Reimbursement'}
-            </h2>
-            <p className={styles.cardSubtitle}>Submit your work-related expense claim.</p>
-          </div>
-          {editingId && <Badge tone="info">Editing claim</Badge>}
-        </div>
-
-        <div className={styles.rowsStack}>
-          {!isEmployeeRole && (
-            <FieldRow
-              label="Claimant"
-              htmlFor="reimb-employee"
-              info="Select the employee claiming this expense, or leave as Self."
-              infoVariant="help"
-            >
-              <SelectInput
-                id="reimb-employee"
-                name="employeeId"
-                searchable
-                searchPlaceholder="Search employee…"
-                value={values.employeeId}
-                onChange={handleChange}
-                options={employeeOptions}
-                placeholder="Select claimant"
-              />
-            </FieldRow>
-          )}
-
-          <FieldRow
-            label="Expense Date"
-            htmlFor="reimb-date"
-            required
-            error={errors.expenseDate}
-            errorId="reimb-date-error"
-          >
-            <TextInput
-              id="reimb-date"
-              name="expenseDate"
-              type="date"
-              value={values.expenseDate}
-              onChange={handleChange}
-              invalid={Boolean(errors.expenseDate)}
-              aria-describedby={errors.expenseDate ? 'reimb-date-error' : undefined}
-            />
-          </FieldRow>
-
-          <FieldRow
-            label="Expense Category"
-            htmlFor="reimb-category"
-            required
-            error={errors.category}
-            errorId="reimb-category-error"
-          >
-            <SelectInput
-              id="reimb-category"
-              name="category"
-              searchable
-              searchPlaceholder="Search category…"
-              value={values.category}
-              onChange={handleChange}
-              options={CATEGORY_OPTIONS}
-              placeholder="Select category"
-              invalid={Boolean(errors.category)}
-              aria-describedby={errors.category ? 'reimb-category-error' : undefined}
-            />
-          </FieldRow>
-
-          <FieldRow
-            label="Amount (₹)"
-            htmlFor="reimb-amount"
-            required
-            error={errors.amount}
-            errorId="reimb-amount-error"
-          >
-            <div className={styles.amountWrap}>
-              <span className={styles.currencyPrefix} aria-hidden="true">
-                ₹
-              </span>
-              <TextInput
-                id="reimb-amount"
-                name="amount"
-                type="number"
-                inputMode="decimal"
-                min="1"
-                step="0.01"
-                placeholder="1200"
-                value={values.amount}
-                onChange={handleChange}
-                invalid={Boolean(errors.amount)}
-                className={styles.amountInput}
-                aria-describedby={errors.amount ? 'reimb-amount-error' : undefined}
-              />
-            </div>
-          </FieldRow>
-
-          <FieldRow
-            label="Invoice / Receipt"
-            htmlFor="reimb-receipt"
-            required
-            error={errors.receipt}
-            errorId="reimb-receipt-error"
-          >
-            <input
-              ref={fileInputRef}
-              id="reimb-receipt"
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-              hidden
-              onChange={handleFileInputChange}
-            />
-
-            {!currentReceipt ? (
-              <div
-                role="button"
-                tabIndex={0}
-                className={`${styles.dropzone} ${dragActive ? styles.dropzoneActive : ''} ${errors.receipt ? styles.dropzoneInvalid : ''
-                  }`}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    fileInputRef.current?.click()
-                  }
-                }}
-                onDragEnter={(e) => {
-                  e.preventDefault()
-                  setDragActive(true)
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDragActive(true)
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault()
-                  setDragActive(false)
-                }}
-                onDrop={handleDrop}
-                aria-describedby={errors.receipt ? 'reimb-receipt-error' : undefined}
-              >
-                <span className={styles.dropzoneIcon} aria-hidden="true">
-                  <UploadCloud size={22} />
-                </span>
-                <p className={styles.dropzoneTitle}>
-                  {uploadingReceipt ? 'Processing file…' : 'Upload invoice or receipt'}
-                </p>
-                <p className={styles.dropzoneHint}>PDF, JPG or PNG (drag &amp; drop or click to browse)</p>
-              </div>
-            ) : (
-              <div className={styles.uploadedCard}>
-                <div className={styles.uploadedLeft}>
-                  {currentReceiptIsImage ? (
-                    <button
-                      type="button"
-                      className={styles.thumbBtn}
-                      onClick={() =>
-                        setPreviewPhoto({
-                          src: currentReceipt.dataUrl,
-                          name: currentReceipt.name,
-                        })
-                      }
-                      aria-label={`Preview ${currentReceipt.name}`}
-                    >
-                      <img
-                        src={currentReceipt.dataUrl}
-                        alt={currentReceipt.name}
-                        className={styles.thumbImg}
-                      />
-                    </button>
-                  ) : (
-                    <span className={styles.pdfThumb} aria-hidden="true">
-                      <FileText size={20} />
-                    </span>
-                  )}
-                  <div className={styles.uploadedMeta}>
-                    <p className={styles.uploadedName}>{currentReceipt.name}</p>
-                    <p className={styles.muted}>
-                      {currentReceiptIsImage ? 'Image receipt' : 'PDF document'}
-                      {currentReceipt.size ? ` · ${formatFileSize(currentReceipt.size)}` : ''}
-                    </p>
-                  </div>
-                </div>
-
-                <div className={styles.uploadedActions}>
-                  {currentReceiptIsImage ? (
-                    <Button
-                      variant="soft"
-                      size="sm"
-                      icon={Eye}
-                      onClick={() =>
-                        setPreviewPhoto({
-                          src: currentReceipt.dataUrl,
-                          name: currentReceipt.name,
-                        })
-                      }
-                    >
-                      Preview
-                    </Button>
-                  ) : (
-                    <a
-                      href={currentReceipt.dataUrl}
-                      download={currentReceipt.name || 'receipt.pdf'}
-                      className={styles.previewLinkBtn}
-                    >
-                      <Download size={14} aria-hidden="true" />
-                      Download
-                    </a>
-                  )}
-                  <Button
-                    variant="soft"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    Replace
-                  </Button>
-                  <IconButton
-                    icon={Trash2}
-                    label="Remove uploaded receipt"
-                    variant="ghost"
-                    size={15}
-                    className={styles.deleteBtn}
-                    onClick={handleRemoveReceipt}
-                  />
-                </div>
-              </div>
-            )}
-          </FieldRow>
-
-          <FieldRow
-            label="Requirement / Purpose"
-            htmlFor="reimb-purpose"
-            required
-            error={errors.purpose}
-            errorId="reimb-purpose-error"
-          >
-            <TextareaInput
-              id="reimb-purpose"
-              name="purpose"
-              rows={3}
-              placeholder="Why is this reimbursement required?"
-              value={values.purpose}
-              onChange={handleChange}
-              invalid={Boolean(errors.purpose)}
-              aria-describedby={errors.purpose ? 'reimb-purpose-error' : undefined}
-            />
-          </FieldRow>
-
-          <FieldRow
-            label="Additional Description"
-            htmlFor="reimb-description"
-          >
-            <TextareaInput
-              id="reimb-description"
-              name="description"
-              rows={3}
-              placeholder="Enter additional details (optional)"
-              value={values.description}
-              onChange={handleChange}
-            />
-          </FieldRow>
-        </div>
-
-        <footer className={styles.formFooter}>
-          <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
-            {editingId ? 'Cancel edit' : 'Reset'}
-          </Button>
-          <Button type="submit" icon={Plus} disabled={saving || uploadingReceipt}>
-            {saving
-              ? 'Submitting…'
-              : editingId
-                ? 'Update Reimbursement'
-                : 'Submit Reimbursement'}
-          </Button>
-        </footer>
-      </form>
 
       {/* Reimbursement Claims List */}
       <section className={styles.listCard} aria-labelledby="reimbursements-table-caption">
@@ -789,10 +500,10 @@ function ReimbursementsPage() {
             description={
               hasFilters
                 ? 'Try clearing your search or filters.'
-                : 'Submit your first expense claim using the form above.'
+                : 'Submit your first expense claim to track reimbursements.'
             }
             action={
-              hasFilters && (
+              hasFilters ? (
                 <Button
                   variant="soft"
                   onClick={() => {
@@ -802,6 +513,10 @@ function ReimbursementsPage() {
                   }}
                 >
                   Clear filters
+                </Button>
+              ) : (
+                <Button size="sm" icon={Plus} onClick={openCreate}>
+                  New claim
                 </Button>
               )
             }
@@ -976,6 +691,284 @@ function ReimbursementsPage() {
           </div>
         )}
       </section>
+
+      <Modal
+        open={formOpen}
+        onClose={closeForm}
+        title={editingId ? 'Edit reimbursement' : 'Submit reimbursement'}
+        subtitle="Submit your work-related expense claim."
+        width={680}
+        footer={
+          <>
+            <Button variant="soft" size="sm" onClick={closeForm} disabled={saving}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              form="reimbursement-modal-form"
+              icon={Plus}
+              disabled={saving || uploadingReceipt}
+            >
+              {saving
+                ? 'Submitting…'
+                : editingId
+                  ? 'Update claim'
+                  : 'Submit claim'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="reimbursement-modal-form"
+          onSubmit={handleSubmit}
+          noValidate
+          className={styles.modalForm}
+        >
+          <div className={styles.rowsStack}>
+            {!isEmployeeRole && (
+              <FieldRow
+                label="Claimant"
+                htmlFor="reimb-employee"
+                info="Select the employee claiming this expense, or leave as Self."
+                infoVariant="help"
+              >
+                <SelectInput
+                  id="reimb-employee"
+                  name="employeeId"
+                  searchable
+                  searchPlaceholder="Search employee…"
+                  value={values.employeeId}
+                  onChange={handleChange}
+                  options={employeeOptions}
+                  placeholder="Select claimant"
+                />
+              </FieldRow>
+            )}
+
+            <FieldRow
+              label="Expense Date"
+              htmlFor="reimb-date"
+              required
+              error={errors.expenseDate}
+              errorId="reimb-date-error"
+            >
+              <TextInput
+                id="reimb-date"
+                name="expenseDate"
+                type="date"
+                value={values.expenseDate}
+                onChange={handleChange}
+                invalid={Boolean(errors.expenseDate)}
+                aria-describedby={errors.expenseDate ? 'reimb-date-error' : undefined}
+              />
+            </FieldRow>
+
+            <FieldRow
+              label="Expense Category"
+              htmlFor="reimb-category"
+              required
+              error={errors.category}
+              errorId="reimb-category-error"
+            >
+              <SelectInput
+                id="reimb-category"
+                name="category"
+                searchable
+                searchPlaceholder="Search category…"
+                value={values.category}
+                onChange={handleChange}
+                options={CATEGORY_OPTIONS}
+                placeholder="Select category"
+                invalid={Boolean(errors.category)}
+                aria-describedby={errors.category ? 'reimb-category-error' : undefined}
+              />
+            </FieldRow>
+
+            <FieldRow
+              label="Amount (₹)"
+              htmlFor="reimb-amount"
+              required
+              error={errors.amount}
+              errorId="reimb-amount-error"
+            >
+              <div className={styles.amountWrap}>
+                <span className={styles.currencyPrefix} aria-hidden="true">
+                  ₹
+                </span>
+                <TextInput
+                  id="reimb-amount"
+                  name="amount"
+                  type="number"
+                  inputMode="decimal"
+                  min="1"
+                  step="0.01"
+                  placeholder="1200"
+                  value={values.amount}
+                  onChange={handleChange}
+                  invalid={Boolean(errors.amount)}
+                  className={styles.amountInput}
+                  aria-describedby={errors.amount ? 'reimb-amount-error' : undefined}
+                />
+              </div>
+            </FieldRow>
+
+            <FieldRow
+              label="Invoice / Receipt"
+              htmlFor="reimb-receipt"
+              required
+              error={errors.receipt}
+              errorId="reimb-receipt-error"
+            >
+              <input
+                ref={fileInputRef}
+                id="reimb-receipt"
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                hidden
+                onChange={handleFileInputChange}
+              />
+
+              {!currentReceipt ? (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={`${styles.dropzone} ${dragActive ? styles.dropzoneActive : ''} ${
+                    errors.receipt ? styles.dropzoneInvalid : ''
+                  }`}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      fileInputRef.current?.click()
+                    }
+                  }}
+                  onDragEnter={(e) => {
+                    e.preventDefault()
+                    setDragActive(true)
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setDragActive(true)
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault()
+                    setDragActive(false)
+                  }}
+                  onDrop={handleDrop}
+                  aria-describedby={errors.receipt ? 'reimb-receipt-error' : undefined}
+                >
+                  <span className={styles.dropzoneIcon} aria-hidden="true">
+                    <UploadCloud size={22} />
+                  </span>
+                  <p className={styles.dropzoneTitle}>
+                    {uploadingReceipt ? 'Processing file…' : 'Upload invoice or receipt'}
+                  </p>
+                  <p className={styles.dropzoneHint}>
+                    PDF, JPG or PNG (drag &amp; drop or click to browse)
+                  </p>
+                </div>
+              ) : (
+                <div className={styles.uploadedCard}>
+                  <div className={styles.uploadedLeft}>
+                    {currentReceiptIsImage ? (
+                      <button
+                        type="button"
+                        className={styles.thumbBtn}
+                        onClick={() =>
+                          setPreviewPhoto({
+                            src: currentReceipt.dataUrl,
+                            name: currentReceipt.name,
+                          })
+                        }
+                        aria-label={`Preview ${currentReceipt.name}`}
+                      >
+                        <img
+                          src={currentReceipt.dataUrl}
+                          alt={currentReceipt.name}
+                          className={styles.thumbImg}
+                        />
+                      </button>
+                    ) : (
+                      <span className={styles.pdfThumb} aria-hidden="true">
+                        <FileText size={20} />
+                      </span>
+                    )}
+                    <div className={styles.uploadedMeta}>
+                      <p className={styles.uploadedName}>{currentReceipt.name}</p>
+                      <p className={styles.muted}>
+                        {currentReceiptIsImage ? 'Image receipt' : 'PDF document'}
+                        {currentReceipt.size ? ` · ${formatFileSize(currentReceipt.size)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className={styles.uploadedActions}>
+                    {currentReceiptIsImage ? (
+                      <Button
+                        variant="soft"
+                        size="sm"
+                        icon={Eye}
+                        onClick={() =>
+                          setPreviewPhoto({
+                            src: currentReceipt.dataUrl,
+                            name: currentReceipt.name,
+                          })
+                        }
+                      >
+                        Preview
+                      </Button>
+                    ) : (
+                      <a
+                        href={currentReceipt.dataUrl}
+                        download={currentReceipt.name || 'receipt.pdf'}
+                        className={styles.previewLinkBtn}
+                      >
+                        <Download size={14} aria-hidden="true" />
+                        Download
+                      </a>
+                    )}
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Replace
+                    </Button>
+                    <IconButton
+                      icon={Trash2}
+                      label="Remove uploaded receipt"
+                      variant="ghost"
+                      size={15}
+                      className={styles.deleteBtn}
+                      onClick={handleRemoveReceipt}
+                    />
+                  </div>
+                </div>
+              )}
+            </FieldRow>
+
+            <FieldRow
+              label="Requirement / Purpose"
+              htmlFor="reimb-purpose"
+              required
+              error={errors.purpose}
+              errorId="reimb-purpose-error"
+            >
+              <TextareaInput
+                id="reimb-purpose"
+                name="purpose"
+                rows={3}
+                placeholder="Why is this reimbursement required?"
+                value={values.purpose}
+                onChange={handleChange}
+                invalid={Boolean(errors.purpose)}
+                aria-describedby={errors.purpose ? 'reimb-purpose-error' : undefined}
+              />
+            </FieldRow>
+          </div>
+        </form>
+      </Modal>
 
       <ReimbursementDetailModal
         claim={selectedClaim}

@@ -995,30 +995,46 @@
   color: currentColor;
 }
 
+.readOnlyStatus {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.readOnlyStatus.statusTodo,
 .statusSelect.statusTodo > button,
 .statusSelect.statusTodo > button:focus {
   background: var(--color-info-soft);
   color: var(--color-info);
 }
 
+.readOnlyStatus.statusProgress,
 .statusSelect.statusProgress > button,
 .statusSelect.statusProgress > button:focus {
   background: var(--color-warning-soft);
   color: var(--color-warning);
 }
 
+.readOnlyStatus.statusHold,
 .statusSelect.statusHold > button,
 .statusSelect.statusHold > button:focus {
   background: var(--color-purple-soft);
   color: var(--color-purple);
 }
 
+.readOnlyStatus.statusDone,
 .statusSelect.statusDone > button,
 .statusSelect.statusDone > button:focus {
   background: var(--color-success-soft);
   color: var(--color-success);
 }
 
+.readOnlyStatus.statusDropped,
 .statusSelect.statusDropped > button,
 .statusSelect.statusDropped > button:focus {
   background: var(--color-danger-soft);
