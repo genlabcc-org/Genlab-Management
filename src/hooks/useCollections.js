@@ -13,9 +13,31 @@ import { useSubscription } from './useSubscription.js'
 
 const byNewest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
 
+const projectStatusRank = (status) => {
+  const s = String(status || '').trim().toLowerCase()
+  if (s === 'completed') return 1
+  if (s === 'dropped') return 2
+  return 0
+}
+
+const taskStatusRank = (task) => {
+  const s = String(task?.status || '').trim().toLowerCase()
+  if (s === 'dropped' || s === 'drop' || s === 'cancelled' || s === 'canceled') return 2
+  if (Boolean(task?.done) || s === 'done' || s === 'completed' || s === 'complete') return 1
+  return 0
+}
+
 export function useProjects() {
   const { data, loading, error } = useSubscription(subscribeProjects)
-  const projects = useMemo(() => [...data].sort(byNewest), [data])
+  const projects = useMemo(
+    () =>
+      [...data].sort((a, b) => {
+        const rankDiff = projectStatusRank(a.status) - projectStatusRank(b.status)
+        if (rankDiff !== 0) return rankDiff
+        return byNewest(a, b)
+      }),
+    [data],
+  )
   return { projects, loading, error }
 }
 
@@ -95,7 +117,8 @@ export function useMyTasks() {
       data
         .filter((item) => item.kind !== 'event')
         .sort((a, b) => {
-          if (a.done !== b.done) return a.done ? 1 : -1
+          const rankDiff = taskStatusRank(a) - taskStatusRank(b)
+          if (rankDiff !== 0) return rankDiff
           return (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1
         }),
     [data],
@@ -109,7 +132,8 @@ export function useAllTasks() {
   const items = useMemo(
     () =>
       [...data].sort((a, b) => {
-        if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1
+        const rankDiff = taskStatusRank(a) - taskStatusRank(b)
+        if (rankDiff !== 0) return rankDiff
         return (a.dueDate || a.date || '9999').localeCompare(b.dueDate || b.date || '9999')
       }),
     [data],

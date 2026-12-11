@@ -1089,6 +1089,113 @@
   color: var(--color-text-muted);
 }
 
+/* Client group cards & rows */
+.clientCard {
+  gap: var(--space-3);
+}
+
+.clientCardClosed {
+  opacity: 0.85;
+}
+
+.clientCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.clientCardTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.clientBadgeIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  flex-shrink: 0;
+}
+
+.clientBadgeInternal {
+  color: var(--color-text-muted);
+}
+
+.clientCardTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clientCardTitleBlock .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clientCardSub {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.clientCardChevron {
+  color: var(--color-text-subtle);
+  flex-shrink: 0;
+  transition: transform var(--transition), color var(--transition);
+}
+
+.clientCard:hover .clientCardChevron {
+  color: var(--color-ink);
+  transform: translateX(2px);
+}
+
+.clientMatchPreview {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clientListLead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.clientCountText {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.membersStatic {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clientRowChevron {
+  color: var(--color-text-subtle);
+  transition: transform var(--transition), color var(--transition);
+}
+
+.projectRow:hover .clientRowChevron {
+  color: var(--color-ink);
+  transform: translateX(2px);
+}
+
 .dueDate {
   display: inline-flex;
   align-items: center;

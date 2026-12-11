@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Building2,
   CalendarDays,
   Check,
   CheckSquare,
   ChevronDown,
+  ChevronRight,
   FolderKanban,
   LayoutGrid,
   List,
@@ -466,8 +467,11 @@ function PeopleMultiSelect({ employees, selectedIds, onChange, disabled = false 
   )
 }
 
+const INTERNAL_CLIENT_KEY = '__internal__'
+
 function ProjectsPage() {
   const { id: routeProjectId = '' } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const { user, isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
@@ -476,9 +480,11 @@ function ProjectsPage() {
   const { clients } = useClients()
   const { tasks } = useAllTasks()
 
+  const selectedClientParam = String(searchParams.get('client') || '').trim()
+  const selectedClientKey = selectedClientParam ? selectedClientParam.toLowerCase() : ''
+
   const [statusFilter, setStatusFilter] = useState('All')
   const [orgFilter, setOrgFilter] = useState('all')
-  const [clientFilter, setClientFilter] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
   const [viewMode, setViewMode] = useState(() => {
     try {
@@ -656,24 +662,6 @@ function ProjectsPage() {
     [organizationById],
   )
 
-  const clientFilterOptions = useMemo(() => {
-    const names = new Set()
-    if (!isEmployeeRole) {
-      clients.forEach((c) => {
-        const label = c.displayName || c.company || c.name
-        if (label) names.add(label)
-      })
-    }
-    visibleProjects.forEach((p) => {
-      if (p.client) names.add(p.client)
-    })
-    return [
-      { value: 'all', label: 'All clients' },
-      { value: '__internal__', label: 'Internal / No client' },
-      ...[...names].sort().map((label) => ({ value: label, label })),
-    ]
-  }, [clients, visibleProjects, isEmployeeRole])
-
   const taskStatsByProject = useMemo(() => {
     const map = new Map()
     tasks.forEach((t) => {
@@ -695,12 +683,6 @@ function ProjectsPage() {
       if (statusFilter !== 'All' && st !== statusFilter) return false
       if (priorityFilter !== 'all' && (p.priority || 'Medium') !== priorityFilter) return false
 
-      if (clientFilter === '__internal__') {
-        if (String(p.client || '').trim()) return false
-      } else if (clientFilter !== 'all' && String(p.client || '').trim() !== clientFilter) {
-        return false
-      }
-
       const memberIds = resolveProjectMemberIds(p)
 
       if (!isEmployeeRole && orgFilter !== 'all') {
@@ -715,8 +697,8 @@ function ProjectsPage() {
       const memberNames = memberIds
         .map((id) => employeeById[id]?.name)
         .filter(Boolean)
-      return [p.name, p.client, p.description, lead?.name, ...memberNames, st].some((v) =>
-        String(v || '').toLowerCase().includes(q),
+      return [p.name, p.client || 'Internal', p.description, lead?.name, ...memberNames, st].some(
+        (v) => String(v || '').toLowerCase().includes(q),
       )
     })
   }, [
@@ -724,7 +706,6 @@ function ProjectsPage() {
     isEmployeeRole,
     statusFilter,
     orgFilter,
-    clientFilter,
     priorityFilter,
     query,
     employeeById,
@@ -732,22 +713,135 @@ function ProjectsPage() {
     recordMatchesOrg,
   ])
 
+  const clientGroups = useMemo(() => {
+    const map = new Map()
+    const ensureGroup = (key, displayName) => {
+      let group = map.get(key)
+      if (!group) {
+        group = {
+          key,
+          name: displayName,
+          isInternal: key === INTERNAL_CLIENT_KEY,
+          projects: [],
+          counts: { active: 0, planning: 0, onHold: 0, completed: 0, dropped: 0 },
+          memberMap: new Map(),
+          latestCreatedAt: 0,
+        }
+        map.set(key, group)
+      }
+      return group
+    }
+
+    const q = query.trim().toLowerCase()
+    const includeEmptyClients =
+      !isEmployeeRole && statusFilter === 'All' && priorityFilter === 'all'
+
+    if (includeEmptyClients) {
+      clients.forEach((c) => {
+        const displayName = String(c.displayName || c.company || c.name || '').trim()
+        if (!displayName) return
+        if (orgFilter !== 'all' && !recordMatchesOrg(c, orgFilter)) return
+        if (q && !displayName.toLowerCase().includes(q)) return
+        ensureGroup(displayName.toLowerCase(), displayName)
+      })
+      if (orgFilter === 'all' && (!q || 'internal'.includes(q))) {
+        ensureGroup(INTERNAL_CLIENT_KEY, 'Internal')
+      }
+    }
+
+    filtered.forEach((project) => {
+      const rawClient = String(project.client || '').trim()
+      const key = rawClient ? rawClient.toLowerCase() : INTERNAL_CLIENT_KEY
+      const matchedClient = rawClient ? clientByName[key] : null
+      const displayName = rawClient
+        ? matchedClient?.displayName || matchedClient?.company || matchedClient?.name || rawClient
+        : 'Internal'
+
+      const group = ensureGroup(key, displayName)
+      group.projects.push(project)
+      const st = project.status || 'Active'
+      if (st === 'Active') group.counts.active += 1
+      else if (st === 'Planning') group.counts.planning += 1
+      else if (st === 'On hold') group.counts.onHold += 1
+      else if (st === 'Completed') group.counts.completed += 1
+      else if (st === 'Dropped') group.counts.dropped += 1
+
+      resolveProjectMemberIds(project).forEach((id) => {
+        const emp = employeeById[id]
+        if (emp && !group.memberMap.has(emp.id)) group.memberMap.set(emp.id, emp)
+      })
+
+      const created = Number(project.createdAt || 0)
+      if (created > group.latestCreatedAt) group.latestCreatedAt = created
+    })
+
+    return [...map.values()]
+      .map((g) => {
+        const hasProjects = g.projects.length > 0
+        const allClosed =
+          hasProjects &&
+          g.projects.every((p) => p.status === 'Completed' || p.status === 'Dropped')
+        const tier = allClosed ? 2 : hasProjects ? 0 : 1
+        return {
+          ...g,
+          members: [...g.memberMap.values()],
+          allClosed,
+          tier,
+        }
+      })
+      .sort((a, b) => {
+        if (a.tier !== b.tier) return a.tier - b.tier
+        if (a.isInternal !== b.isInternal) return a.isInternal ? 1 : -1
+        return (b.latestCreatedAt || 0) - (a.latestCreatedAt || 0) || a.name.localeCompare(b.name)
+      })
+  }, [
+    filtered,
+    clients,
+    clientByName,
+    employeeById,
+    isEmployeeRole,
+    statusFilter,
+    priorityFilter,
+    orgFilter,
+    query,
+    recordMatchesOrg,
+  ])
+
+  const activeClientGroup = useMemo(
+    () => (selectedClientKey ? clientGroups.find((g) => g.key === selectedClientKey) || null : null),
+    [selectedClientKey, clientGroups],
+  )
+
+  const activeClientLabel =
+    activeClientGroup?.name ||
+    (selectedClientKey === INTERNAL_CLIENT_KEY ? 'Internal' : selectedClientParam)
+
+  const displayedProjects = activeClientGroup ? activeClientGroup.projects : []
+
+  const openClientGroup = (group) => {
+    setSearchParams({ client: group.isInternal ? INTERNAL_CLIENT_KEY : group.name })
+  }
+
+  const closeClientGroup = () => {
+    setSearchParams({})
+  }
+
   const hasExtraFilters =
-    statusFilter !== 'All' ||
-    orgFilter !== 'all' ||
-    clientFilter !== 'all' ||
-    priorityFilter !== 'all'
+    statusFilter !== 'All' || orgFilter !== 'all' || priorityFilter !== 'all'
 
   const clearFilters = () => {
     setStatusFilter('All')
     setOrgFilter('all')
-    setClientFilter('all')
     setPriorityFilter('all')
   }
 
   const openCreate = () => {
     setEditingId('')
-    setForm(emptyForm())
+    setForm({
+      ...emptyForm(),
+      client:
+        selectedClientKey && selectedClientKey !== INTERNAL_CLIENT_KEY ? activeClientLabel : '',
+    })
     setFormError('')
     setModalOpen(true)
   }
@@ -1181,7 +1275,7 @@ function ProjectsPage() {
         )}
       </TopbarActions>
 
-      {!isEmployeeRole && (
+      {!isEmployeeRole && (selectedProject || selectedClientKey) && (
         <TopbarActions>
           {selectedProject ? (
             <>
@@ -1596,7 +1690,7 @@ function ProjectsPage() {
                 options={STATUS_FILTER_OPTIONS}
                 className={styles.filterSelect}
               />
-              {!isEmployeeRole && (
+              {!isEmployeeRole && !selectedClientKey && (
                 <SelectInput
                   aria-label="Filter by organization"
                   value={orgFilter}
@@ -1605,13 +1699,6 @@ function ProjectsPage() {
                   className={styles.filterSelect}
                 />
               )}
-              <SelectInput
-                aria-label="Filter by client"
-                value={clientFilter}
-                onChange={(e) => setClientFilter(e.target.value)}
-                options={clientFilterOptions}
-                className={styles.filterSelect}
-              />
               <SelectInput
                 aria-label="Filter by priority"
                 value={priorityFilter}
@@ -1627,7 +1714,9 @@ function ProjectsPage() {
             </div>
             <div className={styles.toolbarRight}>
               <span className={styles.countMeta}>
-                {filtered.length} {filtered.length === 1 ? 'project' : 'projects'}
+                {selectedClientKey
+                  ? `${displayedProjects.length} ${displayedProjects.length === 1 ? 'project' : 'projects'}`
+                  : `${clientGroups.length} ${clientGroups.length === 1 ? 'client' : 'clients'} · ${filtered.length} ${filtered.length === 1 ? 'project' : 'projects'}`}
               </span>
               <div className={styles.viewToggle} role="group" aria-label="Projects layout">
                 <button
@@ -1656,30 +1745,275 @@ function ProjectsPage() {
 
           {loading || error ? (
             <DataStatus loading={loading} error={error} rows={4} label="Loading projects" />
-          ) : filtered.length === 0 ? (
+          ) : !selectedClientKey ? (
+            clientGroups.length === 0 ? (
+              <div className={styles.emptyWrap}>
+                <EmptyState
+                  icon={FolderKanban}
+                  title={
+                    visibleProjects.length
+                      ? 'No matching projects'
+                      : isEmployeeRole
+                        ? 'No assigned projects yet'
+                        : 'No projects yet'
+                  }
+                  description={
+                    visibleProjects.length
+                      ? 'Try changing the status filter or search query.'
+                      : isEmployeeRole
+                        ? 'Projects assigned to you will appear here.'
+                        : 'Create your first project to organize work, deadlines, and team tasks.'
+                  }
+                  action={
+                    !isEmployeeRole && !visibleProjects.length ? (
+                      <Button icon={Plus} onClick={openCreate}>
+                        New project
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : viewMode === 'list' ? (
+              <section className={styles.listCard}>
+                <div className={styles.tableWrap}>
+                  <table className={styles.projectTable}>
+                    <thead>
+                      <tr>
+                        <th>Client</th>
+                        <th>Projects</th>
+                        <th>Status</th>
+                        <th>Team</th>
+                        <th className={styles.actionsCol} />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {clientGroups.map((group) => (
+                        <tr
+                          key={group.key}
+                          className={styles.projectRow}
+                          onClick={() => openClientGroup(group)}
+                        >
+                          <td>
+                            <div className={styles.clientListLead}>
+                              <span
+                                className={`${styles.clientBadgeIcon} ${
+                                  group.isInternal ? styles.clientBadgeInternal : ''
+                                }`}
+                              >
+                                {group.isInternal ? (
+                                  <FolderKanban size={15} />
+                                ) : (
+                                  <Building2 size={15} />
+                                )}
+                              </span>
+                              <div className={styles.listProjectCell}>
+                                <span className={styles.listProjectName}>{group.name}</span>
+                                {query.trim() && group.projects.length > 0 && (
+                                  <span className={styles.listProjectDesc}>
+                                    {group.projects
+                                      .slice(0, 3)
+                                      .map((p) => p.name)
+                                      .join(', ')}
+                                    {group.projects.length > 3
+                                      ? ` +${group.projects.length - 3}`
+                                      : ''}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span className={styles.clientCountText}>
+                              {group.projects.length}{' '}
+                              {group.projects.length === 1 ? 'project' : 'projects'}
+                            </span>
+                          </td>
+                          <td>
+                            {group.projects.length > 0 ? (
+                              <div className={styles.badges}>
+                                {group.counts.active > 0 && (
+                                  <Badge tone="success">{group.counts.active} Active</Badge>
+                                )}
+                                {group.counts.planning > 0 && (
+                                  <Badge tone="info">{group.counts.planning} Planning</Badge>
+                                )}
+                                {group.counts.onHold > 0 && (
+                                  <Badge tone="warning">{group.counts.onHold} On hold</Badge>
+                                )}
+                                {group.counts.completed > 0 && (
+                                  <Badge tone="purple">{group.counts.completed} Completed</Badge>
+                                )}
+                                {group.counts.dropped > 0 && (
+                                  <Badge tone="danger">{group.counts.dropped} Dropped</Badge>
+                                )}
+                              </div>
+                            ) : (
+                              <span className={styles.muted}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            {group.members.length === 1 ? (
+                              <div className={styles.membersStatic}>
+                                <Avatar
+                                  name={group.members[0].name}
+                                  src={group.members[0].photoURL}
+                                  size="sm"
+                                  viewable={false}
+                                />
+                                <span className={styles.leadName}>{group.members[0].name}</span>
+                              </div>
+                            ) : group.members.length > 1 ? (
+                              <div className={styles.membersStatic}>
+                                <span className={styles.avatarStack}>
+                                  {group.members.slice(0, 3).map((m) => (
+                                    <span key={m.id} className={styles.stackItem}>
+                                      <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
+                                    </span>
+                                  ))}
+                                  {group.members.length > 3 && (
+                                    <span className={styles.stackMore}>+{group.members.length - 3}</span>
+                                  )}
+                                </span>
+                                <span className={styles.memberCount}>{group.members.length}</span>
+                              </div>
+                            ) : (
+                              <span className={styles.muted}>—</span>
+                            )}
+                          </td>
+                          <td className={styles.actionsCol}>
+                            <ChevronRight size={15} className={styles.clientRowChevron} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ) : (
+              <div className={styles.grid}>
+                {clientGroups.map((group) => (
+                  <article
+                    key={group.key}
+                    className={`${styles.card} ${styles.cardClickable} ${styles.clientCard} ${
+                      group.allClosed ? styles.clientCardClosed : ''
+                    }`}
+                    onClick={() => openClientGroup(group)}
+                  >
+                    <div className={styles.clientCardHead}>
+                      <div className={styles.clientCardTitleWrap}>
+                        <span
+                          className={`${styles.clientBadgeIcon} ${
+                            group.isInternal ? styles.clientBadgeInternal : ''
+                          }`}
+                        >
+                          {group.isInternal ? (
+                            <FolderKanban size={16} />
+                          ) : (
+                            <Building2 size={16} />
+                          )}
+                        </span>
+                        <div className={styles.clientCardTitleBlock}>
+                          <h2 className={styles.title}>{group.name}</h2>
+                          <span className={styles.clientCardSub}>
+                            {group.projects.length}{' '}
+                            {group.projects.length === 1 ? 'project' : 'projects'}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight size={16} className={styles.clientCardChevron} />
+                    </div>
+
+                    {group.projects.length > 0 && (
+                      <div className={styles.badges}>
+                        {group.counts.active > 0 && (
+                          <Badge tone="success">{group.counts.active} Active</Badge>
+                        )}
+                        {group.counts.planning > 0 && (
+                          <Badge tone="info">{group.counts.planning} Planning</Badge>
+                        )}
+                        {group.counts.onHold > 0 && (
+                          <Badge tone="warning">{group.counts.onHold} On hold</Badge>
+                        )}
+                        {group.counts.completed > 0 && (
+                          <Badge tone="purple">{group.counts.completed} Completed</Badge>
+                        )}
+                        {group.counts.dropped > 0 && (
+                          <Badge tone="danger">{group.counts.dropped} Dropped</Badge>
+                        )}
+                      </div>
+                    )}
+
+                    {query.trim() && group.projects.length > 0 && (
+                      <p className={styles.clientMatchPreview}>
+                        {group.projects
+                          .slice(0, 3)
+                          .map((p) => p.name)
+                          .join(' · ')}
+                        {group.projects.length > 3 ? ` +${group.projects.length - 3} more` : ''}
+                      </p>
+                    )}
+
+                    {group.members.length > 0 && (
+                      <div className={styles.cardFoot}>
+                        <div className={styles.membersStatic}>
+                          {group.members.length === 1 ? (
+                            <>
+                              <Avatar
+                                name={group.members[0].name}
+                                src={group.members[0].photoURL}
+                                size="sm"
+                                viewable={false}
+                              />
+                              <span className={styles.leadName}>{group.members[0].name}</span>
+                            </>
+                          ) : (
+                            <>
+                              <span className={styles.avatarStack}>
+                                {group.members.slice(0, 4).map((m) => (
+                                  <span key={m.id} className={styles.stackItem}>
+                                    <Avatar name={m.name} src={m.photoURL} size="sm" viewable={false} />
+                                  </span>
+                                ))}
+                                {group.members.length > 4 && (
+                                  <span className={styles.stackMore}>+{group.members.length - 4}</span>
+                                )}
+                              </span>
+                              <span className={styles.memberCount}>{group.members.length} people</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )
+          ) : displayedProjects.length === 0 ? (
             <div className={styles.emptyWrap}>
               <EmptyState
                 icon={FolderKanban}
                 title={
-                  visibleProjects.length
-                    ? 'No matching projects'
-                    : isEmployeeRole
-                      ? 'No assigned projects yet'
-                      : 'No projects yet'
+                  hasExtraFilters || query.trim()
+                    ? `No matching projects for ${activeClientLabel}`
+                    : `No projects for ${activeClientLabel} yet`
                 }
                 description={
-                  visibleProjects.length
-                    ? 'Try changing the status filter or search query.'
+                  hasExtraFilters || query.trim()
+                    ? 'Try clearing the filters or search query.'
                     : isEmployeeRole
-                      ? 'Projects assigned to you will appear here.'
-                      : 'Create your first project to organize work, deadlines, and team tasks.'
+                      ? 'Projects assigned to you under this client will appear here.'
+                      : `Create a project for ${activeClientLabel} to get started.`
                 }
                 action={
-                  !isEmployeeRole && !visibleProjects.length ? (
-                    <Button icon={Plus} onClick={openCreate}>
+                  !isEmployeeRole && !hasExtraFilters && !query.trim() ? (
+                    <Button size="sm" icon={Plus} onClick={openCreate}>
                       New project
                     </Button>
-                  ) : undefined
+                  ) : (
+                    <Button variant="soft" size="sm" onClick={closeClientGroup}>
+                      Back to all clients
+                    </Button>
+                  )
                 }
               />
             </div>
@@ -1690,7 +2024,6 @@ function ProjectsPage() {
                   <thead>
                     <tr>
                       <th>Project</th>
-                      <th>Client</th>
                       <th>Status</th>
                       <th>Priority</th>
                       <th>Team</th>
@@ -1700,7 +2033,7 @@ function ProjectsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((project) => {
+                    {displayedProjects.map((project) => {
                       const members = resolveProjectMemberIds(project)
                         .map((id) => employeeById[id])
                         .filter(Boolean)
@@ -1724,16 +2057,6 @@ function ProjectsPage() {
                                 <span className={styles.listProjectDesc}>{project.description}</span>
                               ) : null}
                             </div>
-                          </td>
-                          <td>
-                            {project.client ? (
-                              <span className={styles.listClient}>
-                                <Building2 size={12} />
-                                <span>{project.client}</span>
-                              </span>
-                            ) : (
-                              <span className={styles.muted}>—</span>
-                            )}
                           </td>
                           <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
                             {isEmployeeRole ? (
@@ -1879,7 +2202,7 @@ function ProjectsPage() {
             </section>
           ) : (
             <div className={styles.grid}>
-              {filtered.map((project) => {
+              {displayedProjects.map((project) => {
                 const members = resolveProjectMemberIds(project)
                   .map((id) => employeeById[id])
                   .filter(Boolean)

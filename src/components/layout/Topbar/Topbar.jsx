@@ -39,14 +39,28 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Reimbursements' }]
     }
     if (pathname === '/employee-dashboard/projects') {
+      const clientParam = new URLSearchParams(search).get('client')
+      if (clientParam) {
+        const clientLabel = clientParam === '__internal__' ? 'Internal' : clientParam
+        return [
+          { label: 'Home', to: '/employee-dashboard' },
+          { label: 'Projects', to: '/employee-dashboard/projects' },
+          { label: clientLabel },
+        ]
+      }
       return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Projects' }]
     }
     const empProjMatch = pathname.match(/^\/employee-dashboard\/projects\/([^/]+)$/)
     if (empProjMatch) {
       const proj = projects.find((p) => p.id === empProjMatch[1])
+      const clientParam = String(proj?.client || '').trim() || '__internal__'
+      const clientLabel = String(proj?.client || '').trim() || 'Internal'
       return [
         { label: 'Home', to: '/employee-dashboard' },
         { label: 'Projects', to: '/employee-dashboard/projects' },
+        ...(proj
+          ? [{ label: clientLabel, to: `/employee-dashboard/projects?client=${encodeURIComponent(clientParam)}` }]
+          : []),
         { label: proj?.name || 'Project' },
       ]
     }
@@ -110,12 +124,29 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
     ]
   }
 
+  if (pathname === '/projects') {
+    const clientParam = new URLSearchParams(search).get('client')
+    if (clientParam) {
+      const clientLabel = clientParam === '__internal__' ? 'Internal' : clientParam
+      return [
+        { label: 'Work & Projects' },
+        { label: 'Projects', to: '/projects' },
+        { label: clientLabel },
+      ]
+    }
+  }
+
   const projectDetailMatch = pathname.match(/^\/projects\/([^/]+)$/)
   if (projectDetailMatch) {
     const proj = projects.find((p) => p.id === projectDetailMatch[1])
+    const clientParam = String(proj?.client || '').trim() || '__internal__'
+    const clientLabel = String(proj?.client || '').trim() || 'Internal'
     return [
       { label: 'Work & Projects' },
       { label: 'Projects', to: '/projects' },
+      ...(proj
+        ? [{ label: clientLabel, to: `/projects?client=${encodeURIComponent(clientParam)}` }]
+        : []),
       { label: proj?.name || 'Project' },
     ]
   }
@@ -211,26 +242,44 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
   }, [notifOpen])
 
   const editMatch = pathname.match(/^\/employees\/([^/]+)\/edit$/)
-  const isProjectDetail =
-    /^\/projects\/[^/]+$/.test(pathname) || /^\/employee-dashboard\/projects\/[^/]+$/.test(pathname)
+  const projectDetailMatch =
+    pathname.match(/^\/projects\/([^/]+)$/) ||
+    pathname.match(/^\/employee-dashboard\/projects\/([^/]+)$/)
+  const isProjectDetail = Boolean(projectDetailMatch)
+  const projectClientParam =
+    (pathname === '/projects' || pathname === '/employee-dashboard/projects')
+      ? new URLSearchParams(search).get('client')
+      : ''
+  const isProjectClientView = Boolean(projectClientParam)
   const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname) || Boolean(editMatch)
-  const showBackBtn = isEmployeeDetail || isProjectDetail
+  const showBackBtn = isEmployeeDetail || isProjectDetail || isProjectClientView
+  const detailProject = projectDetailMatch
+    ? projects.find((p) => p.id === projectDetailMatch[1])
+    : null
+  const detailProjectClientParam = detailProject
+    ? String(detailProject.client || '').trim() || '__internal__'
+    : ''
+  const projectsRoot = isEmployeeRole ? '/employee-dashboard/projects' : '/projects'
   const backTo = isProjectDetail
-    ? isEmployeeRole
-      ? '/employee-dashboard/projects'
-      : '/projects'
-    : editMatch
-      ? `/employees/${editMatch[1]}`
-      : isEmployeeRole
-        ? '/employee-dashboard'
-        : '/employees'
+    ? detailProjectClientParam
+      ? `${projectsRoot}?client=${encodeURIComponent(detailProjectClientParam)}`
+      : projectsRoot
+    : isProjectClientView
+      ? projectsRoot
+      : editMatch
+        ? `/employees/${editMatch[1]}`
+        : isEmployeeRole
+          ? '/employee-dashboard'
+          : '/employees'
   const backLabel = isProjectDetail
-    ? 'Back to projects'
-    : editMatch
-      ? 'Back to profile'
-      : isEmployeeRole
-        ? 'Back to dashboard'
-        : 'Back to employees'
+    ? 'Back to client projects'
+    : isProjectClientView
+      ? 'Back to all clients'
+      : editMatch
+        ? 'Back to profile'
+        : isEmployeeRole
+          ? 'Back to dashboard'
+          : 'Back to employees'
 
   const breadcrumbs = useMemo(
     () => resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, projects),
