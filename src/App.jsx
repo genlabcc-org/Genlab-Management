@@ -16,6 +16,7 @@ import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPa
 import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
 import EmployeeTasksListPage from './pages/EmployeeTasks/EmployeeTasksListPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
+import AnnouncementsPage from './pages/Announcements/AnnouncementsPage.jsx'
 import MovementRegisterPage from './pages/Movement/MovementRegisterPage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
 import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
@@ -75,6 +76,7 @@ function App() {
             <Route path="/attendance" element={<AttendancePage />} />
             <Route path="/movement" element={<MovementRegisterPage />} />
             <Route path="/leaves" element={<LeavesPage />} />
+            <Route path="/announcements" element={<AnnouncementsPage />} />
             <Route path="/performance" element={<ComingSoonPage />} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/onboarding/client" element={<ClientOnboardingPage />} />

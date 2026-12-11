@@ -253,6 +253,10 @@
   background: var(--color-warning);
 }
 
+.notifDotAnnouncement {
+  background: var(--color-info);
+}
+
 .notifText {
   display: flex;
   flex-direction: column;

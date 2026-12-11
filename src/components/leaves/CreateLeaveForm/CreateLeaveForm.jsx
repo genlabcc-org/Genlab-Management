@@ -61,7 +61,7 @@ function validate(values) {
   return errors
 }
 
-function CreateLeaveForm({ onCancel, onSave }) {
+function CreateLeaveForm({ onCancel, onSave, embedded = false }) {
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState({})
   const [showPeriodHint, setShowPeriodHint] = useState(false)
@@ -112,23 +112,8 @@ function CreateLeaveForm({ onCancel, onSave }) {
     onCancel?.()
   }
 
-  return (
-    <section className={styles.card} aria-labelledby="create-leave-title">
-      <header className={styles.cardHeader}>
-        <div className={styles.titleGroup}>
-          <span className={styles.headerIcon} aria-hidden="true">
-            <CalendarDays size={20} strokeWidth={2} />
-          </span>
-          <div>
-            <h2 id="create-leave-title" className={styles.cardTitle}>
-              Create Leave
-            </h2>
-            <p className={styles.cardSubtitle}>Fill in your leave details and reason below.</p>
-          </div>
-        </div>
-      </header>
-
-      <form onSubmit={handleSubmit} noValidate className={styles.form}>
+  const formContent = (
+    <form onSubmit={handleSubmit} noValidate className={styles.form}>
         {/* Leave Type */}
         <div className={styles.row}>
           <label htmlFor="leave-type" className={styles.label}>
@@ -249,7 +234,6 @@ function CreateLeaveForm({ onCancel, onSave }) {
                   {multiDayCount} {multiDayCount === 1 ? 'day' : 'days'} selected
                 </span>
               )}
-              <p className={styles.rangeNote}>Both dates will be saved.</p>
             </div>
           </div>
         ) : (
@@ -323,6 +307,26 @@ function CreateLeaveForm({ onCancel, onSave }) {
           </Button>
         </footer>
       </form>
+  )
+
+  if (embedded) return formContent
+
+  return (
+    <section className={styles.card} aria-labelledby="create-leave-title">
+      <header className={styles.cardHeader}>
+        <div className={styles.titleGroup}>
+          <span className={styles.headerIcon} aria-hidden="true">
+            <CalendarDays size={20} strokeWidth={2} />
+          </span>
+          <div>
+            <h2 id="create-leave-title" className={styles.cardTitle}>
+              Create Leave
+            </h2>
+            <p className={styles.cardSubtitle}>Fill in your leave details and reason below.</p>
+          </div>
+        </div>
+      </header>
+      {formContent}
     </section>
   )
 }

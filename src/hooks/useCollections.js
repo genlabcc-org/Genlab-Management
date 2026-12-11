@@ -4,6 +4,7 @@ import { subscribeProjects } from '../services/db/projectsService.js'
 import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeCatalogItems } from '../services/db/catalogService.js'
 import { subscribeLeads } from '../services/db/leadsService.js'
+import { subscribeAnnouncements } from '../services/db/announcementsService.js'
 import { subscribeReimbursements } from '../services/db/reimbursementsService.js'
 import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
@@ -63,6 +64,12 @@ export function useReimbursements() {
   const { data, loading, error } = useSubscription(subscribeReimbursements)
   const reimbursements = useMemo(() => [...data].sort(byNewest), [data])
   return { reimbursements, loading, error }
+}
+
+export function useAnnouncements() {
+  const { data, loading, error } = useSubscription(subscribeAnnouncements)
+  const announcements = useMemo(() => [...data].sort(byNewest), [data])
+  return { announcements, loading, error }
 }
 
 export function useLeaveRequests() {

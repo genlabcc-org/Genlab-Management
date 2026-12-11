@@ -6,8 +6,10 @@ import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useProjects } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
+import { useEmployeeAnnouncements } from '../../../hooks/useEmployeeAnnouncements.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
 import { formatDate } from '../../../utils/date.js'
+import AnnouncementModal from '../../common/AnnouncementModal/AnnouncementModal.jsx'
 import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
@@ -174,9 +176,35 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
     useEmployeeTaskNotifications()
   const { unreadLeaves, unreadLeaveCount, markLeaveSeen, markAllLeavesSeen } =
     useAdminLeaveNotifications()
-  const totalUnreadCount = unreadTaskCount + unreadLeaveCount
+  const {
+    unreadAnnouncements,
+    unreadAnnouncementCount,
+    markAnnouncementSeen,
+    markAllAnnouncementsSeen,
+  } = useEmployeeAnnouncements()
+  const totalUnreadCount = unreadTaskCount + unreadLeaveCount + unreadAnnouncementCount
 
   const notifications = useMemo(() => {
+    const announcementItems = unreadAnnouncements.map((ann) => ({
+      kind: 'announcement',
+      id: `announcement:${ann.id}`,
+      rawId: ann.id,
+      ts: Number(ann.createdAt || 0),
+      title: ann.title || 'New announcement',
+      meta: [
+        ann.priority === 'urgent'
+          ? 'Urgent announcement'
+          : ann.priority === 'important'
+            ? 'Important announcement'
+            : 'Announcement',
+        ann.createdByName ? `by ${ann.createdByName}` : '',
+        ann.message,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      raw: ann,
+    }))
+
     const leaveItems = unreadLeaves.map((req) => ({
       kind: 'leave',
       id: `leave:${req.id}`,
@@ -215,12 +243,13 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
       }
     })
 
-    return [...leaveItems, ...taskItems].sort((a, b) => b.ts - a.ts)
-  }, [unreadLeaves, unreadTasks])
+    return [...announcementItems, ...leaveItems, ...taskItems].sort((a, b) => b.ts - a.ts)
+  }, [unreadAnnouncements, unreadLeaves, unreadTasks])
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const now = useNow()
   const [notifOpen, setNotifOpen] = useState(false)
+  const [viewingAnnouncement, setViewingAnnouncement] = useState(null)
   const notifRef = useRef(null)
 
   useEffect(() => {
@@ -365,6 +394,7 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                   onClick={() => {
                     markAllSeen()
                     markAllLeavesSeen()
+                    markAllAnnouncementsSeen()
                     setNotifOpen(false)
                   }}
                 >
@@ -384,6 +414,11 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                       className={styles.notifItem}
                       onClick={() => {
                         setNotifOpen(false)
+                        if (item.kind === 'announcement') {
+                          setViewingAnnouncement(item.raw)
+                          markAnnouncementSeen(item.raw)
+                          return
+                        }
                         if (item.kind === 'leave') {
                           markLeaveSeen(item.rawId)
                           navigate('/leaves')
@@ -400,8 +435,13 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                       }}
                     >
                       <span
-                        className={`${styles.notifDot} ${item.kind === 'leave' ? styles.notifDotLeave : ''
-                          }`}
+                        className={`${styles.notifDot} ${
+                          item.kind === 'leave'
+                            ? styles.notifDotLeave
+                            : item.kind === 'announcement'
+                              ? styles.notifDotAnnouncement
+                              : ''
+                        }`}
                         aria-hidden="true"
                       />
                       <span className={styles.notifText}>
@@ -416,6 +456,10 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
           </div>
         )}
       </div>
+      <AnnouncementModal
+        announcement={viewingAnnouncement}
+        onClose={() => setViewingAnnouncement(null)}
+      />
     </header>
   )
 }

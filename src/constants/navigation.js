@@ -28,6 +28,7 @@ export const NAV_ITEMS = [
       { id: 'people-attendance', label: 'Attendance', path: '/attendance' },
       { id: 'people-movement', label: 'Movement Register', path: '/movement' },
       { id: 'people-leaves', label: 'Leave Management', path: '/leaves' },
+      { id: 'people-announcements', label: 'Announcements', path: '/announcements' },
       { id: 'people-performance', label: 'Performance', path: '/performance' },
     ],
   },

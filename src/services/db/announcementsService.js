@@ -1,0 +1,142 @@
+import { supabase } from '../supabase.js'
+import { logActivity } from './activityLogsService.js'
+import {
+  TABLES,
+  assertOk,
+  createdStamp,
+  notifyTable,
+  patchRow,
+  subscribeTable,
+} from './supabaseDb.js'
+
+export const ANNOUNCEMENT_OWNER_UID = '__announcement__'
+const ANNOUNCEMENT_ID_PREFIX = 'ann_'
+
+export function isAnnouncementRow(row) {
+  if (!row) return false
+  return (
+    row.kind === 'announcement' ||
+    row.owner_uid === ANNOUNCEMENT_OWNER_UID ||
+    row.ownerUid === ANNOUNCEMENT_OWNER_UID ||
+    String(row.id || '').startsWith(ANNOUNCEMENT_ID_PREFIX)
+  )
+}
+
+function normalizeAnnouncement(row) {
+  if (!isAnnouncementRow(row)) return null
+  return {
+    id: row.id,
+    kind: 'announcement',
+    title: String(row.title || '').trim(),
+    message: String(row.message || '').trim(),
+    priority: row.priority || 'normal',
+    audience: row.audience || 'all',
+    audienceLabel: row.audienceLabel || 'All employees',
+    active: row.active !== false,
+    createdByName: row.createdByName || 'Admin',
+    createdByEmail: row.createdByEmail || '',
+    seenBy: row.seenBy && typeof row.seenBy === 'object' ? row.seenBy : {},
+    popupDismissedBy:
+      row.popupDismissedBy && typeof row.popupDismissedBy === 'object' ? row.popupDismissedBy : {},
+    createdAt: Number(row.createdAt || 0),
+    updatedAt: Number(row.updatedAt || 0),
+  }
+}
+
+export function subscribeAnnouncements(onData, onError) {
+  return subscribeTable(TABLES.tasks, {
+    filter: { column: 'owner_uid', value: ANNOUNCEMENT_OWNER_UID },
+    onData: (rows) => onData(rows.map(normalizeAnnouncement).filter(Boolean)),
+    onError,
+  })
+}
+
+export async function createAnnouncement(data) {
+  const id = `${ANNOUNCEMENT_ID_PREFIX}${crypto.randomUUID()}`
+  const nowIso = new Date().toISOString()
+  const payload = {
+    kind: 'announcement',
+    ownerUid: ANNOUNCEMENT_OWNER_UID,
+    title: String(data.title || '').trim(),
+    message: String(data.message || '').trim(),
+    priority: data.priority || 'normal',
+    audience: data.audience || 'all',
+    audienceLabel: data.audienceLabel || 'All employees',
+    active: data.active !== false,
+    createdByName: String(data.createdByName || 'Admin').trim(),
+    createdByEmail: String(data.createdByEmail || '').trim(),
+    seenBy: {},
+    popupDismissedBy: {},
+    ...createdStamp(),
+  }
+
+  assertOk(
+    await supabase.from(TABLES.tasks).insert({
+      id,
+      owner_uid: ANNOUNCEMENT_OWNER_UID,
+      data: payload,
+      created_at: nowIso,
+      updated_at: nowIso,
+    }),
+  )
+
+  notifyTable(TABLES.tasks)
+  logActivity({
+    action: 'Published announcement',
+    module: 'Announcements',
+    target: payload.title || 'Announcement',
+    details: [payload.audienceLabel, payload.priority !== 'normal' ? payload.priority : '']
+      .filter(Boolean)
+      .join(' · '),
+    tone: payload.priority === 'urgent' ? 'danger' : payload.priority === 'important' ? 'warning' : 'info',
+  })
+  return { ...payload, id }
+}
+
+export async function updateAnnouncement(id, patch) {
+  const updated = await patchRow(TABLES.tasks, id, patch)
+  logActivity({
+    action: 'Updated announcement',
+    module: 'Announcements',
+    target: updated?.title || patch.title || id,
+    details: updated?.audienceLabel || '',
+  })
+  return updated
+}
+
+export async function markAnnouncementViewerState(id, viewerKey, { seen = false, dismissed = false }) {
+  const cleanKey = String(viewerKey || '').trim()
+  if (!id || !cleanKey) return
+  const now = Date.now()
+  const { data: existingRow } = await supabase
+    .from(TABLES.tasks)
+    .select('data')
+    .eq('id', id)
+    .maybeSingle()
+  if (!existingRow?.data) return
+  const current = existingRow.data
+  const patch = {}
+  if (seen) {
+    patch.seenBy = { ...(current.seenBy || {}), [cleanKey]: now }
+  }
+  if (dismissed || seen) {
+    patch.popupDismissedBy = { ...(current.popupDismissedBy || {}), [cleanKey]: now }
+  }
+  await patchRow(TABLES.tasks, id, patch)
+}
+
+export async function deleteAnnouncement(id) {
+  const { data: existingRow } = await supabase
+    .from(TABLES.tasks)
+    .select('data')
+    .eq('id', id)
+    .maybeSingle()
+  assertOk(await supabase.from(TABLES.tasks).delete().eq('id', id))
+  notifyTable(TABLES.tasks)
+  logActivity({
+    action: 'Deleted announcement',
+    module: 'Announcements',
+    target: existingRow?.data?.title || id,
+    tone: 'danger',
+  })
+}

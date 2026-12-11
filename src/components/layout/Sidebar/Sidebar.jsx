@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeftRight,
   CalendarCheck,
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   FolderKanban,
@@ -146,6 +147,12 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
           label: 'Movement',
           icon: ArrowLeftRight,
           path: '/employee-dashboard/movement',
+        },
+        {
+          id: 'leaves',
+          label: 'Leaves',
+          icon: CalendarDays,
+          path: '/employee-dashboard/leaves',
         },
         {
           id: 'emp-projects-work',
