@@ -631,7 +631,7 @@ function ProjectsPage() {
   }, [clients])
 
   const organizationFilterOptions = useMemo(() => {
-    const opts = [{ value: 'all', label: 'All organizations' }]
+    const opts = [{ value: 'all', label: 'All' }]
     const seen = new Set()
     organizations.forEach((org) => {
       opts.push({ value: org.id, label: org.name })
@@ -1702,6 +1702,22 @@ function ProjectsPage() {
         <>
           <div className={styles.toolbar}>
             <div className={styles.filters}>
+              {!isEmployeeRole && !selectedClientKey && (
+                <div className={styles.tabs} role="tablist" aria-label="Filter by organization">
+                  {organizationFilterOptions.map((org) => (
+                    <button
+                      key={org.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={orgFilter === org.value}
+                      className={`${styles.tab} ${orgFilter === org.value ? styles.tabActive : ''}`}
+                      onClick={() => setOrgFilter(org.value)}
+                    >
+                      {org.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <SelectInput
                 aria-label="Filter by status"
                 value={statusFilter}
@@ -1709,15 +1725,6 @@ function ProjectsPage() {
                 options={STATUS_FILTER_OPTIONS}
                 className={styles.filterSelect}
               />
-              {!isEmployeeRole && !selectedClientKey && (
-                <SelectInput
-                  aria-label="Filter by organization"
-                  value={orgFilter}
-                  onChange={(e) => setOrgFilter(e.target.value)}
-                  options={organizationFilterOptions}
-                  className={styles.filterSelect}
-                />
-              )}
               <SelectInput
                 aria-label="Filter by priority"
                 value={priorityFilter}
