@@ -178,9 +178,6 @@ export function validateReimbursementForm(values) {
   } else if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     errors.amount = 'Enter a valid amount greater than ₹0.'
   }
-  if (!values.receipt?.dataUrl) {
-    errors.receipt = 'Please upload an invoice or receipt (PDF, JPG, or PNG).'
-  }
   if (!String(values.purpose || '').trim()) {
     errors.purpose = 'Please describe why this reimbursement is required.'
   }

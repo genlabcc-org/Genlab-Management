@@ -190,7 +190,6 @@ function ReimbursementsPage() {
         c.submittedByEmail,
         c.category,
         c.purpose,
-        c.description,
         c.receipt?.name,
         c.status,
       ].some((v) => String(v || '').toLowerCase().includes(q))
@@ -589,9 +588,6 @@ function ReimbursementsPage() {
 
                       <td className={styles.purposeCell}>
                         <p className={styles.purposeText}>{claim.purpose || '—'}</p>
-                        {claim.description && (
-                          <p className={styles.descText}>{claim.description}</p>
-                        )}
                       </td>
 
                       <td className={styles.amountCell}>{formatInr(claim.amount)}</td>
@@ -816,7 +812,6 @@ function ReimbursementsPage() {
             <FieldRow
               label="Invoice / Receipt"
               htmlFor="reimb-receipt"
-              required
               error={errors.receipt}
               errorId="reimb-receipt-error"
             >
@@ -862,7 +857,7 @@ function ReimbursementsPage() {
                     <UploadCloud size={22} />
                   </span>
                   <p className={styles.dropzoneTitle}>
-                    {uploadingReceipt ? 'Processing file…' : 'Upload invoice or receipt'}
+                    {uploadingReceipt ? 'Processing file…' : 'Upload invoice or receipt (optional)'}
                   </p>
                   <p className={styles.dropzoneHint}>
                     PDF, JPG or PNG (drag &amp; drop or click to browse)

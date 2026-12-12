@@ -443,15 +443,6 @@
   overflow: hidden;
 }
 
-.descText {
-  margin-top: 2px;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .amountCell {
   white-space: nowrap;
   font-weight: var(--font-weight-bold);

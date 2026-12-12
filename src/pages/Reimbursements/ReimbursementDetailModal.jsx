@@ -129,13 +129,6 @@ function ReimbursementDetailModal({
               <p className={styles.detailCopy}>{claim.purpose || '—'}</p>
             </div>
 
-            {claim.description && (
-              <div className={styles.detailSection}>
-                <h3 className={styles.detailSectionTitle}>Additional Description</h3>
-                <p className={styles.detailCopy}>{claim.description}</p>
-              </div>
-            )}
-
             <div className={styles.detailSection}>
               <div className={styles.receiptSectionHead}>
                 <div>
