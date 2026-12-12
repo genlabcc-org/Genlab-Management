@@ -6,10 +6,8 @@ import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useProjects } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
-import { useEmployeeAnnouncements } from '../../../hooks/useEmployeeAnnouncements.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
 import { formatDate } from '../../../utils/date.js'
-import AnnouncementModal from '../../common/AnnouncementModal/AnnouncementModal.jsx'
 import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
@@ -168,7 +166,17 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
   return [{ label: 'Home', to: '/' }, { label: formatted }]
 }
 
-function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, searchRef }) {
+function Topbar({
+  onOpenMenu,
+  showMenuBtn = true,
+  actionsRef,
+  filtersRef,
+  searchRef,
+  unreadAnnouncements = [],
+  unreadAnnouncementCount = 0,
+  onOpenAnnouncement,
+  onMarkAllAnnouncementsSeen,
+}) {
   const { isEmployeeRole } = useAuth()
   const { employees } = useEmployees()
   const { projects } = useProjects()
@@ -176,12 +184,6 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
     useEmployeeTaskNotifications()
   const { unreadLeaves, unreadLeaveCount, markLeaveSeen, markAllLeavesSeen } =
     useAdminLeaveNotifications()
-  const {
-    unreadAnnouncements,
-    unreadAnnouncementCount,
-    markAnnouncementSeen,
-    markAllAnnouncementsSeen,
-  } = useEmployeeAnnouncements()
   const totalUnreadCount = unreadTaskCount + unreadLeaveCount + unreadAnnouncementCount
 
   const notifications = useMemo(() => {
@@ -249,7 +251,6 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
   const navigate = useNavigate()
   const now = useNow()
   const [notifOpen, setNotifOpen] = useState(false)
-  const [viewingAnnouncement, setViewingAnnouncement] = useState(null)
   const notifRef = useRef(null)
 
   useEffect(() => {
@@ -394,7 +395,7 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                   onClick={() => {
                     markAllSeen()
                     markAllLeavesSeen()
-                    markAllAnnouncementsSeen()
+                    onMarkAllAnnouncementsSeen?.()
                     setNotifOpen(false)
                   }}
                 >
@@ -415,8 +416,7 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
                       onClick={() => {
                         setNotifOpen(false)
                         if (item.kind === 'announcement') {
-                          setViewingAnnouncement(item.raw)
-                          markAnnouncementSeen(item.raw)
+                          onOpenAnnouncement?.(item.raw)
                           return
                         }
                         if (item.kind === 'leave') {
@@ -456,10 +456,6 @@ function Topbar({ onOpenMenu, showMenuBtn = true, actionsRef, filtersRef, search
           </div>
         )}
       </div>
-      <AnnouncementModal
-        announcement={viewingAnnouncement}
-        onClose={() => setViewingAnnouncement(null)}
-      />
     </header>
   )
 }

@@ -4,9 +4,11 @@ import {
   TABLES,
   assertOk,
   createdStamp,
+  mergeRow,
   notifyTable,
   patchRow,
   subscribeTable,
+  updatedStamp,
 } from './supabaseDb.js'
 
 export const ANNOUNCEMENT_OWNER_UID = '__announcement__'
@@ -104,25 +106,44 @@ export async function updateAnnouncement(id, patch) {
   return updated
 }
 
-export async function markAnnouncementViewerState(id, viewerKey, { seen = false, dismissed = false }) {
-  const cleanKey = String(viewerKey || '').trim()
-  if (!id || !cleanKey) return
+export async function markAnnouncementViewerState(
+  id,
+  viewerKeyOrKeys,
+  { seen = false, dismissed = false },
+) {
+  const keys = (Array.isArray(viewerKeyOrKeys) ? viewerKeyOrKeys : [viewerKeyOrKeys])
+    .map((k) => String(k || '').trim())
+    .filter(Boolean)
+  const uniqueKeys = [...new Set(keys)]
+  if (!id || uniqueKeys.length === 0) return
+
   const now = Date.now()
-  const { data: existingRow } = await supabase
-    .from(TABLES.tasks)
-    .select('data')
-    .eq('id', id)
-    .maybeSingle()
-  if (!existingRow?.data) return
-  const current = existingRow.data
-  const patch = {}
-  if (seen) {
-    patch.seenBy = { ...(current.seenBy || {}), [cleanKey]: now }
-  }
-  if (dismissed || seen) {
-    patch.popupDismissedBy = { ...(current.popupDismissedBy || {}), [cleanKey]: now }
-  }
-  await patchRow(TABLES.tasks, id, patch)
+  await mergeRow(TABLES.tasks, id, (current) => {
+    if (!current) return null
+    const nextSeen = { ...(current.seenBy || {}) }
+    const nextDismissed = { ...(current.popupDismissedBy || {}) }
+    let changed = false
+
+    uniqueKeys.forEach((k) => {
+      if (seen && !nextSeen[k]) {
+        nextSeen[k] = now
+        changed = true
+      }
+      if ((dismissed || seen) && !nextDismissed[k]) {
+        nextDismissed[k] = now
+        changed = true
+      }
+    })
+
+    if (!changed) return null
+    return {
+      ...current,
+      seenBy: nextSeen,
+      popupDismissedBy: nextDismissed,
+      ...updatedStamp(),
+    }
+  })
+  notifyTable(TABLES.tasks)
 }
 
 export async function deleteAnnouncement(id) {
