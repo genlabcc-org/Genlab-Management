@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { useCatalogItems, useClients } from '../../hooks/useCollections.js'
+import { useCatalogItems } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import {
   createCatalogItem,
@@ -10,7 +10,6 @@ import {
 } from '../../services/db/catalogService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
-import { customerTypeMeta } from '../Onboarding/customerOnboardingConstants.js'
 import { SERVICE_CATEGORIES } from '../../constants/services.js'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
@@ -25,7 +24,6 @@ import {
 import {
   FieldRow,
   InfoTip,
-  SelectOrTypeCombobox,
 } from '../../components/common/HorizontalForm/HorizontalForm.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
 import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
@@ -54,54 +52,9 @@ const SERVICE_UNITS = [
 const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/
 const INTEGER_PATTERN = /^\d+$/
 
-function clientOptionName(client) {
-  return String(
-    client?.displayName ||
-      client?.clientName ||
-      client?.companyName ||
-      client?.company ||
-      client?.name ||
-      '',
-  ).trim()
-}
-
-function clientMatchesOrg(client, organizationId, orgById) {
-  if (!organizationId) return true
-  if (client.organizationId === organizationId) return true
-  const targetName = String(orgById.get(organizationId)?.name || '')
-    .trim()
-    .toLowerCase()
-  const clientOrgName = String(
-    (client.organizationId && orgById.get(client.organizationId)?.name) ||
-      client.organization ||
-      '',
-  )
-    .trim()
-    .toLowerCase()
-  return Boolean(targetName && clientOrgName && targetName === clientOrgName)
-}
-
-function findMatchingClient(clients, name, organizationId, orgById) {
-  const target = String(name || '')
-    .trim()
-    .toLowerCase()
-  if (!target) return null
-  return (
-    clients.find(
-      (c) =>
-        clientOptionName(c).toLowerCase() === target &&
-        clientMatchesOrg(c, organizationId, orgById),
-    ) ||
-    clients.find((c) => clientOptionName(c).toLowerCase() === target) ||
-    null
-  )
-}
-
 function emptyItemForm() {
   return {
     organizationId: '',
-    name: '',
-    type: 'service',
     service: '',
     unit: '',
     quantity: '',
@@ -114,10 +67,6 @@ function validateItem(values, { requireOrganization = false } = {}) {
   const errors = {}
   if (requireOrganization && !values.organizationId) {
     errors.organizationId = 'Select an organization.'
-  }
-
-  if (!values.name.trim()) {
-    errors.name = 'Client or item name is required.'
   }
 
   if (!String(values.service || '').trim()) {
@@ -155,7 +104,6 @@ function formatInr(amount) {
 
 function ServicesCatalogPage() {
   const { items, loading, error } = useCatalogItems()
-  const { clients, loading: clientsLoading } = useClients()
   const { organizations, loading: orgsLoading, error: orgsError } = useOrganizations()
 
   const [values, setValues] = useState(emptyItemForm)
@@ -202,11 +150,6 @@ function ServicesCatalogPage() {
     [organizations],
   )
 
-  const selectedOrganization = useMemo(
-    () => (values.organizationId ? orgById.get(values.organizationId) || null : null),
-    [orgById, values.organizationId],
-  )
-
   const orgFilterOptions = useMemo(
     () => [
       { value: 'all', label: 'All organizations' },
@@ -215,34 +158,6 @@ function ServicesCatalogPage() {
     ],
     [organizations],
   )
-
-  const clientNameOptions = useMemo(() => {
-    const seen = new Set()
-    const options = []
-    clients.forEach((client) => {
-      if (!clientMatchesOrg(client, values.organizationId, orgById)) return
-      const label = clientOptionName(client)
-      if (!label) return
-      const key = label.toLowerCase()
-      if (seen.has(key)) return
-      seen.add(key)
-
-      const company = String(client.companyName || client.company || '').trim()
-      const orgName =
-        (client.organizationId && orgById.get(client.organizationId)?.name) ||
-        client.organization ||
-        ''
-      const typeLabel = customerTypeMeta(client.customerType).label
-      const sublabel = [
-        company && company !== label ? company : '',
-        values.organizationId ? typeLabel : orgName,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-      options.push({ value: label, label, sublabel })
-    })
-    return options
-  }, [clients, orgById, values.organizationId])
 
   const serviceOptions = useMemo(() => {
     const customServices = items.map((item) => String(item.service || '').trim()).filter(Boolean)
@@ -280,9 +195,8 @@ function ServicesCatalogPage() {
 
       if (!q) return true
       return [
-        item.name,
-        orgName,
         item.service,
+        orgName,
         item.unit,
         item.quantity,
         item.description,
@@ -295,47 +209,6 @@ function ServicesCatalogPage() {
     setValues((prev) => ({ ...prev, [name]: value }))
     setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
   }, [])
-
-  const handleOrganizationChange = useCallback(
-    (event) => {
-      const nextOrgId = event.target.value
-      setValues((prev) => {
-        const matchedClient = findMatchingClient(clients, prev.name, prev.organizationId, orgById)
-        const keepName =
-          !matchedClient || clientMatchesOrg(matchedClient, nextOrgId, orgById)
-        return {
-          ...prev,
-          organizationId: nextOrgId,
-          name: keepName ? prev.name : '',
-        }
-      })
-      setErrors((prev) => (prev.organizationId ? { ...prev, organizationId: undefined } : prev))
-    },
-    [clients, orgById],
-  )
-
-  const handleNameChange = useCallback(
-    (event) => {
-      const nextValue = event.target.value
-      const matchedClient = findMatchingClient(clients, nextValue, values.organizationId, orgById)
-      const matchedOrgId = resolveOrg(matchedClient)?.id || ''
-
-      setValues((prev) => ({
-        ...prev,
-        name: nextValue,
-        organizationId: prev.organizationId || matchedOrgId,
-      }))
-      setErrors((prev) => {
-        if (!prev.name && !(matchedOrgId && prev.organizationId)) return prev
-        return {
-          ...prev,
-          ...(prev.name ? { name: undefined } : {}),
-          ...(matchedOrgId && prev.organizationId ? { organizationId: undefined } : {}),
-        }
-      })
-    },
-    [clients, orgById, resolveOrg, values.organizationId],
-  )
 
   const handleReset = useCallback(() => {
     setValues(emptyItemForm())
@@ -352,8 +225,6 @@ function ServicesCatalogPage() {
       setEditingId(item.id)
       setValues({
         organizationId: resolvedOrgId,
-        name: item.name || '',
-        type: 'service',
         service: item.service || '',
         unit: item.unit || '',
         quantity: item.quantity != null ? String(item.quantity) : '',
@@ -379,7 +250,6 @@ function ServicesCatalogPage() {
     if (errorKeys.length) {
       const errorIdMap = {
         organizationId: 'item-organization',
-        name: 'item-name',
         service: 'item-service',
         unit: 'item-unit',
         quantity: 'item-quantity',
@@ -392,16 +262,11 @@ function ServicesCatalogPage() {
       return
     }
 
-    const trimmedName = values.name.trim()
-    const matchedClient = findMatchingClient(clients, trimmedName, values.organizationId, orgById)
     const selectedOrg = values.organizationId ? orgById.get(values.organizationId) || null : null
 
     const payload = {
       organizationId: selectedOrg?.id || '',
       organization: selectedOrg?.name || '',
-      name: trimmedName,
-      clientId: matchedClient?.id || '',
-      type: 'service',
       service: values.service.trim(),
       unit: values.unit.trim(),
       quantity: Number(String(values.quantity).trim()),
@@ -414,10 +279,10 @@ function ServicesCatalogPage() {
     try {
       if (editingId) {
         await updateCatalogItem(editingId, payload)
-        setToast(`“${payload.name}” updated.`)
+        setToast(`“${payload.service}” updated.`)
       } else {
         await createCatalogItem(payload)
-        setToast(`“${payload.name}” added to catalog.`)
+        setToast(`“${payload.service}” added to catalog.`)
       }
       handleReset()
     } catch (err) {
@@ -433,7 +298,7 @@ function ServicesCatalogPage() {
     try {
       await deleteCatalogItem(target.id)
       if (editingId === target.id) handleReset()
-      setToast(`Removed “${target.name}” from catalog.`)
+      setToast(`Removed “${target.service || 'service'}” from catalog.`)
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
@@ -467,7 +332,7 @@ function ServicesCatalogPage() {
               id="item-organization"
               name="organizationId"
               value={values.organizationId}
-              onChange={handleOrganizationChange}
+              onChange={handleChange}
               options={organizationOptions}
               placeholder={
                 orgsLoading
@@ -489,61 +354,6 @@ function ServicesCatalogPage() {
                 .
               </p>
             )}
-          </FieldRow>
-
-          <FieldRow
-            label="Name"
-            htmlFor="item-name"
-            required
-            info={
-              selectedOrganization
-                ? `Clients and customers under ${selectedOrganization.name}.`
-                : 'Select an onboarded customer or choose an organization above to filter.'
-            }
-            infoVariant="help"
-            error={errors.name}
-            errorId="item-name-error"
-          >
-            <SelectOrTypeCombobox
-              id="item-name"
-              name="name"
-              autoComplete="off"
-              required
-              value={values.name}
-              options={clientNameOptions}
-              placeholder={
-                clientsLoading
-                  ? 'Loading onboarded clients…'
-                  : selectedOrganization
-                    ? clientNameOptions.length
-                      ? `Select client under ${selectedOrganization.name} or enter name`
-                      : `No clients under ${selectedOrganization.name} — enter name`
-                    : clientNameOptions.length
-                      ? 'Select onboarded client or enter name'
-                      : 'Enter client or service name'
-              }
-              emptyMessage={
-                clientsLoading
-                  ? 'Loading onboarded clients…'
-                  : selectedOrganization
-                    ? `No onboarded clients found under ${selectedOrganization.name}`
-                    : 'No onboarded clients yet — type a name above'
-              }
-              ariaLabel="Onboarded clients"
-              onChange={handleNameChange}
-              invalid={Boolean(errors.name)}
-              errorId="item-name-error"
-            />
-          </FieldRow>
-
-          <FieldRow
-            label="Type"
-            info="All catalog entries are tracked as billable services."
-            infoVariant="help"
-          >
-            <div className={styles.fixedTypeRow}>
-              <Badge tone="info">Service</Badge>
-            </div>
           </FieldRow>
 
           <FieldRow
@@ -713,7 +523,7 @@ function ServicesCatalogPage() {
             <SearchInput
               value={query}
               onChange={setQuery}
-              placeholder="Search client, org, service or unit"
+              placeholder="Search service, org, unit or description"
               className={styles.searchBox}
             />
             <SelectInput
@@ -757,10 +567,8 @@ function ServicesCatalogPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Organization</th>
-                  <th scope="col">Type</th>
                   <th scope="col">Service</th>
+                  <th scope="col">Organization</th>
                   <th scope="col">Unit</th>
                   <th scope="col">Quantity</th>
                   <th scope="col">Selling Price</th>
@@ -775,7 +583,7 @@ function ServicesCatalogPage() {
                   return (
                     <tr key={item.id}>
                       <th scope="row" className={styles.itemHeaderCell}>
-                        <p className={styles.itemName}>{item.name}</p>
+                        <p className={styles.itemName}>{item.service || '—'}</p>
                         {item.description && (
                           <p className={styles.itemDesc} title={item.description}>
                             {item.description}
@@ -789,10 +597,6 @@ function ServicesCatalogPage() {
                           organizations={organizations}
                         />
                       </td>
-                      <td>
-                        <Badge tone="info">Service</Badge>
-                      </td>
-                      <td className={styles.serviceCell}>{item.service || '—'}</td>
                       <td className={styles.unitCell}>{item.unit || '—'}</td>
                       <td className={styles.qtyCell}>{item.quantity ?? '—'}</td>
                       <td className={styles.priceCell}>{formatInr(item.sellingPrice)}</td>
@@ -800,14 +604,14 @@ function ServicesCatalogPage() {
                         <div className={styles.rowActions}>
                           <IconButton
                             icon={Pencil}
-                            label={`Edit ${item.name}`}
+                            label={`Edit ${item.service || 'service'}`}
                             variant="ghost"
                             size={15}
                             onClick={() => handleEdit(item)}
                           />
                           <IconButton
                             icon={Trash2}
-                            label={`Delete ${item.name}`}
+                            label={`Delete ${item.service || 'service'}`}
                             variant="ghost"
                             size={15}
                             className={styles.deleteBtn}
@@ -829,7 +633,7 @@ function ServicesCatalogPage() {
         onClose={() => setPendingDelete(null)}
         onConfirm={handleConfirmDelete}
         title="Delete catalog item"
-        message={`Remove “${pendingDelete?.name || 'this service'}” from Services / Product Catalog?`}
+        message={`Remove “${pendingDelete?.service || 'this service'}” from Services / Product Catalog?`}
         confirmLabel="Delete"
         variant="danger"
         icon={Trash2}

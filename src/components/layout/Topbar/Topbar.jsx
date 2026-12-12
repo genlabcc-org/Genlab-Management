@@ -115,13 +115,13 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
   }
 
   if (pathname === '/clients') {
-    return [{ label: 'Sales & Clients' }, { label: 'Clients / Customers' }]
+    return [{ label: 'Sales & Clients' }, { label: 'Customer' }]
   }
 
   if (/^\/onboarding\/client\/[^/]+\/edit$/.test(pathname)) {
     return [
       { label: 'Sales & Clients' },
-      { label: 'Clients / Customers', to: '/clients' },
+      { label: 'Customer', to: '/clients' },
       { label: 'Edit Client' },
     ]
   }
@@ -131,7 +131,7 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
     if (clientParam) {
       const clientLabel = clientParam === '__internal__' ? 'Internal' : clientParam
       return [
-        { label: 'Work & Projects' },
+        { label: 'Projects' },
         { label: 'Projects', to: '/projects' },
         { label: clientLabel },
       ]
@@ -144,7 +144,7 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
     const clientParam = String(proj?.client || '').trim() || '__internal__'
     const clientLabel = String(proj?.client || '').trim() || 'Internal'
     return [
-      { label: 'Work & Projects' },
+      { label: 'Projects' },
       { label: 'Projects', to: '/projects' },
       ...(proj
         ? [{ label: clientLabel, to: `/projects?client=${encodeURIComponent(clientParam)}` }]

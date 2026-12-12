@@ -156,7 +156,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
         },
         {
           id: 'emp-projects-work',
-          label: 'Projects & Work',
+          label: 'Projects',
           icon: FolderKanban,
           badge: unreadTasksCount > 0 ? unreadTasksCount : undefined,
           children: [

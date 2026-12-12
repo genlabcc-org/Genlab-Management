@@ -14,8 +14,8 @@ export const NAV_ITEMS = [
     icon: Home,
     children: [
       { id: 'home-dashboard', label: 'Dashboard', path: '/' },
-      { id: 'home-my-profile', label: 'My Profile / My Requests', path: '/my-profile' },
-      { id: 'home-approvals', label: 'Notifications & Approvals', path: '/approvals' },
+      { id: 'home-my-profile', label: 'My Profile', path: '/my-profile' },
+      { id: 'home-approvals', label: 'Notification', path: '/approvals' },
     ],
   },
   {
@@ -24,7 +24,7 @@ export const NAV_ITEMS = [
     icon: Users,
     children: [
       { id: 'people-directory', label: 'Employee Directory', path: '/employees' },
-      { id: 'people-onboarding', label: 'Onboarding / Offboarding', path: '/onboarding/employee' },
+      { id: 'people-onboarding', label: 'Life Cycle', path: '/onboarding/employee' },
       { id: 'people-attendance', label: 'Attendance', path: '/attendance' },
       { id: 'people-movement', label: 'Movement Register', path: '/movement' },
       { id: 'people-leaves', label: 'Leave Management', path: '/leaves' },
@@ -37,10 +37,10 @@ export const NAV_ITEMS = [
     label: 'Sales & Clients',
     icon: Briefcase,
     children: [
-      { id: 'sales-clients-list', label: 'Clients / Customers', path: '/onboarding/client' },
+      { id: 'sales-clients-list', label: 'Customer', path: '/onboarding/client' },
       { id: 'sales-leads', label: 'Leads', path: '/leads' },
-      { id: 'sales-services', label: 'Services / Product Catalog', path: '/services' },
-      { id: 'sales-quotes', label: 'Quotes / Proposals', path: '/quotes' },
+      { id: 'sales-services', label: 'Services', path: '/services' },
+      { id: 'sales-quotes', label: 'Quotes', path: '/quotes' },
     ],
   },
   {
@@ -58,12 +58,12 @@ export const NAV_ITEMS = [
   },
   {
     id: 'projects-work',
-    label: 'Projects & Work',
+    label: 'Projects',
     icon: FolderKanban,
     children: [
       { id: 'work-projects', label: 'Projects', path: '/projects' },
       { id: 'work-tasks', label: 'Tasks', path: '/tasks' },
-      { id: 'work-planner', label: 'Planner / Calendar', path: '/planner' },
+      { id: 'work-planner', label: 'Calendar', path: '/planner' },
     ],
   },
   {
