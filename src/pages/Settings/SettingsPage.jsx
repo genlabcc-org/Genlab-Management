@@ -541,7 +541,7 @@ function SettingsPage() {
                       (currentEmail && item.email.toLowerCase() === currentEmail)
                     return (
                       <tr key={item.key}>
-                        <td>
+                        <td className={styles.personCell}>
                           <div className={styles.person}>
                             <Avatar name={item.name} size="sm" src={item.photoURL} />
                             <div className={styles.personText}>
@@ -560,7 +560,7 @@ function SettingsPage() {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Role">
                           <SelectInput
                             aria-label={`Role for ${item.name}`}
                             name={`role-${item.key}`}
@@ -571,7 +571,7 @@ function SettingsPage() {
                             className={styles.roleSelect}
                           />
                         </td>
-                        <td className={styles.teamCell}>
+                        <td data-label="Team" className={styles.teamCell}>
                           <span className={styles.designation}>
                             {item.designation || '—'}
                           </span>

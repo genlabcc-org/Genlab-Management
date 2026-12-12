@@ -502,3 +502,69 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 768px) {
+  .tableWrap {
+    overflow-x: visible;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody tr {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-alt);
+  }
+
+  .table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .table tbody tr:hover td {
+    background: transparent;
+  }
+
+  .table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: none;
+    border-top: 1px solid var(--color-surface-hover);
+  }
+
+  .table td.personCell {
+    display: block;
+    padding: 0 0 var(--space-2);
+    border-top: none;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+  }
+
+  .teamCell {
+    text-align: right;
+  }
+
+  .email {
+    overflow-wrap: anywhere;
+  }
+}

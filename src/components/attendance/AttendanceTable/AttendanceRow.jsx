@@ -61,7 +61,7 @@ function AttendanceRow({ employee, record, isToday, onStatusChange, onTimeChange
 
   return (
     <tr>
-      <td>
+      <td className={styles.personCell}>
         <div className={styles.person}>
           <Avatar name={employee.name} size="sm" src={employee.photoURL} />
           <div>
@@ -72,14 +72,18 @@ function AttendanceRow({ employee, record, isToday, onStatusChange, onTimeChange
           </div>
         </div>
       </td>
-      <td className={styles.muted}>{employee.department}</td>
-      <td>
+      <td data-label="Team" className={styles.muted}>
+        {employee.department}
+      </td>
+      <td data-label="Mark status">
         <StatusPicker value={status} onChange={(next) => onStatusChange(employee.id, next)} />
       </td>
-      <td>{timeCell('checkIn')}</td>
-      <td>{timeCell('checkOut')}</td>
-      <td className={styles.hours}>{formatDuration(worked)}</td>
-      <td>
+      <td data-label="Check in">{timeCell('checkIn')}</td>
+      <td data-label="Check out">{timeCell('checkOut')}</td>
+      <td data-label="Worked" className={styles.hours}>
+        {formatDuration(worked)}
+      </td>
+      <td data-label="Status">
         {meta ? (
           <Badge tone={meta.tone}>{meta.label}</Badge>
         ) : (

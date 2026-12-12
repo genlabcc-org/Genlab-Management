@@ -5,14 +5,16 @@ import { formatDate } from '../../../utils/date.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
+import EmployeeCard from '../EmployeeGrid/EmployeeCard.jsx'
 import styles from './EmployeeTable.module.css'
 
 function EmployeeTable({ employees, onRemove }) {
   const navigate = useNavigate()
 
   return (
-    <div className={styles.wrap}>
-      <table className={styles.table}>
+    <>
+      <div className={styles.wrap}>
+        <table className={styles.table}>
         <thead>
           <tr>
             <th>Employee</th>
@@ -79,7 +81,14 @@ function EmployeeTable({ employees, onRemove }) {
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+
+      <div className={styles.mobileCards}>
+        {employees.map((emp) => (
+          <EmployeeCard key={emp.id} employee={emp} onRemove={onRemove} />
+        ))}
+      </div>
+    </>
   )
 }
 

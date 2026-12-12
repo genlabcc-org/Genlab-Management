@@ -97,3 +97,19 @@
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
+
+.mobileCards {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .wrap {
+    display: none;
+  }
+
+  .mobileCards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+}

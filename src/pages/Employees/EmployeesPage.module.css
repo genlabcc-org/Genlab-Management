@@ -27,7 +27,20 @@
 }
 
 @media (max-width: 900px) {
+  .topbarFilters {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
   .topbarSelect {
-    width: 120px;
+    flex: 1 1 130px;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .topbarViews {
+    display: none;
   }
 }

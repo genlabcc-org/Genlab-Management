@@ -9,11 +9,15 @@ import styles from './EmployeeGrid.module.css'
 
 function EmployeeCard({ employee, onRemove }) {
   const details = [
-    { icon: Building, text: `${employee.department} · ${employee.type}` },
-    { icon: Mail, text: employee.email },
-    { icon: Phone, text: employee.phone || '—' },
-    { icon: MapPin, text: employee.location },
-    { icon: CalendarDays, text: `Joined ${formatDate(employee.joinDate)}` },
+    {
+      key: 'team',
+      icon: Building,
+      text: [employee.department, employee.type].filter(Boolean).join(' · ') || '—',
+    },
+    { key: 'email', icon: Mail, text: employee.email || '—', href: employee.email ? `mailto:${employee.email}` : '' },
+    { key: 'phone', icon: Phone, text: employee.phone || '—' },
+    { key: 'location', icon: MapPin, text: employee.location || '—' },
+    { key: 'joined', icon: CalendarDays, text: employee.joinDate ? `Joined ${formatDate(employee.joinDate)}` : '—' },
   ]
 
   return (
@@ -42,18 +46,36 @@ function EmployeeCard({ employee, onRemove }) {
       </div>
 
       <ul className={styles.details}>
-        {details.map(({ icon: Icon, text }) => (
-          <li key={text} className={styles.detail}>
+        {details.map(({ key, icon: Icon, text, href }) => (
+          <li key={key} className={styles.detail}>
             <Icon size={14} />
-            <span>{text}</span>
+            {href ? (
+              <a href={href} className={styles.detailLink}>
+                {text}
+              </a>
+            ) : (
+              <span>{text}</span>
+            )}
           </li>
         ))}
       </ul>
 
-      <Link to={`/employees/${employee.id}`} className={styles.viewBtn}>
-        <span>View profile</span>
-        <ArrowUpRight size={14} />
-      </Link>
+      <div className={styles.footerActions}>
+        <Link to={`/employees/${employee.id}`} className={styles.viewBtn}>
+          <span>View profile</span>
+          <ArrowUpRight size={14} />
+        </Link>
+        {employee.email && (
+          <a
+            href={`mailto:${employee.email}`}
+            className={styles.mailBtn}
+            title={employee.email}
+            aria-label={`Email ${employee.name}`}
+          >
+            <Mail size={15} />
+          </a>
+        )}
+      </div>
     </article>
   )
 }
