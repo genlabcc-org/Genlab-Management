@@ -12,8 +12,17 @@ import styles from './DashboardLayout.module.css'
 
 function DashboardLayout() {
   const { isEmployeeRole } = useAuth()
-  const { popupQueue, markAnnouncementSeen, dismissAnnouncementPopup } = useEmployeeAnnouncements()
-  const activePopup = isEmployeeRole && popupQueue.length > 0 ? popupQueue[0] : null
+  const {
+    unreadAnnouncements,
+    unreadAnnouncementCount,
+    popupQueue,
+    markAnnouncementSeen,
+    dismissAnnouncementPopup,
+    markAllAnnouncementsSeen,
+  } = useEmployeeAnnouncements()
+  const [manualAnnouncement, setManualAnnouncement] = useState(null)
+  const activeAutoPopup =
+    isEmployeeRole && !manualAnnouncement && popupQueue.length > 0 ? popupQueue[0] : null
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [actionsSlot, setActionsSlot] = useState(null)
@@ -45,6 +54,13 @@ function DashboardLayout() {
           actionsRef={setActionsSlot}
           filtersRef={setFiltersSlot}
           searchRef={setSearchSlot}
+          unreadAnnouncements={unreadAnnouncements}
+          unreadAnnouncementCount={unreadAnnouncementCount}
+          onOpenAnnouncement={(ann) => {
+            setManualAnnouncement(ann)
+            markAnnouncementSeen(ann)
+          }}
+          onMarkAllAnnouncementsSeen={markAllAnnouncementsSeen}
         />
         <div className={styles.content}>
           <TopbarSlotContext.Provider value={topbarSlots}>
@@ -54,14 +70,19 @@ function DashboardLayout() {
       </div>
       {isEmployeeRole && <MobileBottomNav />}
       {isEmployeeRole && <FloatingBot raised />}
-      {activePopup && (
+      {manualAnnouncement ? (
         <AnnouncementModal
-          announcement={activePopup}
-          queueCount={popupQueue.length}
-          onAcknowledge={() => markAnnouncementSeen(activePopup)}
-          onDismiss={() => dismissAnnouncementPopup(activePopup)}
+          announcement={manualAnnouncement}
+          onClose={() => setManualAnnouncement(null)}
         />
-      )}
+      ) : activeAutoPopup ? (
+        <AnnouncementModal
+          announcement={activeAutoPopup}
+          queueCount={popupQueue.length}
+          onAcknowledge={() => markAnnouncementSeen(activeAutoPopup)}
+          onDismiss={() => dismissAnnouncementPopup(activeAutoPopup)}
+        />
+      ) : null}
     </div>
   )
 }

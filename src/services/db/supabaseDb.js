@@ -209,16 +209,13 @@ export function subscribeTable(table, { filter, onData, onError } = {}) {
     table === TABLES.tasks || table === TABLES.leaveRequests
       ? window.setInterval(() => {
           if (document.visibilityState === 'visible') fetchRows()
-        }, 20_000)
+        }, 10_000)
       : null
 
-  // Live Realtime updates from other devices / tabs
+  // Live Realtime updates from other devices / tabs (unfiltered so DELETE & JSONB updates always fire)
   channelSeq += 1
   const channelName = `realtime:${table}:${filter?.column || 'all'}:${filter?.value || 'all'}:${channelSeq}`
-  const pgFilter =
-    filter?.column && filter.value !== undefined
-      ? { event: '*', schema: 'public', table, filter: `${filter.column}=eq.${filter.value}` }
-      : { event: '*', schema: 'public', table }
+  const pgFilter = { event: '*', schema: 'public', table }
 
   const channel = supabase
     .channel(channelName)

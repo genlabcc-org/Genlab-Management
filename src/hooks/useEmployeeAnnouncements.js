@@ -1,8 +1,16 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useEmployees } from '../context/EmployeesContext.jsx'
 import { useAnnouncements } from './useCollections.js'
 import { markAnnouncementViewerState } from '../services/db/announcementsService.js'
+import { TABLES, notifyTable } from '../services/db/supabaseDb.js'
+
+function normalizeOrg(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+}
 
 function matchesAudience(announcement, employee) {
   const audience = String(announcement?.audience || 'all').trim()
@@ -11,11 +19,12 @@ function matchesAudience(announcement, employee) {
   if (audience.startsWith('org:')) {
     const orgId = audience.slice(4)
     if (employee.organizationId && employee.organizationId === orgId) return true
-    const labelKey = String(announcement.audienceLabel || '').trim().toLowerCase()
-    return Boolean(labelKey && String(employee.organization || '').trim().toLowerCase() === labelKey)
+    const labelKey = normalizeOrg(announcement.audienceLabel)
+    return Boolean(labelKey && normalizeOrg(employee.organization) === labelKey)
   }
   if (audience.startsWith('name:')) {
-    return String(employee.organization || '').trim().toLowerCase() === audience.slice(5)
+    const targetKey = normalizeOrg(audience.slice(5))
+    return Boolean(targetKey && normalizeOrg(employee.organization) === targetKey)
   }
   return true
 }
@@ -27,13 +36,25 @@ function matchesAudience(announcement, employee) {
  */
 export function useEmployeeAnnouncements() {
   const { user, isEmployeeRole } = useAuth()
-  const { employees } = useEmployees()
-  const { announcements, loading } = useAnnouncements()
+  const { employees, loading: employeesLoading } = useEmployees()
+  const { announcements, loading: announcementsLoading } = useAnnouncements()
+  const [optimistic, setOptimistic] = useState({})
+
+  // Refresh announcements immediately when switching into the employee portal.
+  useEffect(() => {
+    if (isEmployeeRole) {
+      notifyTable(TABLES.tasks)
+    }
+  }, [isEmployeeRole])
 
   const me = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
     if (email) {
-      const byEmail = employees.find((e) => String(e.email || '').trim().toLowerCase() === email)
+      const byEmail = employees.find((e) =>
+        [e.email, e.personalEmail].some(
+          (addr) => String(addr || '').trim().toLowerCase() === email,
+        ),
+      )
       if (byEmail) return byEmail
     }
     const nameKey = String(user?.name || '').trim().toLowerCase()
@@ -42,75 +63,106 @@ export function useEmployeeAnnouncements() {
       : null
   }, [employees, user?.email, user?.name])
 
-  const viewerKey = me?.id || user?.id || ''
+  const viewerKeys = useMemo(
+    () => [...new Set([me?.id, user?.id].map((k) => String(k || '').trim()).filter(Boolean))],
+    [me?.id, user?.id],
+  )
+
+  const ready = isEmployeeRole && !employeesLoading && !announcementsLoading && viewerKeys.length > 0
+
+  const isSeen = useCallback(
+    (ann) => {
+      if (optimistic[ann.id]?.seen) return true
+      return viewerKeys.some((k) => Boolean(ann.seenBy?.[k]))
+    },
+    [optimistic, viewerKeys],
+  )
+
+  const isPopupDismissed = useCallback(
+    (ann) => {
+      if (optimistic[ann.id]?.dismissed || optimistic[ann.id]?.seen) return true
+      return viewerKeys.some((k) => Boolean(ann.popupDismissedBy?.[k] || ann.seenBy?.[k]))
+    },
+    [optimistic, viewerKeys],
+  )
 
   const targeted = useMemo(() => {
-    if (!isEmployeeRole || !viewerKey) return []
+    if (!ready) return []
     return announcements.filter((ann) => ann.active !== false && matchesAudience(ann, me))
-  }, [announcements, isEmployeeRole, viewerKey, me])
+  }, [ready, announcements, me])
 
   const unreadAnnouncements = useMemo(
-    () => targeted.filter((ann) => !ann.seenBy?.[viewerKey]),
-    [targeted, viewerKey],
+    () => targeted.filter((ann) => !isSeen(ann)),
+    [targeted, isSeen],
   )
 
   const popupQueue = useMemo(
-    () =>
-      targeted.filter(
-        (ann) => !ann.seenBy?.[viewerKey] && !ann.popupDismissedBy?.[viewerKey],
-      ),
-    [targeted, viewerKey],
+    () => targeted.filter((ann) => !isPopupDismissed(ann)),
+    [targeted, isPopupDismissed],
   )
 
   const markAnnouncementSeen = useCallback(
     async (announcement) => {
-      if (!announcement?.id || !viewerKey) return
-      if (announcement.seenBy?.[viewerKey] && announcement.popupDismissedBy?.[viewerKey]) return
+      if (!announcement?.id || viewerKeys.length === 0) return
+      setOptimistic((prev) => ({
+        ...prev,
+        [announcement.id]: { seen: true, dismissed: true },
+      }))
       try {
-        await markAnnouncementViewerState(announcement.id, viewerKey, {
+        await markAnnouncementViewerState(announcement.id, viewerKeys, {
           seen: true,
           dismissed: true,
         })
       } catch {
-        // Ignore transient write errors
+        // Optimistic state keeps the popup closed for this session even if offline.
       }
     },
-    [viewerKey],
+    [viewerKeys],
   )
 
   const dismissAnnouncementPopup = useCallback(
     async (announcement) => {
-      if (!announcement?.id || !viewerKey) return
-      if (announcement.popupDismissedBy?.[viewerKey]) return
+      if (!announcement?.id || viewerKeys.length === 0) return
+      setOptimistic((prev) => ({
+        ...prev,
+        [announcement.id]: { ...(prev[announcement.id] || {}), dismissed: true },
+      }))
       try {
-        await markAnnouncementViewerState(announcement.id, viewerKey, {
+        await markAnnouncementViewerState(announcement.id, viewerKeys, {
           seen: false,
           dismissed: true,
         })
       } catch {
-        // Ignore transient write errors
+        // Optimistic state keeps the popup dismissed for this session.
       }
     },
-    [viewerKey],
+    [viewerKeys],
   )
 
   const markAllAnnouncementsSeen = useCallback(async () => {
-    if (!viewerKey || unreadAnnouncements.length === 0) return
+    if (viewerKeys.length === 0 || unreadAnnouncements.length === 0) return
+    setOptimistic((prev) => {
+      const next = { ...prev }
+      unreadAnnouncements.forEach((ann) => {
+        next[ann.id] = { seen: true, dismissed: true }
+      })
+      return next
+    })
     await Promise.all(
       unreadAnnouncements.map((ann) =>
-        markAnnouncementViewerState(ann.id, viewerKey, { seen: true, dismissed: true }).catch(
+        markAnnouncementViewerState(ann.id, viewerKeys, { seen: true, dismissed: true }).catch(
           () => {},
         ),
       ),
     )
-  }, [viewerKey, unreadAnnouncements])
+  }, [viewerKeys, unreadAnnouncements])
 
   return {
     announcements: targeted,
     unreadAnnouncements,
     unreadAnnouncementCount: unreadAnnouncements.length,
     popupQueue,
-    loading,
+    loading: employeesLoading || announcementsLoading,
     markAnnouncementSeen,
     dismissAnnouncementPopup,
     markAllAnnouncementsSeen,

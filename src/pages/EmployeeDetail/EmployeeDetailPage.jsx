@@ -21,7 +21,6 @@ import {
   Pencil,
   Phone,
   RefreshCw,
-  RotateCcw,
   ScanFace,
   Trash2,
   TrendingUp,
@@ -47,7 +46,6 @@ import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/atten
 import {
   buildEmploymentTransition,
   getEmploymentHistory,
-  revertLastEmploymentTransition,
   suggestedNextEmploymentType,
 } from '../../utils/employmentHistory.js'
 import {
@@ -177,6 +175,18 @@ function EmployeeDetailPage() {
   const reversedStages = useMemo(() => [...employmentStages].reverse(), [employmentStages])
 
   const today = toISODate()
+
+  const currentStageId = useMemo(() => {
+    if (!employee || employee.status === 'Inactive') return null
+    return (
+      reversedStages.find((stage) => {
+        const end = stage.endDate || ''
+        const started = !stage.startDate || stage.startDate <= today
+        const notEnded = !end || end > today
+        return started && notEnded
+      })?.id ?? null
+    )
+  }, [employee, reversedStages, today])
 
   const handleSyncEmployeeHistory = useCallback(
     async (silent = false) => {
@@ -411,27 +421,6 @@ function EmployeeDetailPage() {
       setTransitionError(dbErrorMessage(err))
     }
     setSavingTransition(false)
-  }
-
-  const handleRevertLastTransition = () => {
-    const patch = revertLastEmploymentTransition(employee)
-    if (!patch) return
-    const previousType = patch.type
-    setConfirmState({
-      title: 'Undo last employment change',
-      message: `Revert ${employee.name} back to ${previousType} and remove the latest history entry?`,
-      confirmLabel: `Revert to ${previousType}`,
-      variant: 'danger',
-      icon: RotateCcw,
-      onConfirm: async () => {
-        try {
-          await updateEmployee(employee.id, patch)
-          setToast(`Reverted ${employee.name} back to ${previousType}.`)
-        } catch (err) {
-          showError(err)
-        }
-      },
-    })
   }
 
   const handleRemove = () => {
@@ -751,29 +740,6 @@ function EmployeeDetailPage() {
               <p className={styles.roleLine}>
                 {employee.role} · <span>{employee.department}</span>
               </p>
-              <div className={styles.tags}>
-                {canChangeEmploymentType ? (
-                  <button
-                    type="button"
-                    className={`${styles.tag} ${styles.tagInteractive}`}
-                    onClick={openTransitionModal}
-                    title="Change employment type"
-                  >
-                    <Briefcase size={13} />
-                    <span>{employee.type}</span>
-                    <ArrowUpRight size={12} />
-                  </button>
-                ) : (
-                  <span className={styles.tag}>
-                    <Briefcase size={13} />
-                    {employee.type}
-                  </span>
-                )}
-                <span className={styles.tag}>
-                  <MapPin size={13} />
-                  {employee.location}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -1063,54 +1029,43 @@ function EmployeeDetailPage() {
           />
 
           <ol className={styles.timeline}>
-            {reversedStages.map((stage, idx) => {
-              const isCurrent = idx === 0 && employee.status !== 'Inactive' && !stage.endDate
+            {reversedStages.map((stage) => {
+              const isFutureStart = Boolean(stage.startDate && stage.startDate > today)
+              const isUpcoming = employee.status !== 'Inactive' && isFutureStart
+              const isCurrent = stage.id === currentStageId
               const effectiveEnd =
                 stage.endDate || (employee.status === 'Inactive' ? employee.lastWorkingDay || '' : '')
-              const durationLabel = stage.startDate
-                ? formatExperience(stage.startDate, effectiveEnd)
-                : ''
+              const dateRangeLabel = isFutureStart
+                ? effectiveEnd
+                  ? `${formatDate(stage.startDate)} – ${formatDate(effectiveEnd)}`
+                  : `Starts ${formatDate(stage.startDate)}`
+                : `${stage.startDate ? formatDate(stage.startDate) : '—'} – ${
+                    effectiveEnd ? formatDate(effectiveEnd) : employee.status === 'Inactive' ? '—' : 'Present'
+                  }`
+              const durationLabel =
+                !isFutureStart && stage.startDate
+                  ? formatExperience(stage.startDate, effectiveEnd)
+                  : ''
               const hasSalary = stage.salary !== '' && stage.salary != null && !Number.isNaN(Number(stage.salary))
-              const canRevertThis =
-                idx === 0 &&
-                canChangeEmploymentType &&
-                Array.isArray(employee.employmentHistory) &&
-                employee.employmentHistory.length > 1
 
               return (
                 <li key={stage.id} className={styles.timelineItem}>
-                  <span
-                    className={`${styles.timelineDot} ${isCurrent ? styles.timelineDotActive : ''}`}
-                    aria-hidden="true"
-                  />
                   <div className={styles.timelineContent}>
                     <div className={styles.timelineTop}>
                       <div className={styles.timelineTitleRow}>
                         <strong className={styles.timelineType}>{stage.type}</strong>
                         {isCurrent && <Badge tone="success">Current</Badge>}
-                        {stage.role && <span className={styles.timelineRole}>· {stage.role}</span>}
+                        {isUpcoming && <Badge tone="info">Upcoming</Badge>}
+                        {stage.role && <span className={styles.timelineRole}>{stage.role}</span>}
                       </div>
-                      {canRevertThis && (
-                        <button
-                          type="button"
-                          className={styles.undoLink}
-                          onClick={handleRevertLastTransition}
-                        >
-                          <RotateCcw size={12} />
-                          <span>Undo</span>
-                        </button>
-                      )}
                     </div>
 
                     <div className={styles.timelineMeta}>
-                      <span>
-                        {stage.startDate ? formatDate(stage.startDate) : '—'} –{' '}
-                        {effectiveEnd ? formatDate(effectiveEnd) : 'Present'}
-                      </span>
-                      {durationLabel && <span>· {durationLabel}</span>}
+                      <span>{dateRangeLabel}</span>
+                      {durationLabel && <span>{durationLabel}</span>}
                       {hasSalary && (
                         <span>
-                          · ₹{Number(stage.salary).toLocaleString('en-IN')}
+                          ₹{Number(stage.salary).toLocaleString('en-IN')}
                           {stage.type === 'Intern' || stage.type === 'Trainee' ? ' stipend' : '/mo'}
                         </span>
                       )}

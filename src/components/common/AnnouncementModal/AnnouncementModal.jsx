@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { formatDate } from '../../../utils/date.js'
@@ -26,11 +26,16 @@ function AnnouncementModal({
   onClose,
 }) {
   const handleClose = onDismiss || onClose || onAcknowledge
-
+  const closeRef = useRef(handleClose)
   useEffect(() => {
-    if (!announcement) return undefined
+    closeRef.current = handleClose
+  }, [handleClose])
+
+  const isOpen = Boolean(announcement)
+  useEffect(() => {
+    if (!isOpen) return undefined
     const onKey = (event) => {
-      if (event.key === 'Escape') handleClose?.()
+      if (event.key === 'Escape') closeRef.current?.()
     }
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -39,7 +44,7 @@ function AnnouncementModal({
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKey)
     }
-  }, [announcement, handleClose])
+  }, [isOpen])
 
   if (!announcement) return null
 
