@@ -416,10 +416,12 @@ function Register({ kind, self, userId }) {
 }
 
 export default function FinancePage({ kind }) {
-  const { user, isEmployeeRole } = useAuth()
+  const { user, isEmployeeRole, permissions } = useAuth()
+  // Recheck the server and discard open records when live permissions change.
+  const scope = isEmployeeRole ? 'self' : JSON.stringify(permissions ?? null)
   return (
     <Register
-      key={user.id + kind + isEmployeeRole}
+      key={user.id + kind + scope}
       userId={user.id}
       kind={kind}
       self={isEmployeeRole}

@@ -158,7 +158,7 @@ test('document checks reject unsupported and oversized files', () => {
   assert.deepEqual(validateFile(file), file)
 })
 
-test('membership is required even if the browser requests admin or another organization', async () => {
+test('server permission is required even if the browser requests admin or another organization', async () => {
   const access = { employee_id: 'e', permissions: ['finance-reports'] }
   assert.equal(allowed(access, 'payroll', false), false)
   assert.equal(allowed(access, 'report', false), true)
@@ -211,11 +211,9 @@ test('initial list respects a permitted organization preference without redirect
     finance_access: ['m', 'g'].map((organization_id) => ({
       organization_id,
       permissions: ['finance-expenses'],
+      email: 'test@example.test',
+      organization_name: organization_id === 'm' ? 'Mark 9' : 'Genlab',
     })),
-    organizations: [
-      { id: 'm', data: { name: 'Mark 9' } },
-      { id: 'g', data: { name: 'Genlab' } },
-    ],
     finance_records: [],
   }
   const db = {
@@ -242,7 +240,11 @@ test('initial list respects a permitted organization preference without redirect
     },
   }
   const list = (params) =>
-    financeRequest(db, { localId: 'test' }, { action: 'list', kind: 'expense', ...params })
+    financeRequest(
+      db,
+      { localId: 'test', email: 'test@example.test' },
+      { action: 'list', kind: 'expense', ...params },
+    )
   assert.equal((await list({})).org, 'g')
   assert.equal((await list({ preferredOrg: 'm' })).org, 'm')
   assert.equal((await list({ preferredOrg: 'other' })).org, 'g')

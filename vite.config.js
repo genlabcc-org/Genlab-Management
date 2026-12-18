@@ -1,3 +1,4 @@
+import { handleUsers } from './server/usersApi.js'
 import { handleFinance } from './server/financeApi.js'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
@@ -8,16 +9,19 @@ function serverRoutesPlugin(env) {
   // Pass Vite's current server environment directly. Do not retain a stale or
   // missing Finance key in process.env across development server reloads.
   const finance = (req, res) => handleFinance(req, res, env)
+  const users = (req, res) => handleUsers(req, res, env)
   const middleware = createHikvisionMiddleware()
   return {
     name: 'genlab-hikvision-isapi-bridge',
     configureServer(server) {
       server.middlewares.use('/api/finance', finance)
+      server.middlewares.use('/api/users', users)
       server.middlewares.use(middleware)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/finance', finance)
+      server.middlewares.use('/api/users', users)
       server.middlewares.use(middleware)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },

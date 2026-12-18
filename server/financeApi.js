@@ -1,4 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
+import { handleAuthenticatedRequest } from './authenticatedRequest.js'
+export { financeConfig } from './authenticatedRequest.js'
 import {
   allowed,
   check,
@@ -46,46 +47,15 @@ async function all(makeQuery) {
 }
 
 async function accessFor(db, user, self) {
-  const memberships = await read(db.from('finance_access').select('*').eq('uid', user.localId))
-  if (!memberships.length) return []
-  const profile = await read(db.from('users').select('data').eq('id', user.localId).maybeSingle())
-  if (!self && profile?.data.role !== 'admin') return []
-  const orgs = await read(
-    db
-      .from('organizations')
-      .select('id,data')
-      .in(
-        'id',
-        memberships.map((m) => m.organization_id),
-      ),
-  )
-  const result = []
-  for (const m of memberships) {
-    const org = orgs.find((o) => o.id === m.organization_id)
-    if (!org) continue
-    let employee
-    if (m.employee_id) {
-      employee = await read(
-        db.from('employees').select('email,data').eq('id', m.employee_id).maybeSingle(),
-      )
-      if (
-        !employee ||
-        employee.data.status === 'Inactive' ||
-        employee.data.organizationId !== org.id ||
-        employee.email?.toLowerCase() !== user.email.toLowerCase()
-      )
-        continue
-    }
-    const pages = profile?.data.permissions ?? employee?.data.permissions
-    result.push({
-      ...m,
-      name: org.data.name,
-      permissions: m.permissions.filter((id) => !Array.isArray(pages) || pages.includes(id)),
-    })
-  }
-  return result.sort(
-    (a, b) => a.name.localeCompare(b.name) || a.organization_id.localeCompare(b.organization_id),
-  )
+  // The private view derives every organization and page from Users & Role.
+  const rows = await read(db.from('finance_access').select('*').eq('uid', user.localId))
+  const email = user.email?.trim().toLowerCase()
+  return rows
+    .filter((row) => email && row.email === email && (!self || row.employee_id))
+    .map((row) => ({ ...row, name: row.organization_name || row.organization_id }))
+    .sort(
+      (a, b) => a.name.localeCompare(b.name) || a.organization_id.localeCompare(b.organization_id),
+    )
 }
 
 async function mastersFor(db, org, kind, selfId) {
@@ -192,7 +162,9 @@ export async function financeRequest(db, user, body) {
     : (permitted.find((m) => m.organization_id === body.preferredOrg) ?? permitted[0])
   check(
     access && (org || action === 'list'),
-    'No Finance access for this organization or page. Contact your administrator.',
+    self
+      ? 'Your active employee profile needs a matching work email and organization.'
+      : 'Access denied. Ask an admin to check this page in Users & Role and the selected organization.',
     403,
   )
   const organization = access.organization_id
@@ -332,69 +304,6 @@ export async function financeRequest(db, user, body) {
   return { id }
 }
 
-async function parseBody(req) {
-  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body
-  if (req.body) {
-    try {
-      return JSON.parse(req.body.toString())
-    } catch {
-      throw new FinanceError('Invalid request.')
-    }
-  }
-  const parts = []
-  let length = 0
-  for await (const chunk of req) {
-    length += chunk.length
-    check(length <= 4450000, 'Request too large.', 413)
-    parts.push(chunk)
-  }
-  try {
-    return JSON.parse(Buffer.concat(parts).toString())
-  } catch {
-    throw new FinanceError('Invalid request.')
-  }
-}
-
-export function financeConfig(env) {
-  const url = env.SUPABASE_URL || env.VITE_SUPABASE_URL
-  const key = (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
-  const apiKey = env.FIREBASE_API_KEY || env.VITE_FIREBASE_API_KEY
-  check(url, 'Finance server is missing SUPABASE_URL.', 503)
-  check(apiKey, 'Finance server is missing FIREBASE_API_KEY.', 503)
-  check(
-    key && !key.startsWith('sb_publishable_') && key !== env.VITE_SUPABASE_PUBLISHABLE_KEY,
-    'Finance needs a server key. Set SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY on the server and restart it.',
-    503,
-  )
-  return { key, url, apiKey }
-}
-
-export async function handleFinance(req, res, env = process.env) {
-  res.setHeader('Cache-Control', 'private, no-store')
-  res.setHeader('Content-Type', 'application/json')
-  try {
-    check(req.method === 'POST', 'Use POST.', 405)
-    const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
-    check(token, 'Sign in again.', 401)
-    const { key, url, apiKey } = financeConfig(env)
-    const response = await fetch(
-      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: token }),
-      },
-    )
-    const user = response.ok && (await response.json()).users?.[0]
-    check(user?.localId && user.email && !user.disabled, 'Session expired. Sign in again.', 401)
-    const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-    res.end(JSON.stringify(await financeRequest(db, user, await parseBody(req))))
-  } catch (error) {
-    res.statusCode = error instanceof FinanceError ? error.status : 500
-    res.end(
-      JSON.stringify({
-        error: error instanceof FinanceError ? error.message : 'Unable to process Finance request.',
-      }),
-    )
-  }
+export function handleFinance(req, res, env = process.env) {
+  return handleAuthenticatedRequest(req, res, env, financeRequest)
 }

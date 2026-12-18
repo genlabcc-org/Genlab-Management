@@ -15,7 +15,6 @@ import { isValidEmail } from '../../utils/validators.js'
 import {
   ACCESS_PRESETS,
   MODULE_GROUPS,
-  PERMISSIONS_VERSION,
   resolvePermissionIds,
 } from '../../constants/permissions.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
@@ -38,7 +37,7 @@ const ROLE_OPTIONS = [
 
 function SettingsPage() {
   const { user: currentUser } = useAuth()
-  const { employees, loading: employeesLoading, error: employeesError, updateEmployee } = useEmployees()
+  const { employees, loading: employeesLoading, error: employeesError } = useEmployees()
   const { users, loading: usersLoading, error: usersError } = useUsers()
 
   const [roleFilter, setRoleFilter] = useState('all') // 'all' | 'admin' | 'employee'
@@ -63,7 +62,6 @@ function SettingsPage() {
 
     employees.forEach((emp) => {
       const emailKey = String(emp.email || '').trim().toLowerCase()
-      const personalKey = String(emp.personalEmail || '').trim().toLowerCase()
       const entry = {
         key: `emp:${emp.id}`,
         employeeId: emp.id,
@@ -71,18 +69,17 @@ function SettingsPage() {
         name: emp.name || 'Employee',
         email: emp.email || emp.personalEmail || '',
         photoURL: emp.photoURL || '',
-        accountRole: emp.accessRole === 'admin' ? 'admin' : 'employee',
+        accountRole: 'employee',
         code: emp.code || '',
         team: emp.department || '',
         designation: emp.role || '',
         status: emp.status || 'Active',
-        permissions: Array.isArray(emp.permissions) ? emp.permissions : null,
-        permissionsVersion: emp.permissionsVersion || 0,
+        permissions: null,
+        permissionsVersion: 0,
         lastLoginAt: 0,
       }
       list.push(entry)
       if (emailKey) byEmail.set(emailKey, entry)
-      if (personalKey && !byEmail.has(personalKey)) byEmail.set(personalKey, entry)
     })
 
     users.forEach((u) => {
@@ -152,10 +149,7 @@ function SettingsPage() {
     if (!nextRole || nextRole === item.accountRole) return
     setSavingKey(item.key)
     try {
-      const updates = []
-      if (item.userId) updates.push(updateUserRole(item.userId, nextRole))
-      if (item.employeeId) updates.push(updateEmployee(item.employeeId, { accessRole: nextRole }))
-      await Promise.all(updates)
+      await updateUserRole(item, nextRole)
       setToast(
         `Changed ${item.name}'s role to ${nextRole === 'admin' ? 'Admin' : 'Employee'}.`,
       )
@@ -210,7 +204,7 @@ function SettingsPage() {
   const handleDeleteAdmin = async () => {
     if (!confirmDelete?.userId) return
     try {
-      await deleteAdminUser(confirmDelete.userId)
+      await deleteAdminUser(confirmDelete)
       if (selectedUserKey === confirmDelete.key) setSelectedUserKey(null)
       setToast(`Removed admin access for ${confirmDelete.name}.`)
     } catch (err) {
@@ -254,21 +248,7 @@ function SettingsPage() {
     if (!selectedUser) return
     setSavingAccess(true)
     try {
-      const updates = []
-      if (selectedUser.userId) {
-        updates.push(
-          updateUserPermissions(selectedUser.userId, draftPermissions, PERMISSIONS_VERSION),
-        )
-      }
-      if (selectedUser.employeeId) {
-        updates.push(
-          updateEmployee(selectedUser.employeeId, {
-            permissions: draftPermissions,
-            permissionsVersion: PERMISSIONS_VERSION,
-          }),
-        )
-      }
-      await Promise.all(updates)
+      await updateUserPermissions(selectedUser, draftPermissions)
       setToast(`Updated access permissions for ${selectedUser.name}.`)
       setSelectedUserKey(null)
     } catch (err) {
@@ -276,6 +256,13 @@ function SettingsPage() {
     } finally {
       setSavingAccess(false)
     }
+  }
+
+  const myAccount = users.find((u) => u.id === currentUser?.id)
+  const canManage = myAccount?.role === 'admin' &&
+    resolvePermissionIds(myAccount.permissions, myAccount.role).includes('admin-users-role')
+  if (!loading && !error && !canManage) {
+    return <div className={styles.page}>You do not have access to Users &amp; Role.</div>
   }
 
   if (selectedUser) {
@@ -419,6 +406,9 @@ function SettingsPage() {
                     </button>
                   </div>
 
+                  {group.id === 'finance' && (
+                    <p className={styles.email}>Enabled pages apply to all organizations.</p>
+                  )}
                   <div className={styles.moduleItems}>
                     {group.items.map((page) => {
                       const checked = draftSet.has(page.id)

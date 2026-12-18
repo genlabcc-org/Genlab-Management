@@ -8,7 +8,6 @@ import {
   subscribeToAuth,
 } from '../services/authService.js'
 import {
-  saveUserProfile,
   subscribeUserRole,
   verifyPortalAccess,
 } from '../services/db/usersService.js'
@@ -34,6 +33,7 @@ function writeStoredPortal(portal) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [role, setRole] = useState(readStoredPortal)
+  const [permissions, setPermissions] = useState(null)
   const [canAccessAdmin, setCanAccessAdmin] = useState(false)
   const [canAccessEmployee, setCanAccessEmployee] = useState(false)
   // True until Firebase Auth + Supabase portal access verification complete.
@@ -71,11 +71,11 @@ export function AuthProvider({ children }) {
         setRole(check.portal)
         setCanAccessAdmin(Boolean(check.canAccessAdmin))
         setCanAccessEmployee(Boolean(check.canAccessEmployee))
+        setPermissions(check.permissions)
         setUser(nextUser)
-        saveUserProfile(nextUser, check.accountRole).catch(() => {})
       } catch {
         if (!active) return
-        setUser(nextUser)
+        setUser(null)
       }
       if (active) setInitializing(false)
     })
@@ -89,7 +89,8 @@ export function AuthProvider({ children }) {
   // immediately switch them out of Admin mode.
   useEffect(() => {
     if (!user?.id) return undefined
-    return subscribeUserRole(user.id, (nextAccountRole) => {
+    return subscribeUserRole(user.id, (nextAccountRole, pages) => {
+      setPermissions(pages ?? null)
       setCanAccessAdmin(nextAccountRole === 'admin')
       if (nextAccountRole === 'employee' && role === 'admin') {
         writeStoredPortal('employee')
@@ -115,8 +116,8 @@ export function AuthProvider({ children }) {
       setRole(check.portal)
       setCanAccessAdmin(Boolean(check.canAccessAdmin))
       setCanAccessEmployee(Boolean(check.canAccessEmployee))
+      setPermissions(check.permissions)
       setUser(signedInUser)
-      saveUserProfile(signedInUser, check.accountRole).catch(() => {})
       return signedInUser
     } finally {
       authenticatingRef.current = false
@@ -157,6 +158,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
+      permissions,
       role,
       isAdmin: role === 'admin',
       isEmployeeRole: role === 'employee',
@@ -172,6 +174,7 @@ export function AuthProvider({ children }) {
     }),
     [
       user,
+      permissions,
       role,
       canAccessAdmin,
       canAccessEmployee,

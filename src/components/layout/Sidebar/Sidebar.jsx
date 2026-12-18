@@ -67,9 +67,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     canAccessEmployee || (me && me.status !== 'Inactive'),
   )
   const hasAdminAccess = Boolean(
-    canAccessAdmin ||
-    userDoc?.role === 'admin' ||
-    (me && me.status !== 'Inactive' && me.accessRole === 'admin'),
+    userDoc ? userDoc.role === 'admin' : canAccessAdmin,
   )
 
   const handlePortalSwitch = async (targetPortal) => {
@@ -90,11 +88,8 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     if (Array.isArray(userDoc?.permissions)) {
       return normalizePermissions(userDoc.permissions, userDoc.permissionsVersion)
     }
-    if (Array.isArray(me?.permissions)) {
-      return normalizePermissions(me.permissions, me.permissionsVersion)
-    }
     return null
-  }, [userDoc, me])
+  }, [userDoc])
 
   const adminNavItems = useMemo(() => {
     const base = !Array.isArray(myPermissions)

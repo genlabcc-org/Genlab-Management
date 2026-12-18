@@ -144,12 +144,19 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
+  foreach tbl in array array['employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
   loop
     execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
     execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
   end loop;
 end $$;
+
+-- Profile and role changes go through the Firebase-verified Users API.
+drop policy if exists allow_all_users on public.users;
+drop policy if exists read_users on public.users;
+create policy read_users on public.users for select to anon, authenticated using (true);
+revoke all on public.users from public, anon, authenticated;
+grant select on public.users to anon, authenticated;
 
 drop policy if exists "allow_all_leave_requests" on public.leave_requests;
 drop policy if exists "allow_insert_leave_requests" on public.leave_requests;
@@ -159,7 +166,6 @@ create policy "allow_insert_leave_requests"
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table
-  public.users,
   public.employees,
   public.attendance,
   public.projects,
