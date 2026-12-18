@@ -27,7 +27,6 @@ export const TABLES = {
   activityLogs: 'activity_logs',
   catalogItems: 'catalog_items',
   leads: 'leads',
-  reimbursements: 'reimbursements',
   tasks: 'tasks',
   leaveRequests: 'leave_requests',
 }

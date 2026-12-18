@@ -11,7 +11,7 @@ import ClientOnboardingPage from './pages/Onboarding/ClientOnboardingPage.jsx'
 import ClientsPage from './pages/Clients/ClientsPage.jsx'
 import LeadsPage from './pages/Leads/LeadsPage.jsx'
 import ServicesCatalogPage from './pages/Services/ServicesCatalogPage.jsx'
-import ReimbursementsPage from './pages/Reimbursements/ReimbursementsPage.jsx'
+import FinancePage from './pages/Finance/FinancePage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
 import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
 import EmployeeTasksListPage from './pages/EmployeeTasks/EmployeeTasksListPage.jsx'
@@ -62,7 +62,7 @@ function App() {
             <Route path="/employee-dashboard/projects/:id" element={<ProjectsPage />} />
             <Route path="/employee-dashboard/tasks" element={<EmployeeTasksCalendarPage />} />
             <Route path="/employee-dashboard/tasks/list" element={<EmployeeTasksListPage />} />
-            <Route path="/employee-dashboard/reimbursement" element={<ReimbursementsPage />} />
+            <Route path="/employee-dashboard/reimbursement" element={<FinancePage kind="claim" />} />
           </Route>
 
           {/* Admin-only routes */}
@@ -84,12 +84,12 @@ function App() {
             <Route path="/leads" element={<LeadsPage />} />
             <Route path="/services" element={<ServicesCatalogPage />} />
             <Route path="/quotes" element={<ComingSoonPage />} />
-            <Route path="/invoices" element={<ComingSoonPage />} />
-            <Route path="/expenses" element={<ComingSoonPage />} />
-            <Route path="/reimbursement" element={<ReimbursementsPage />} />
-            <Route path="/payments-received" element={<ComingSoonPage />} />
-            <Route path="/payroll" element={<ComingSoonPage />} />
-            <Route path="/finance-reports" element={<ComingSoonPage />} />
+            <Route path="/invoices" element={<FinancePage kind="invoice" />} />
+            <Route path="/expenses" element={<FinancePage kind="expense" />} />
+            <Route path="/reimbursement" element={<FinancePage kind="claim" />} />
+            <Route path="/payments-received" element={<FinancePage kind="payment" />} />
+            <Route path="/payroll" element={<FinancePage kind="payroll" />} />
+            <Route path="/finance-reports" element={<FinancePage kind="report" />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectsPage />} />
             <Route path="/tasks" element={<TasksPage />} />

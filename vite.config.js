@@ -1,17 +1,23 @@
+import { handleFinance } from './server/financeApi.js'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { createHikvisionMiddleware } from './server/hikvisionBridge.js'
 import { createLeaveRequestsMiddleware } from './server/leaveRequestsApi.js'
 
-function hikvisionBridgePlugin() {
+function serverRoutesPlugin(env) {
+  // Pass Vite's current server environment directly. Do not retain a stale or
+  // missing Finance key in process.env across development server reloads.
+  const finance = (req, res) => handleFinance(req, res, env)
   const middleware = createHikvisionMiddleware()
   return {
     name: 'genlab-hikvision-isapi-bridge',
     configureServer(server) {
+      server.middlewares.use('/api/finance', finance)
       server.middlewares.use(middleware)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
     configurePreviewServer(server) {
+      server.middlewares.use('/api/finance', finance)
       server.middlewares.use(middleware)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
@@ -29,14 +35,15 @@ export default defineConfig(({ mode }) => {
     env.VITE_SUPABASE_URL ||
     env.NEXT_PUBLIC_SUPABASE_URL ||
     ''
-  process.env.SUPABASE_SERVICE_ROLE_KEY =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY || ''
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = env.SUPABASE_SERVICE_ROLE_KEY
+  }
 
   return {
     envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
     server: {
       host: true,
     },
-    plugins: [react(), hikvisionBridgePlugin()],
+    plugins: [react(), serverRoutesPlugin(env)],
   }
 })

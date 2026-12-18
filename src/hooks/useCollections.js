@@ -5,7 +5,6 @@ import { subscribeClients } from '../services/db/clientsService.js'
 import { subscribeCatalogItems } from '../services/db/catalogService.js'
 import { subscribeLeads } from '../services/db/leadsService.js'
 import { subscribeAnnouncements } from '../services/db/announcementsService.js'
-import { subscribeReimbursements } from '../services/db/reimbursementsService.js'
 import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService.js'
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { subscribeAllMovements, subscribeEmployeeMovements } from '../services/db/movementService.js'
@@ -58,12 +57,6 @@ export function useLeads() {
   const { data, loading, error } = useSubscription(subscribeLeads)
   const leads = useMemo(() => [...data].sort(byNewest), [data])
   return { leads, loading, error }
-}
-
-export function useReimbursements() {
-  const { data, loading, error } = useSubscription(subscribeReimbursements)
-  const reimbursements = useMemo(() => [...data].sort(byNewest), [data])
-  return { reimbursements, loading, error }
 }
 
 export function useAnnouncements() {

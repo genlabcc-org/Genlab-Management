@@ -1,0 +1,278 @@
+.page,
+.detail {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.scope,
+.line,
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.scope,
+.line {
+  justify-content: space-between;
+}
+.scope select,
+.filters select,
+.filters label,
+.form :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--color-surface-alt);
+  border-radius: var(--radius-md);
+  padding: 11px 12px;
+  font-size: var(--font-size-sm);
+  min-height: 42px;
+}
+.scope select {
+  background: var(--color-surface);
+  font-weight: 600;
+  min-width: 160px;
+}
+.toggle {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  padding: 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+.totals > div {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.totals > div:first-child {
+  background: var(--color-ink);
+  color: var(--color-primary);
+}
+.totals span {
+  font-size: var(--font-size-sm);
+}
+.totals strong {
+  display: block;
+  margin-top: 5px;
+  font-size: var(--font-size-xl);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.panel {
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+.filters {
+  padding: 18px 20px;
+}
+.filters label {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  gap: 8px;
+}
+.filters input {
+  color: var(--color-ink);
+  min-width: 0;
+}
+.filters .search {
+  flex: 1 1 190px;
+}
+.search input {
+  width: 100%;
+}
+.note {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  padding: 0 20px 16px;
+}
+.scroll {
+  overflow-x: auto;
+}
+.table {
+  text-align: left;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+.table td,
+.table th {
+  padding: 15px 20px;
+  min-width: 130px;
+  max-width: 310px;
+  overflow-wrap: anywhere;
+}
+.table th {
+  background: var(--color-surface-alt);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.table td {
+  border-top: 1px solid var(--color-bg);
+}
+.table td:first-child {
+  min-width: 165px;
+}
+.table button {
+  text-align: left;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.table small {
+  display: block;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+.clickable {
+  cursor: pointer;
+}
+.clickable:hover {
+  background: var(--color-surface-hover);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.form {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+}
+.form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+.form :is(input, select, textarea) {
+  width: 100%;
+  font-weight: 400;
+}
+.form textarea {
+  resize: vertical;
+}
+.form input:read-only:not([type='file']) {
+  color: var(--color-text-muted);
+}
+.wide,
+.allocations,
+.error {
+  grid-column: 1/-1;
+}
+.allocations,
+.error {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+.allocations {
+  background: var(--color-surface-alt);
+  display: grid;
+  gap: 12px;
+}
+.allocation {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) 28px;
+  align-items: end;
+  gap: 8px;
+}
+.allocation :is(select, input) {
+  background: var(--color-surface);
+}
+.allocation button {
+  height: 42px;
+}
+.error {
+  background: var(--color-danger-soft);
+  color: #9d2424;
+}
+.detail {
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+}
+.detail summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.detail .line {
+  padding: 8px 0;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-bg);
+}
+.facts dt {
+  color: var(--color-text-muted);
+}
+.facts dd {
+  text-align: right;
+  white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+  .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .allocation {
+    grid-template-columns: 1fr 1fr 30px;
+  }
+  .allocation label:first-child {
+    grid-column: 1/-1;
+  }
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .totals > div {
+    padding: 14px;
+  }
+  .totals strong {
+    font-size: var(--font-size-lg);
+  }
+  .filters {
+    padding: 12px;
+    gap: 8px;
+  }
+  .filters .search {
+    flex-basis: 100%;
+  }
+  .filters label {
+    flex: 1 1 140px;
+    font-size: var(--font-size-xs);
+  }
+  .filters input {
+    width: 100%;
+  }
+  .form :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .table td,
+  .table th {
+    padding: 12px;
+  }
+}
+
+.formFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.formFooter p {
+  flex-basis: 100%;
+}

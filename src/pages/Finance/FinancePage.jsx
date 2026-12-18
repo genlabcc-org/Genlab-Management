@@ -1,0 +1,428 @@
+import { useEffect, useState } from 'react'
+import { Download, FileText, Paperclip, Plus, RotateCcw, Search } from 'lucide-react'
+import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
+import Button from '../../components/common/Button/Button.jsx'
+import Badge from '../../components/common/Badge/Badge.jsx'
+import Toast from '../../components/common/Toast/Toast.jsx'
+import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { finance } from '../../services/finance.js'
+import { downloadCsv } from '../../utils/csv.js'
+import { formatDate, toISODate } from '../../utils/date.js'
+import RecordForm from './RecordForm.jsx'
+import RecordDetail from './RecordDetail.jsx'
+import { decimal, filtered, modules, money, summary } from './model.js'
+import styles from './Finance.module.css'
+
+const initial = { query: '', from: '', to: '', currency: '', status: '', archived: false, kind: '' }
+const tones = {
+  paid: 'success',
+  allocated: 'success',
+  approved: 'info',
+  rejected: 'danger',
+  partial: 'warning',
+  pending: 'warning',
+  advance: 'purple',
+}
+const subtitles = {
+  invoice: 'Track issued invoices, due dates and outstanding balances.',
+  payment: 'Record incoming payments and apply them to invoices.',
+  expense: 'Review company spending and paid employee claims.',
+  claim: 'Keep receipts, decisions and payment dates together.',
+  payroll: 'Record monthly earnings, deductions and net pay.',
+  report: 'Review recorded amounts by organization and currency.',
+}
+const tiles = {
+  invoice: ['Billed', 'Outstanding'],
+  payment: ['Received', 'Advances', 'TDS'],
+  expense: ['Expenses'],
+  claim: ['Pending claims'],
+  payroll: ['Net payroll'],
+}
+function Totals({ rows, kind, payroll }) {
+  const currencies = [...new Set(rows.map((r) => r.currency))]
+  return currencies.map((currency) => {
+    const group = rows.filter((r) => r.currency === currency)
+    const values = summary(group)
+    const keys =
+      tiles[kind] || Object.keys(values).filter((key) => key !== 'Net payroll' || payroll)
+    return (
+      <div className={styles.totals} key={currency}>
+        <div>
+          <span>Records · {currency}</span>
+          <strong>{group.length}</strong>
+        </div>
+        {keys.map((key) => (
+          <div key={key}>
+            <span>{key}</span>
+            <strong>{money(decimal(values[key]), currency)}</strong>
+          </div>
+        ))}
+      </div>
+    )
+  })
+}
+
+function exportRows(rows, kind) {
+  const fields = [
+    'kind',
+    'number',
+    'date',
+    'party',
+    'description',
+    'category',
+    'source',
+    'project',
+    'currency',
+    'amount',
+    'tax',
+    'earnings',
+    'deductions',
+    'approved',
+    'status',
+    'dueDate',
+    'overdue',
+    'cash',
+    'tds',
+    'balance',
+    'credit',
+    'paidDate',
+    'method',
+    'reference',
+    'reason',
+    'notes',
+    'fileName',
+    'archived',
+  ].filter((key) => rows.some((r) => r[key] != null))
+  const safe = (value) => {
+    if (typeof value !== 'string') return value
+    const normalized = value.replace(/\r\n?/g, '\n')
+    return /^\s*[=+@-]/.test(normalized) ? "'" + normalized : normalized
+  }
+  const allocations = kind === 'payment'
+  if (allocations) fields.push('allocations')
+  downloadCsv(
+    kind + '-' + toISODate() + '.csv',
+    fields,
+    rows.map((r) =>
+      fields.map((k) =>
+        safe(
+          k === 'allocations'
+            ? r.allocations.map((a) => a.number + ': ' + a.amount + ' + TDS ' + a.tds).join(' | ')
+            : r[k],
+        ),
+      ),
+    ),
+  )
+}
+
+function Register({ kind, self, userId }) {
+  const preference = 'finance.org.' + userId + (self ? '.employee' : '.admin')
+  const [org, setOrg] = useState('')
+  const [reload, setReload] = useState(0)
+  const [workspace, setWorkspace] = useState(null)
+  const [error, setError] = useState('')
+  const [filters, setFilters] = useState(initial)
+  const [dialog, setDialog] = useState(null)
+  const [toast, setToast] = useState('')
+  const report = kind === 'report'
+  const title = self ? 'My reimbursements' : modules[kind][0]
+  const request = { kind, self, org: workspace?.org }
+  useEffect(() => {
+    const controller = new AbortController()
+    let preferredOrg
+    try {
+      preferredOrg = sessionStorage.getItem(preference)
+    } catch {
+      /* Browser storage is optional. */
+    }
+    finance({ action: 'list', kind, self, org, preferredOrg }, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setWorkspace(data)
+        if (org) {
+          try {
+            sessionStorage.setItem(preference, data.org)
+          } catch {
+            /* Continue using the server-confirmed selection. */
+          }
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err.message)
+      })
+    return () => controller.abort()
+  }, [kind, self, org, reload, preference])
+
+  function refresh(nextOrg = workspace?.org || org) {
+    setError('')
+    setWorkspace(null)
+    setOrg(nextOrg)
+    setReload((n) => n + 1)
+  }
+  function saved(message) {
+    setDialog(null)
+    setToast(message)
+    setFilters(initial)
+    refresh()
+  }
+  function bind(key) {
+    return {
+      value: filters[key],
+      onChange: (e) => setFilters({ ...filters, [key]: e.target.value }),
+    }
+  }
+  const all = workspace?.rows || []
+  const rows = filtered(all, filters)
+  const choices = (key) =>
+    [...new Set(all.map((r) => r[key]))].sort().map((value) => (
+      <option key={value} value={value}>
+        {value}
+      </option>
+    ))
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title={title}
+        subtitle={subtitles[kind]}
+        actions={
+          <>
+            <Button
+              icon={Download}
+              variant="surface"
+              disabled={!rows.length}
+              onClick={() => exportRows(rows, kind)}
+            >
+              Export CSV
+            </Button>
+            {!report && (
+              <Button icon={Plus} disabled={!workspace} onClick={() => setDialog({ edit: true })}>
+                Add {modules[kind][1]}
+              </Button>
+            )}
+          </>
+        }
+      />
+      {error && (
+        <div role="alert" className={styles.error}>
+          {error}{' '}
+          <Button size="sm" onClick={() => refresh()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {!workspace && !error && <DataStatus loading label="Loading finance records" />}
+      {workspace && (
+        <>
+          <div className={styles.scope}>
+            <select
+              aria-label="Organization"
+              value={workspace.org}
+              onChange={(e) => {
+                setFilters(initial)
+                refresh(e.target.value)
+              }}
+            >
+              {workspace.organizations.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <div className={styles.line}>
+              {!report && (
+                <button
+                  className={styles.toggle}
+                  onClick={() => setFilters({ ...initial, archived: !filters.archived })}
+                >
+                  {filters.archived ? 'Show active' : 'View archive'}
+                </button>
+              )}
+              <Button variant="surface" size="sm" icon={RotateCcw} onClick={() => refresh()}>
+                Refresh
+              </Button>
+            </div>
+          </div>
+          {!filters.archived && <Totals rows={rows} kind={kind} payroll={workspace.payroll} />}
+          <section className={styles.panel}>
+            <div className={styles.filters}>
+              <label className={styles.search}>
+                <Search size={16} />
+                <input
+                  aria-label="Search records"
+                  placeholder="Search records…"
+                  type="search"
+                  {...bind('query')}
+                />
+              </label>
+              <label>
+                From
+                <input type="date" {...bind('from')} />
+              </label>
+              <label>
+                To
+                <input type="date" {...bind('to')} />
+              </label>
+              <select aria-label="Status" {...bind('status')}>
+                <option value="">All statuses</option>
+                {choices('status')}
+                {all.some((r) => r.overdue) && <option value="overdue">Overdue</option>}
+              </select>
+              {report && (
+                <select aria-label="Record type" {...bind('kind')}>
+                  <option value="">All types</option>
+                  {choices('kind')}
+                </select>
+              )}
+              {new Set(all.map((r) => r.currency)).size > 1 && (
+                <select aria-label="Currency" {...bind('currency')}>
+                  <option value="">All currencies</option>
+                  {choices('currency')}
+                </select>
+              )}
+              <button
+                className={styles.toggle}
+                onClick={() => setFilters({ ...initial, archived: filters.archived })}
+              >
+                Reset
+              </button>
+            </div>
+            {filters.archived && (
+              <p className={styles.note}>Archive · excluded from active totals</p>
+            )}
+            {report && (
+              <p className={styles.note}>
+                Dates filter each record by its own date. Outstanding uses all current allocations.
+                Paid claims count once in Expenses.
+              </p>
+            )}
+            {rows.length ? (
+              <div className={styles.scroll}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>
+                        {report ? 'Type / name' : kind === 'invoice' ? 'Invoice / client' : 'Name'}
+                      </th>
+                      <th>{kind === 'payroll' ? 'Month' : 'Date'}</th>
+                      <th>{kind === 'invoice' ? 'Due date' : 'Details'}</th>
+                      <th>Status</th>
+                      <th className={styles.num}>{kind === 'payroll' ? 'Net pay' : 'Amount'}</th>
+                      {['invoice', 'payment'].includes(kind) && (
+                        <th className={styles.num}>
+                          {kind === 'invoice' ? 'Outstanding' : 'Credit'}
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => {
+                      const name = r.number || r.party
+                      const open = () => setDialog({ record: r })
+                      return (
+                        <tr
+                          key={r.kind + r.id}
+                          onClick={report ? undefined : open}
+                          className={report ? undefined : styles.clickable}
+                        >
+                          <td>
+                            {report ? (
+                              <>
+                                <strong>{modules[r.kind][0]}</strong>
+                                <small>
+                                  {r.party} {r.number}
+                                </small>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    open()
+                                  }}
+                                >
+                                  {name} {r.fileName && <Paperclip size={12} />}
+                                </button>
+                                <small>{r.number ? r.party : r.source || r.reference}</small>
+                              </>
+                            )}
+                          </td>
+                          <td>{r.kind === 'payroll' ? r.date.slice(0, 7) : formatDate(r.date)}</td>
+                          <td>
+                            {kind === 'invoice'
+                              ? formatDate(r.dueDate)
+                              : r.category ||
+                                r.project ||
+                                r.description ||
+                                r.method ||
+                                r.reference ||
+                                (r.paidDate && 'Paid ' + formatDate(r.paidDate)) ||
+                                '—'}
+                          </td>
+                          <td>
+                            <Badge tone={tones[r.status]}>{r.status}</Badge>{' '}
+                            {r.overdue && <Badge tone="danger">overdue</Badge>}
+                          </td>
+                          <td className={styles.num}>{money(r.amount, r.currency)}</td>
+                          {['invoice', 'payment'].includes(kind) && (
+                            <td className={styles.num}>
+                              {money(r.balance ?? r.credit, r.currency)}
+                            </td>
+                          )}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState
+                icon={FileText}
+                title={all.length ? 'No matching records' : 'No records yet'}
+                description={
+                  all.length
+                    ? 'Try a different search or date range.'
+                    : report
+                      ? 'Saved entries will appear here.'
+                      : 'Add a record to get started.'
+                }
+              />
+            )}
+          </section>
+          {dialog?.edit && (
+            <RecordForm
+              request={request}
+              workspace={workspace}
+              record={dialog.record}
+              onClose={() => setDialog(null)}
+              onSaved={saved}
+            />
+          )}
+          {dialog && !dialog.edit && (
+            <RecordDetail
+              request={request}
+              record={dialog.record}
+              onClose={() => setDialog(null)}
+              onEdit={() => setDialog({ ...dialog, edit: true })}
+              onSaved={saved}
+            />
+          )}
+        </>
+      )}
+      <Toast message={toast} onClose={() => setToast('')} />
+    </div>
+  )
+}
+
+export default function FinancePage({ kind }) {
+  const { user, isEmployeeRole } = useAuth()
+  return (
+    <Register
+      key={user.id + kind + isEmployeeRole}
+      userId={user.id}
+      kind={kind}
+      self={isEmployeeRole}
+    />
+  )
+}

@@ -93,7 +93,7 @@ create table if not exists public.deals (
   updated_at timestamptz not null default now()
 );
 
--- 7d. Reimbursements
+-- 7d. Legacy claims only. Run migrations/20261218090000_manual_finance.sql after this schema.
 create table if not exists public.reimbursements (
   id text primary key,
   data jsonb not null default '{}'::jsonb,
@@ -144,7 +144,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','reimbursements','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
   loop
     execute format('drop policy if exists "allow_all_%s" on public.%I', tbl, tbl);
     execute format('create policy "allow_all_%s" on public.%I for all using (true) with check (true)', tbl, tbl);
@@ -169,7 +169,6 @@ grant select, insert, update, delete on table
   public.catalog_items,
   public.leads,
   public.deals,
-  public.reimbursements,
   public.tasks
 to anon, authenticated;
 
@@ -178,7 +177,7 @@ do $$
 declare
   tbl text;
 begin
-  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','reimbursements','tasks']
+  foreach tbl in array array['users','employees','attendance','projects','clients','organizations','activity_logs','catalog_items','leads','deals','tasks']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', tbl);

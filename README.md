@@ -1,5 +1,9 @@
 # React + Vite
 
+## Manual Finance
+
+See [Finance setup and verification](FINANCE.md) for the database migration, organization permissions, server credentials and pilot checks.
+
 ## Leave request status
 
 The employee leave page reads the signed-in employee's requests through the server endpoint
