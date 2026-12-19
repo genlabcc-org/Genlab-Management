@@ -6,6 +6,7 @@ import Badge from '../../components/common/Badge/Badge.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
+import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import { useFinance } from '../../context/FinanceContext.jsx'
 import { downloadCsv } from '../../utils/csv.js'
 import { formatDate, toISODate } from '../../utils/date.js'
@@ -182,12 +183,21 @@ function Register({ kind }) {
   }
   const all = workspace?.rows || []
   const rows = filtered(all, filters)
-  const choices = (key) =>
-    [...new Set(all.map((r) => r[key]))].sort().map((value) => (
-      <option key={value} value={value}>
-        {value}
-      </option>
-    ))
+  const choiceOptions = (key) =>
+    [...new Set(all.map((r) => r[key]).filter(Boolean))]
+      .sort()
+      .map((value) => ({ value, label: value }))
+  const statusOptions = [
+    { value: '', label: 'All statuses' },
+    ...choiceOptions('status'),
+    ...(all.some((r) => r.overdue) ? [{ value: 'overdue', label: 'Overdue' }] : []),
+  ]
+  const kindOptions = [{ value: '', label: 'All types' }, ...choiceOptions('kind')]
+  const currencyOptions = [{ value: '', label: 'All currencies' }, ...choiceOptions('currency')]
+  const organizationOptions = (workspace?.organizations || []).map((o) => ({
+    value: o.id,
+    label: o.name,
+  }))
   return (
     <div className={styles.page}>
       <PageHeader
@@ -223,18 +233,16 @@ function Register({ kind }) {
       {workspace && (
         <>
           <div className={styles.scope}>
-            <select
+            <SelectInput
               aria-label="Organization"
+              name="organization"
               value={workspace.org}
               disabled={refreshing}
               onChange={(e) => switchOrganization(e.target.value)}
-            >
-              {workspace.organizations.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+              options={organizationOptions}
+              placeholder="Select organization"
+              className={styles.orgSelect}
+            />
             <div className={styles.line}>
               {!report && (
                 <button
@@ -275,22 +283,30 @@ function Register({ kind }) {
                 To
                 <input type="date" {...bind('to')} />
               </label>
-              <select aria-label="Status" {...bind('status')}>
-                <option value="">All statuses</option>
-                {choices('status')}
-                {all.some((r) => r.overdue) && <option value="overdue">Overdue</option>}
-              </select>
+              <SelectInput
+                aria-label="Status"
+                name="status"
+                options={statusOptions}
+                className={styles.filterSelect}
+                {...bind('status')}
+              />
               {report && (
-                <select aria-label="Record type" {...bind('kind')}>
-                  <option value="">All types</option>
-                  {choices('kind')}
-                </select>
+                <SelectInput
+                  aria-label="Record type"
+                  name="kind"
+                  options={kindOptions}
+                  className={styles.filterSelect}
+                  {...bind('kind')}
+                />
               )}
               {new Set(all.map((r) => r.currency)).size > 1 && (
-                <select aria-label="Currency" {...bind('currency')}>
-                  <option value="">All currencies</option>
-                  {choices('currency')}
-                </select>
+                <SelectInput
+                  aria-label="Currency"
+                  name="currency"
+                  options={currencyOptions}
+                  className={styles.filterSelect}
+                  {...bind('currency')}
+                />
               )}
               <button
                 className={styles.toggle}
@@ -301,12 +317,6 @@ function Register({ kind }) {
             </div>
             {filters.archived && (
               <p className={styles.note}>Archive · excluded from active totals</p>
-            )}
-            {report && (
-              <p className={styles.note}>
-                Dates filter each record by its own date. Outstanding uses all current allocations.
-                Paid claims count once in Expenses.
-              </p>
             )}
             {rows.length ? (
               <div className={styles.scroll}>
