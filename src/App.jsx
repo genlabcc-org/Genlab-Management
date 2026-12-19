@@ -1,4 +1,5 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { FinanceProvider } from './context/FinanceContext.jsx'
 import { useAuth } from './context/AuthContext.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
@@ -51,7 +52,13 @@ function App() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route element={<DashboardLayout />}>
+        <Route
+          element={
+            <FinanceProvider>
+              <DashboardLayout />
+            </FinanceProvider>
+          }
+        >
           {/* Employee-only routes */}
           <Route element={<EmployeeOnlyRoute />}>
             <Route path="/employee-dashboard" element={<EmployeeDashboardPage />} />

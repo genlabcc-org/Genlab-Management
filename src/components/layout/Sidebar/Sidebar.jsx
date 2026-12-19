@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeftRight,
@@ -14,6 +14,8 @@ import {
   User,
   X,
 } from 'lucide-react'
+import { useFinance } from '../../../context/FinanceContext.jsx'
+import { modules } from '../../../pages/Finance/model.js'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useUsers } from '../../../hooks/useCollections.js'
@@ -29,6 +31,30 @@ import styles from './Sidebar.module.css'
 
 const itemClass = ({ isActive }) => `${styles.item} ${isActive ? styles.active : ''}`
 const subItemClass = ({ isActive }) => `${styles.subItem} ${isActive ? styles.subActive : ''}`
+
+const financeLinks = new Map(Object.entries(modules).map(([kind, page]) => [page[2], kind]))
+financeLinks.set('reimbursement', 'claim')
+
+// Give a deliberate hover or keyboard focus a head start, without fetching
+// every register when the sidebar opens.
+function useFinanceLinks() {
+  const { cache } = useFinance()
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [cache])
+  return (id) => {
+    const kind = financeLinks.get(id)
+    if (!kind) return undefined
+    const cancel = () => clearTimeout(timer.current)
+    const start = () => {
+      cancel()
+      timer.current = setTimeout(() => {
+        // The page handles errors and retries when the link is opened.
+        cache.load(kind).catch(() => {})
+      }, 120)
+    }
+    return { onPointerEnter: start, onPointerLeave: cancel, onFocus: start, onBlur: cancel }
+  }
+}
 
 function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const {
@@ -49,6 +75,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [switchingPortal, setSwitchingPortal] = useState(false)
   const employeeLogin = isEmployeeRole
+  const financeLink = useFinanceLinks()
 
   const me = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase()
@@ -236,6 +263,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                   <li key={item.id}>
                     <NavLink
                       to={item.path}
+                      {...financeLink(item.id)}
                       end={item.path === '/' || item.path === '/employee-dashboard'}
                       className={itemClass}
                       onClick={onCloseMobile}
@@ -278,6 +306,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                         <li key={child.id}>
                           <NavLink
                             to={resolveChildPath(child)}
+                            {...financeLink(child.id)}
                             end={child.id !== 'emp-projects' && child.id !== 'work-projects'}
                             className={subItemClass}
                             onClick={onCloseMobile}

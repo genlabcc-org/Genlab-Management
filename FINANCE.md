@@ -21,13 +21,19 @@ After the migration, an administrator signed in to the linked project can run `n
 - Admin invitations require a verified Firebase email on first sign-in. Users are matched by Firebase UID and work email. An existing Gmail profile created with Google can reconnect once to its verified Google login when the Firebase UID has changed. Its permissions and personal tasks follow the profile. Linked inactive employees lose access. Changes to the employee directory cannot grant admin permissions.
 - The server checks the signed-in account on each request. No separate Finance grants or per-user Vercel settings are needed.
 
+## Loading Finance pages
+
+The app reuses a list for up to 30 seconds when you revisit a page in the same organization. Choose **Refresh** to fetch changes made by a teammate immediately. Saving or archiving clears the lists for that organization so linked balances and reports update on the next view.
+
+The cache lives in the current tab's memory. Changing account, portal or page permissions starts a fresh cache. Hovering or focusing a Finance link for 120 milliseconds starts a request that the page can reuse. Only the selected organization ID goes into session storage. Files and history always load from the server.
+
 ## Pilot checks
 
 - Save a ₹10,000 invoice. Record ₹6,000, allocate it, search by client and confirm ₹4,000 outstanding after refresh. Correct or archive the payment and check the invoice again. A linked invoice cannot be archived until the allocations are removed.
 - Check that employee A can only see their own claims and attachments. Pending claims can be edited by their employee. Admins can record approval or rejection and payment manually. A paid claim appears once in Expenses and reports at the approved amount, using the paid date when available. Avoid entering the same cost manually as a second expense.
 - Check monthly earnings and deductions. Net pay is their difference. Recording a paid date does not initiate a transfer. Only authorized payroll staff can retrieve stored payslips.
 - Confirm organization filters, search, history, archived records and CSV totals against a sample of the team's current sheet. The module supports one PDF, JPG or PNG per record up to 3 MB, stored privately with the record. History keeps field snapshots and filenames, not prior document contents. Check oversized legacy receipts in the retained originals.
-- Run `node --test tests/finance.test.js tests/users.test.js` and `npm run build`. Run `tests/finance.sql`, `tests/finance-roles.sql` and `tests/google-profile-login.sql` on a disposable test database after all three migrations. They roll back their test data.
+- Run `node --test tests/*.test.js` and `npm run build`. Run `tests/finance.sql`, `tests/finance-roles.sql` and `tests/google-profile-login.sql` on a disposable test database after all three migrations. They roll back their test data.
 
 ## Conventions
 

@@ -66,21 +66,23 @@ async function mastersFor(db, org, kind, selfId) {
       .select('id,' + fields)
       .eq('data->>organizationId', org)
   if (['invoice', 'payment'].includes(kind)) {
-    const clients = await all(() =>
-      scoped(
-        'clients',
-        'name:data->>name,display:data->>displayName,company:data->>company,currency:data->>currency',
+    const [clients, services] = await Promise.all([
+      all(() =>
+        scoped(
+          'clients',
+          'name:data->>name,display:data->>displayName,company:data->>company,currency:data->>currency',
+        ),
       ),
-    )
+      kind === 'invoice'
+        ? all(() => scoped('catalog_items', 'name:data->>service,price:data->>sellingPrice'))
+        : [],
+    ])
     result.clients = clients.map((c) => ({
       id: c.id,
       name: c.display || c.company || c.name || c.id,
       currency: c.currency,
     }))
-    if (kind === 'invoice')
-      result.services = await all(() =>
-        scoped('catalog_items', 'name:data->>service,price:data->>sellingPrice'),
-      )
+    result.services = services
   }
   if (['claim', 'payroll'].includes(kind)) {
     result.employees = await all(() => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Download, FileText, Paperclip, Plus, RotateCcw, Search } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Button from '../../components/common/Button/Button.jsx'
@@ -6,8 +6,7 @@ import Badge from '../../components/common/Badge/Badge.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
-import { useAuth } from '../../context/AuthContext.jsx'
-import { finance } from '../../services/finance.js'
+import { useFinance } from '../../context/FinanceContext.jsx'
 import { downloadCsv } from '../../utils/csv.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import RecordForm from './RecordForm.jsx'
@@ -117,11 +116,12 @@ function exportRows(rows, kind) {
   )
 }
 
-function Register({ kind, self, userId }) {
-  const preference = 'finance.org.' + userId + (self ? '.employee' : '.admin')
+function Register({ kind }) {
+  const { cache, self, selectOrganization } = useFinance()
+  const revision = useSyncExternalStore(cache.subscribe, cache.revision)
   const [org, setOrg] = useState('')
-  const [reload, setReload] = useState(0)
-  const [workspace, setWorkspace] = useState(null)
+  const [workspace, setWorkspace] = useState(() => cache.peek(kind))
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState(initial)
   const [dialog, setDialog] = useState(null)
@@ -130,42 +130,49 @@ function Register({ kind, self, userId }) {
   const title = self ? 'My reimbursements' : modules[kind][0]
   const request = { kind, self, org: workspace?.org }
   useEffect(() => {
-    const controller = new AbortController()
-    let preferredOrg
-    try {
-      preferredOrg = sessionStorage.getItem(preference)
-    } catch {
-      /* Browser storage is optional. */
-    }
-    finance({ action: 'list', kind, self, org, preferredOrg }, controller.signal)
+    // A navigation unsubscribes this view without cancelling a request
+    // another click or React Strict Mode may already be sharing.
+    let active = true
+    cache
+      .load(kind, org)
       .then((data) => {
-        if (controller.signal.aborted) return
+        if (!active || !data) return
         setWorkspace(data)
-        if (org) {
-          try {
-            sessionStorage.setItem(preference, data.org)
-          } catch {
-            /* Continue using the server-confirmed selection. */
-          }
-        }
+        selectOrganization(data.org)
+        setError('')
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setError(err.message)
+        if (!active) return
+        setWorkspace(null)
+        setError(err.message)
       })
-    return () => controller.abort()
-  }, [kind, self, org, reload, preference])
+      .finally(() => {
+        if (active) setRefreshing(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [kind, cache, org, revision, selectOrganization])
 
-  function refresh(nextOrg = workspace?.org || org) {
+  function refresh() {
     setError('')
-    setWorkspace(null)
+    setRefreshing(true)
+    if (workspace) setOrg(workspace.org)
+    cache.invalidate(workspace?.org || org)
+  }
+  function switchOrganization(nextOrg) {
+    setFilters(initial)
+    setWorkspace(cache.peek(kind, nextOrg))
+    setError('')
     setOrg(nextOrg)
-    setReload((n) => n + 1)
   }
   function saved(message) {
     setDialog(null)
     setToast(message)
     setFilters(initial)
-    refresh()
+    setWorkspace(null)
+    setOrg(request.org)
+    cache.invalidate(request.org)
   }
   function bind(key) {
     return {
@@ -219,10 +226,8 @@ function Register({ kind, self, userId }) {
             <select
               aria-label="Organization"
               value={workspace.org}
-              onChange={(e) => {
-                setFilters(initial)
-                refresh(e.target.value)
-              }}
+              disabled={refreshing}
+              onChange={(e) => switchOrganization(e.target.value)}
             >
               {workspace.organizations.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -239,8 +244,14 @@ function Register({ kind, self, userId }) {
                   {filters.archived ? 'Show active' : 'View archive'}
                 </button>
               )}
-              <Button variant="surface" size="sm" icon={RotateCcw} onClick={() => refresh()}>
-                Refresh
+              <Button
+                variant="surface"
+                size="sm"
+                icon={RotateCcw}
+                onClick={refresh}
+                disabled={refreshing}
+              >
+                {refreshing ? 'Refreshing…' : 'Refresh'}
               </Button>
             </div>
           </div>
@@ -416,15 +427,6 @@ function Register({ kind, self, userId }) {
 }
 
 export default function FinancePage({ kind }) {
-  const { user, isEmployeeRole, permissions } = useAuth()
-  // Recheck the server and discard open records when live permissions change.
-  const scope = isEmployeeRole ? 'self' : JSON.stringify(permissions ?? null)
-  return (
-    <Register
-      key={user.id + kind + scope}
-      userId={user.id}
-      kind={kind}
-      self={isEmployeeRole}
-    />
-  )
+  const { scope } = useFinance()
+  return <Register key={scope + kind} kind={kind} />
 }
