@@ -82,6 +82,12 @@
   border-radius: var(--radius-xl);
 }
 
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
 .cardHeader {
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-surface-hover);

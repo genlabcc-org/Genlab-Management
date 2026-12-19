@@ -28,7 +28,6 @@ import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.j
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
@@ -48,17 +47,6 @@ const DASHBOARD_ITEMS = [
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
 ]
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-function nameFromEmail(email = '') {
-  const username = email.split('@')[0] || ''
-  return username
-    .replace(/[._-]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part[0].toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ')
-}
 
 function formatLeavePeriod(req) {
   const period = String(req?.leavePeriod || '').trim().toLowerCase()
@@ -97,7 +85,6 @@ function EmployeeDashboardPage() {
     return new Date(now.getFullYear(), now.getMonth(), 1)
   })
   const clearToast = useCallback(() => setToast(''), [])
-  const employeeName = nameFromEmail(user?.email) || user?.name || 'Employee'
   const showCalendar = pathname === '/employee-dashboard/attendance'
   const showLeaves = pathname === '/employee-dashboard/leaves'
   const showUnderProgress = () => setToast('Under progress')
@@ -563,10 +550,6 @@ function EmployeeDashboardPage() {
         </>
       ) : (
         <>
-          <PageHeader
-            title={`Welcome, ${employeeName}.`}
-            subtitle="Your profile and employee services."
-          />
           <div className={styles.dashboard}>
             {unreadCount > 0 && (
               <section className={styles.taskNotice} aria-label="New task notifications">

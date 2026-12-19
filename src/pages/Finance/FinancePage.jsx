@@ -1,10 +1,12 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Download, FileText, Paperclip, Plus, RotateCcw, Search } from 'lucide-react'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, Download, FileText, Paperclip, Plus, RotateCcw } from 'lucide-react'
+import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import { useFinance } from '../../context/FinanceContext.jsx'
@@ -25,14 +27,6 @@ const tones = {
   pending: 'warning',
   advance: 'purple',
 }
-const subtitles = {
-  invoice: 'Track issued invoices, due dates and outstanding balances.',
-  payment: 'Record incoming payments and apply them to invoices.',
-  expense: 'Review company spending and paid employee claims.',
-  claim: 'Keep receipts, decisions and payment dates together.',
-  payroll: 'Record monthly earnings, deductions and net pay.',
-  report: 'Review recorded amounts by organization and currency.',
-}
 const tiles = {
   invoice: ['Billed', 'Outstanding'],
   payment: ['Received', 'Advances', 'TDS'],
@@ -40,6 +34,106 @@ const tiles = {
   claim: ['Pending claims'],
   payroll: ['Net payroll'],
 }
+function DateRangeHeader({ label, from, to, onChange }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const triggerRef = useRef(null)
+  const popRef = useRef(null)
+  const active = Boolean(from || to)
+
+  useEffect(() => {
+    if (!open) return undefined
+    const updatePos = () => {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const width = 248
+      const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8)
+      setPos({ top: rect.bottom + 6, left })
+    }
+    updatePos()
+    const onPointerDown = (e) => {
+      if (triggerRef.current?.contains(e.target) || popRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const display =
+    from && to
+      ? `${formatDate(from, { day: 'numeric', month: 'short' })} – ${formatDate(to, { day: 'numeric', month: 'short' })}`
+      : from
+        ? `From ${formatDate(from, { day: 'numeric', month: 'short' })}`
+        : to
+          ? `Until ${formatDate(to, { day: 'numeric', month: 'short' })}`
+          : label
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`${styles.thFilterBtn} ${active ? styles.thFilterBtnActive : ''}`}
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        aria-label={`Filter by ${label.toLowerCase()}`}
+      >
+        <span>{display}</span>
+        <ChevronDown size={13} aria-hidden="true" />
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            className={styles.datePopover}
+            style={{ top: pos.top, left: pos.left }}
+          >
+            <label className={styles.dateField}>
+              <span>From</span>
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => onChange({ from: e.target.value, to })}
+              />
+            </label>
+            <label className={styles.dateField}>
+              <span>To</span>
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => onChange({ from, to: e.target.value })}
+              />
+            </label>
+            {active && (
+              <button
+                type="button"
+                className={styles.dateClearBtn}
+                onClick={() => {
+                  onChange({ from: '', to: '' })
+                  setOpen(false)
+                }}
+              >
+                Clear dates
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
+  )
+}
+
 function Totals({ rows, kind, payroll }) {
   const currencies = [...new Set(rows.map((r) => r.currency))]
   return currencies.map((currency) => {
@@ -128,7 +222,6 @@ function Register({ kind }) {
   const [dialog, setDialog] = useState(null)
   const [toast, setToast] = useState('')
   const report = kind === 'report'
-  const title = self ? 'My reimbursements' : modules[kind][0]
   const request = { kind, self, org: workspace?.org }
   useEffect(() => {
     // A navigation unsubscribes this view without cancelling a request
@@ -193,34 +286,55 @@ function Register({ kind }) {
     ...(all.some((r) => r.overdue) ? [{ value: 'overdue', label: 'Overdue' }] : []),
   ]
   const kindOptions = [{ value: '', label: 'All types' }, ...choiceOptions('kind')]
+  const hasMultiCurrency = new Set(all.map((r) => r.currency)).size > 1
   const currencyOptions = [{ value: '', label: 'All currencies' }, ...choiceOptions('currency')]
   const organizationOptions = (workspace?.organizations || []).map((o) => ({
     value: o.id,
     label: o.name,
   }))
+  const hasFilters = Boolean(
+    filters.query.trim() ||
+      filters.from ||
+      filters.to ||
+      filters.status ||
+      filters.kind ||
+      filters.currency,
+  )
+  const colSpan = ['invoice', 'payment'].includes(kind) ? 6 : 5
+
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={title}
-        subtitle={subtitles[kind]}
-        actions={
-          <>
-            <Button
-              icon={Download}
-              variant="surface"
-              disabled={!rows.length}
-              onClick={() => exportRows(rows, kind)}
-            >
-              Export CSV
-            </Button>
-            {!report && (
-              <Button icon={Plus} disabled={!workspace} onClick={() => setDialog({ edit: true })}>
-                Add {modules[kind][1]}
-              </Button>
-            )}
-          </>
-        }
-      />
+      <TopbarActions slot="search">
+        <ExpandableSearch
+          value={filters.query}
+          onChange={(query) => setFilters((prev) => ({ ...prev, query }))}
+          placeholder="Search records…"
+          label="Search records"
+          width={240}
+        />
+      </TopbarActions>
+
+      <TopbarActions slot="actions">
+        <Button
+          size="sm"
+          icon={Download}
+          variant="soft"
+          disabled={!rows.length}
+          onClick={() => exportRows(rows, kind)}
+        >
+          Export CSV
+        </Button>
+        {!report && (
+          <Button
+            size="sm"
+            icon={Plus}
+            disabled={!workspace}
+            onClick={() => setDialog({ edit: true })}
+          >
+            Add {modules[kind][1]}
+          </Button>
+        )}
+      </TopbarActions>
       {error && (
         <div role="alert" className={styles.error}>
           {error}{' '}
@@ -265,71 +379,90 @@ function Register({ kind }) {
           </div>
           {!filters.archived && <Totals rows={rows} kind={kind} payroll={workspace.payroll} />}
           <section className={styles.panel}>
-            <div className={styles.filters}>
-              <label className={styles.search}>
-                <Search size={16} />
-                <input
-                  aria-label="Search records"
-                  placeholder="Search records…"
-                  type="search"
-                  {...bind('query')}
-                />
-              </label>
-              <label>
-                From
-                <input type="date" {...bind('from')} />
-              </label>
-              <label>
-                To
-                <input type="date" {...bind('to')} />
-              </label>
-              <SelectInput
-                aria-label="Status"
-                name="status"
-                options={statusOptions}
-                className={styles.filterSelect}
-                {...bind('status')}
-              />
-              {report && (
-                <SelectInput
-                  aria-label="Record type"
-                  name="kind"
-                  options={kindOptions}
-                  className={styles.filterSelect}
-                  {...bind('kind')}
-                />
-              )}
-              {new Set(all.map((r) => r.currency)).size > 1 && (
-                <SelectInput
-                  aria-label="Currency"
-                  name="currency"
-                  options={currencyOptions}
-                  className={styles.filterSelect}
-                  {...bind('currency')}
-                />
-              )}
-              <button
-                className={styles.toggle}
-                onClick={() => setFilters({ ...initial, archived: filters.archived })}
-              >
-                Reset
-              </button>
-            </div>
-            {filters.archived && (
-              <p className={styles.note}>Archive · excluded from active totals</p>
+            {(filters.archived || hasFilters) && (
+              <div className={styles.panelBar}>
+                {filters.archived ? (
+                  <p className={styles.note}>Archive · excluded from active totals</p>
+                ) : (
+                  <span />
+                )}
+                {hasFilters && (
+                  <button
+                    type="button"
+                    className={styles.clearFiltersBtn}
+                    onClick={() => setFilters({ ...initial, archived: filters.archived })}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
             )}
-            {rows.length ? (
+            {all.length ? (
               <div className={styles.scroll}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>
-                        {report ? 'Type / name' : kind === 'invoice' ? 'Invoice / client' : 'Name'}
+                      <th className={report ? styles.filterTh : undefined}>
+                        {report ? (
+                          <SelectInput
+                            aria-label="Record type"
+                            name="kind"
+                            options={kindOptions}
+                            triggerLabel={filters.kind === '' ? 'Type / name' : undefined}
+                            className={`${styles.thFilterSelect} ${filters.kind ? styles.thFilterActive : ''}`}
+                            {...bind('kind')}
+                          />
+                        ) : kind === 'invoice' ? (
+                          'Invoice / client'
+                        ) : (
+                          'Name'
+                        )}
                       </th>
-                      <th>{kind === 'payroll' ? 'Month' : 'Date'}</th>
+                      <th className={styles.filterTh}>
+                        <DateRangeHeader
+                          label={kind === 'payroll' ? 'Month' : 'Date'}
+                          from={filters.from}
+                          to={filters.to}
+                          onChange={({ from, to }) =>
+                            setFilters((prev) => ({ ...prev, from, to }))
+                          }
+                        />
+                      </th>
                       <th>{kind === 'invoice' ? 'Due date' : 'Details'}</th>
-                      <th>Status</th>
-                      <th className={styles.num}>{kind === 'payroll' ? 'Net pay' : 'Amount'}</th>
+                      <th className={styles.filterTh}>
+                        <SelectInput
+                          aria-label="Status"
+                          name="status"
+                          options={statusOptions}
+                          triggerLabel={filters.status === '' ? 'Status' : undefined}
+                          className={`${styles.thFilterSelect} ${filters.status ? styles.thFilterActive : ''}`}
+                          {...bind('status')}
+                        />
+                      </th>
+                      <th
+                        className={`${styles.num} ${hasMultiCurrency ? styles.filterThNum : ''}`}
+                      >
+                        {hasMultiCurrency ? (
+                          <SelectInput
+                            aria-label="Currency"
+                            name="currency"
+                            options={currencyOptions}
+                            triggerLabel={
+                              filters.currency === ''
+                                ? kind === 'payroll'
+                                  ? 'Net pay'
+                                  : 'Amount'
+                                : undefined
+                            }
+                            className={`${styles.thFilterSelect} ${filters.currency ? styles.thFilterActive : ''}`}
+                            {...bind('currency')}
+                          />
+                        ) : kind === 'payroll' ? (
+                          'Net pay'
+                        ) : (
+                          'Amount'
+                        )}
+                      </th>
                       {['invoice', 'payment'].includes(kind) && (
                         <th className={styles.num}>
                           {kind === 'invoice' ? 'Outstanding' : 'Credit'}
@@ -338,75 +471,85 @@ function Register({ kind }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => {
-                      const name = r.number || r.party
-                      const open = () => setDialog({ record: r })
-                      return (
-                        <tr
-                          key={r.kind + r.id}
-                          onClick={report ? undefined : open}
-                          className={report ? undefined : styles.clickable}
-                        >
-                          <td>
-                            {report ? (
-                              <>
-                                <strong>{modules[r.kind][0]}</strong>
-                                <small>
-                                  {r.party} {r.number}
-                                </small>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    open()
-                                  }}
-                                >
-                                  {name} {r.fileName && <Paperclip size={12} />}
-                                </button>
-                                <small>{r.number ? r.party : r.source || r.reference}</small>
-                              </>
-                            )}
-                          </td>
-                          <td>{r.kind === 'payroll' ? r.date.slice(0, 7) : formatDate(r.date)}</td>
-                          <td>
-                            {kind === 'invoice'
-                              ? formatDate(r.dueDate)
-                              : r.category ||
-                                r.project ||
-                                r.description ||
-                                r.method ||
-                                r.reference ||
-                                (r.paidDate && 'Paid ' + formatDate(r.paidDate)) ||
-                                '—'}
-                          </td>
-                          <td>
-                            <Badge tone={tones[r.status]}>{r.status}</Badge>{' '}
-                            {r.overdue && <Badge tone="danger">overdue</Badge>}
-                          </td>
-                          <td className={styles.num}>{money(r.amount, r.currency)}</td>
-                          {['invoice', 'payment'].includes(kind) && (
-                            <td className={styles.num}>
-                              {money(r.balance ?? r.credit, r.currency)}
+                    {rows.length ? (
+                      rows.map((r) => {
+                        const name = r.number || r.party
+                        const open = () => setDialog({ record: r })
+                        return (
+                          <tr
+                            key={r.kind + r.id}
+                            onClick={report ? undefined : open}
+                            className={report ? undefined : styles.clickable}
+                          >
+                            <td>
+                              {report ? (
+                                <>
+                                  <strong>{modules[r.kind][0]}</strong>
+                                  <small>
+                                    {r.party} {r.number}
+                                  </small>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      open()
+                                    }}
+                                  >
+                                    {name} {r.fileName && <Paperclip size={12} />}
+                                  </button>
+                                  <small>{r.number ? r.party : r.source || r.reference}</small>
+                                </>
+                              )}
                             </td>
-                          )}
-                        </tr>
-                      )
-                    })}
+                            <td>
+                              {r.kind === 'payroll' ? r.date.slice(0, 7) : formatDate(r.date)}
+                            </td>
+                            <td>
+                              {kind === 'invoice'
+                                ? formatDate(r.dueDate)
+                                : r.category ||
+                                  r.project ||
+                                  r.description ||
+                                  r.method ||
+                                  r.reference ||
+                                  (r.paidDate && 'Paid ' + formatDate(r.paidDate)) ||
+                                  '—'}
+                            </td>
+                            <td>
+                              <Badge tone={tones[r.status]}>{r.status}</Badge>{' '}
+                              {r.overdue && <Badge tone="danger">overdue</Badge>}
+                            </td>
+                            <td className={styles.num}>{money(r.amount, r.currency)}</td>
+                            {['invoice', 'payment'].includes(kind) && (
+                              <td className={styles.num}>
+                                {money(r.balance ?? r.credit, r.currency)}
+                              </td>
+                            )}
+                          </tr>
+                        )
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={colSpan} className={styles.emptyCell}>
+                          <EmptyState
+                            icon={FileText}
+                            title="No matching records"
+                            description="Try clearing your search or column filters."
+                          />
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
             ) : (
               <EmptyState
                 icon={FileText}
-                title={all.length ? 'No matching records' : 'No records yet'}
+                title="No records yet"
                 description={
-                  all.length
-                    ? 'Try a different search or date range.'
-                    : report
-                      ? 'Saved entries will appear here.'
-                      : 'Add a record to get started.'
+                  report ? 'Saved entries will appear here.' : 'Add a record to get started.'
                 }
               />
             )}

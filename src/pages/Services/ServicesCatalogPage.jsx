@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Package, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCatalogItems } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import {
@@ -11,11 +11,11 @@ import {
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import { SERVICE_CATEGORIES } from '../../constants/services.js'
-import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import {
   SelectInput,
   TextareaInput,
@@ -26,10 +26,10 @@ import {
   InfoTip,
 } from '../../components/common/HorizontalForm/HorizontalForm.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
-import SearchInput from '../../components/common/SearchInput/SearchInput.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './ServicesCatalogPage.module.css'
 
 const SERVICE_UNITS = [
@@ -109,6 +109,7 @@ function ServicesCatalogPage() {
   const [values, setValues] = useState(emptyItemForm)
   const [errors, setErrors] = useState({})
   const [editingId, setEditingId] = useState(null)
+  const [formOpen, setFormOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [query, setQuery] = useState('')
   const [orgFilter, setOrgFilter] = useState('all')
@@ -216,6 +217,16 @@ function ServicesCatalogPage() {
     setEditingId(null)
   }, [])
 
+  const openCreateForm = useCallback(() => {
+    handleReset()
+    setFormOpen(true)
+  }, [handleReset])
+
+  const closeForm = useCallback(() => {
+    setFormOpen(false)
+    handleReset()
+  }, [handleReset])
+
   const handleEdit = useCallback(
     (item) => {
       const resolvedOrgId =
@@ -232,7 +243,7 @@ function ServicesCatalogPage() {
         description: item.description || '',
       })
       setErrors({})
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      setFormOpen(true)
     },
     [orgById, resolveOrg],
   )
@@ -284,7 +295,7 @@ function ServicesCatalogPage() {
         await createCatalogItem(payload)
         setToast(`“${payload.service}” added to catalog.`)
       }
-      handleReset()
+      closeForm()
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
@@ -304,329 +315,360 @@ function ServicesCatalogPage() {
     }
   }
 
+  const hasFilters = Boolean(query.trim() || orgFilter !== 'all' || serviceFilter !== 'all')
+
   return (
     <div className={styles.page}>
-      <PageHeader
-        title="Services / Product Catalog"
-        subtitle="Track billable services, responsible organizations, units, quantities, and rates."
-      />
+      <TopbarActions slot="search">
+        <ExpandableSearch
+          value={query}
+          onChange={setQuery}
+          placeholder="Search service, org, unit or description"
+          label="Search services"
+          width={240}
+        />
+      </TopbarActions>
 
-      <form onSubmit={handleSubmit} noValidate className={styles.formCard} aria-labelledby="catalog-form-title">
-        <div className={styles.cardHeader}>
-          <h2 id="catalog-form-title" className={styles.cardTitle}>
-            {editingId ? 'Edit Service' : 'New Service'}
-          </h2>
-        </div>
-
-        <div className={styles.topRows}>
-          <FieldRow
-            label="Organization"
-            htmlFor="item-organization"
-            required={organizationOptions.length > 0}
-            info="Select the organization performing or responsible for this service."
-            infoVariant="help"
-            error={errors.organizationId || orgsError}
-            errorId="item-organization-error"
-          >
-            <SelectInput
-              id="item-organization"
-              name="organizationId"
-              value={values.organizationId}
-              onChange={handleChange}
-              options={organizationOptions}
-              placeholder={
-                orgsLoading
-                  ? 'Loading organizations…'
-                  : organizationOptions.length
-                    ? 'Select organization'
-                    : 'No organizations created yet'
-              }
-              disabled={orgsLoading || !organizationOptions.length}
-              invalid={Boolean(errors.organizationId)}
-              aria-describedby={errors.organizationId ? 'item-organization-error' : undefined}
-            />
-            {!orgsLoading && organizationOptions.length === 0 && !orgsError && (
-              <p className={styles.orgHint}>
-                Create organizations under{' '}
-                <Link to="/organizations" className={styles.orgHintLink}>
-                  Administration → Organizations
-                </Link>
-                .
-              </p>
-            )}
-          </FieldRow>
-
-          <FieldRow
-            label="Service"
-            htmlFor="item-service"
-            required
-            info="Choose the service category (for example: Marketing, Software, or Photoshoot)."
-            infoVariant="help"
-            error={errors.service}
-            errorId="item-service-error"
-          >
-            <SelectInput
-              id="item-service"
-              name="service"
-              searchable
-              searchPlaceholder="Search services…"
-              value={values.service}
-              onChange={handleChange}
-              options={serviceOptions}
-              placeholder="Select service"
-              invalid={Boolean(errors.service)}
-              aria-describedby={errors.service ? 'item-service-error' : undefined}
-            />
-          </FieldRow>
-
-          <FieldRow
-            label="Unit"
-            htmlFor="item-unit"
-            required
-            info="Billing unit for the service (for example: Hour, Day, Month, or Project)."
-            infoVariant="help"
-            error={errors.unit}
-            errorId="item-unit-error"
-          >
-            <SelectInput
-              id="item-unit"
-              name="unit"
-              searchable
-              searchPlaceholder="Search units…"
-              value={values.unit}
-              onChange={handleChange}
-              options={unitOptions}
-              placeholder="Select unit"
-              invalid={Boolean(errors.unit)}
-              aria-describedby={errors.unit ? 'item-unit-error' : undefined}
-            />
-          </FieldRow>
-
-          <FieldRow
-            label="Quantity"
-            htmlFor="item-quantity"
-            required
-            info="Whole number quantity of service units (integer, 1 or more)."
-            infoVariant="help"
-            error={errors.quantity}
-            errorId="item-quantity-error"
-          >
-            <TextInput
-              id="item-quantity"
-              name="quantity"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              autoComplete="off"
-              placeholder="Enter integer quantity (e.g. 1)"
-              value={values.quantity}
-              onChange={handleChange}
-              invalid={Boolean(errors.quantity)}
-              aria-required="true"
-              aria-describedby={errors.quantity ? 'item-quantity-error' : undefined}
-            />
-          </FieldRow>
-        </div>
-
-        <section className={styles.salesSection} aria-labelledby="sales-info-heading">
-          <h3 id="sales-info-heading" className={styles.sectionTitle}>
-            Sales Information
-          </h3>
-
-          <div className={styles.salesGrid}>
-            <div className={styles.salesCol}>
-              <div className={styles.salesLabelWrap}>
-                <label htmlFor="item-sellingPrice" className={styles.salesLabelRequired}>
-                  <span className={styles.dashedLabel}>Selling Price</span>
-                  <span className={styles.requiredMark} aria-hidden="true">
-                    *
-                  </span>
-                </label>
-                <InfoTip
-                  label="Selling Price"
-                  text="Default rate charged to customers per unit in INR."
-                  iconVariant="help"
-                />
-              </div>
-
-              <div className={styles.salesControlWrap}>
-                <div
-                  className={`${styles.priceInputGroup} ${
-                    errors.sellingPrice ? styles.controlInvalid : ''
-                  }`}
-                >
-                  <span className={styles.currencyPrefix}>INR</span>
-                  <span className={styles.priceDivider} aria-hidden="true" />
-                  <input
-                    id="item-sellingPrice"
-                    name="sellingPrice"
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0.00"
-                    value={values.sellingPrice}
-                    onChange={handleChange}
-                    aria-required="true"
-                    aria-invalid={Boolean(errors.sellingPrice) || undefined}
-                    aria-describedby={errors.sellingPrice ? 'item-price-error' : undefined}
-                    className={styles.priceInput}
-                  />
-                </div>
-                {errors.sellingPrice && (
-                  <p id="item-price-error" className={styles.errorText}>
-                    {errors.sellingPrice}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className={styles.salesCol}>
-              <label htmlFor="item-description" className={styles.salesLabel}>
-                Description
-              </label>
-              <div className={styles.salesControlWrap}>
-                <TextareaInput
-                  id="item-description"
-                  name="description"
-                  rows={3}
-                  placeholder="Describe what is included in this service"
-                  value={values.description}
-                  onChange={handleChange}
-                  className={styles.descriptionInput}
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <footer className={styles.formFooter}>
-          <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
-            {editingId ? 'Cancel edit' : 'Reset'}
-          </Button>
-          <Button type="submit" icon={Plus} disabled={saving}>
-            {saving ? 'Saving…' : editingId ? 'Update item' : 'Save item'}
-          </Button>
-        </footer>
-      </form>
+      <TopbarActions slot="actions">
+        <Button size="sm" icon={Plus} onClick={openCreateForm}>
+          Add service
+        </Button>
+      </TopbarActions>
 
       {/* Catalog Items Directory */}
-      <section className={styles.listCard} aria-labelledby="catalog-table-caption">
-        <div className={styles.listToolbar}>
-          <div className={styles.listTitleRow}>
-            <h2 id="catalog-table-caption" className={styles.cardTitle}>
-              Catalog Items
-            </h2>
-            <Badge tone="neutral">{filteredItems.length}</Badge>
-          </div>
-
-          <div className={styles.listFilters}>
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Search service, org, unit or description"
-              className={styles.searchBox}
-            />
-            <SelectInput
-              value={orgFilter}
-              onChange={(e) => setOrgFilter(e.target.value)}
-              options={orgFilterOptions}
-              className={styles.orgFilterSelect}
-              aria-label="Filter by organization"
-            />
-            <SelectInput
-              value={serviceFilter}
-              onChange={(e) => setServiceFilter(e.target.value)}
-              options={serviceFilterOptions}
-              className={styles.serviceFilterSelect}
-              aria-label="Filter by service category"
-            />
-          </div>
-        </div>
-
+      <section className={styles.listCard} aria-label="Services catalog">
         <DataStatus loading={loading} error={error} rows={3} label="Loading catalog items" />
 
-        {!loading && !error && !filteredItems.length && (
+        {!loading && !error && !items.length && (
           <EmptyState
             icon={Package}
-            title={items.length ? 'No matching items' : 'No catalog items yet'}
-            description={
-              items.length
-                ? 'Try clearing your search or switching the organization/service filters.'
-                : 'Add your first service using the New Service form above.'
+            title="No catalog items yet"
+            description="Add your first service to get started."
+            action={
+              <Button icon={Plus} onClick={openCreateForm}>
+                Add service
+              </Button>
             }
           />
         )}
 
-        {!loading && !error && filteredItems.length > 0 && (
-          <div
-            tabIndex={0}
-            role="region"
-            aria-labelledby="catalog-table-caption"
-            className={styles.tableWrap}
-          >
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Service</th>
-                  <th scope="col">Organization</th>
-                  <th scope="col">Unit</th>
-                  <th scope="col">Quantity</th>
-                  <th scope="col">Selling Price</th>
-                  <th scope="col" className={styles.actionsHeader}>
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map((item) => {
-                  const orgName = resolveOrg(item)?.name || ''
-                  return (
-                    <tr key={item.id}>
-                      <th scope="row" className={styles.itemHeaderCell}>
-                        <p className={styles.itemName}>{item.service || '—'}</p>
-                        {item.description && (
-                          <p className={styles.itemDesc} title={item.description}>
-                            {item.description}
-                          </p>
-                        )}
-                      </th>
-                      <td>
-                        <OrganizationBadge
-                          organizationId={item.organizationId}
-                          organizationName={orgName}
-                          organizations={organizations}
+        {!loading && !error && items.length > 0 && (
+          <>
+            {hasFilters && (
+              <div className={styles.tableCardHead}>
+                <button
+                  type="button"
+                  className={styles.clearFiltersBtn}
+                  onClick={() => {
+                    setQuery('')
+                    setOrgFilter('all')
+                    setServiceFilter('all')
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            )}
+
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Services catalog"
+              className={styles.tableWrap}
+            >
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={styles.filterTh}>
+                      <SelectInput
+                        value={serviceFilter}
+                        onChange={(e) => setServiceFilter(e.target.value)}
+                        options={serviceFilterOptions}
+                        triggerLabel={serviceFilter === 'all' ? 'Service' : undefined}
+                        aria-label="Filter by service category"
+                        className={`${styles.thFilterSelect} ${serviceFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      />
+                    </th>
+                    <th scope="col" className={styles.filterTh}>
+                      <SelectInput
+                        value={orgFilter}
+                        onChange={(e) => setOrgFilter(e.target.value)}
+                        options={orgFilterOptions}
+                        triggerLabel={orgFilter === 'all' ? 'Organization' : undefined}
+                        aria-label="Filter by organization"
+                        className={`${styles.thFilterSelect} ${orgFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      />
+                    </th>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Quantity</th>
+                    <th scope="col">Selling Price</th>
+                    <th scope="col" className={styles.actionsHeader}>
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className={styles.emptyCell}>
+                        <EmptyState
+                          icon={Package}
+                          title="No matching items"
+                          description="Try clearing your search or column filters."
                         />
                       </td>
-                      <td className={styles.unitCell}>{item.unit || '—'}</td>
-                      <td className={styles.qtyCell}>{item.quantity ?? '—'}</td>
-                      <td className={styles.priceCell}>{formatInr(item.sellingPrice)}</td>
-                      <td>
-                        <div className={styles.rowActions}>
-                          <IconButton
-                            icon={Pencil}
-                            label={`Edit ${item.service || 'service'}`}
-                            variant="ghost"
-                            size={15}
-                            onClick={() => handleEdit(item)}
-                          />
-                          <IconButton
-                            icon={Trash2}
-                            label={`Delete ${item.service || 'service'}`}
-                            variant="ghost"
-                            size={15}
-                            className={styles.deleteBtn}
-                            onClick={() => setPendingDelete(item)}
-                          />
-                        </div>
-                      </td>
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    filteredItems.map((item) => {
+                      const orgName = resolveOrg(item)?.name || ''
+                      return (
+                        <tr key={item.id}>
+                          <th scope="row" className={styles.itemHeaderCell}>
+                            <p className={styles.itemName}>{item.service || '—'}</p>
+                            {item.description && (
+                              <p className={styles.itemDesc} title={item.description}>
+                                {item.description}
+                              </p>
+                            )}
+                          </th>
+                          <td>
+                            <OrganizationBadge
+                              organizationId={item.organizationId}
+                              organizationName={orgName}
+                              organizations={organizations}
+                            />
+                          </td>
+                          <td className={styles.unitCell}>{item.unit || '—'}</td>
+                          <td className={styles.qtyCell}>{item.quantity ?? '—'}</td>
+                          <td className={styles.priceCell}>{formatInr(item.sellingPrice)}</td>
+                          <td>
+                            <div className={styles.rowActions}>
+                              <IconButton
+                                icon={Pencil}
+                                label={`Edit ${item.service || 'service'}`}
+                                variant="ghost"
+                                size={15}
+                                onClick={() => handleEdit(item)}
+                              />
+                              <IconButton
+                                icon={Trash2}
+                                label={`Delete ${item.service || 'service'}`}
+                                variant="ghost"
+                                size={15}
+                                className={styles.deleteBtn}
+                                onClick={() => setPendingDelete(item)}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
+
+      <Modal
+        open={formOpen}
+        onClose={closeForm}
+        title={editingId ? 'Edit Service' : 'Add Service'}
+        width={780}
+      >
+        <form onSubmit={handleSubmit} noValidate className={styles.modalForm}>
+          <div className={styles.topRows}>
+            <FieldRow
+              label="Organization"
+              htmlFor="item-organization"
+              required={organizationOptions.length > 0}
+              info="Select the organization performing or responsible for this service."
+              infoVariant="help"
+              error={errors.organizationId || orgsError}
+              errorId="item-organization-error"
+            >
+              <SelectInput
+                id="item-organization"
+                name="organizationId"
+                value={values.organizationId}
+                onChange={handleChange}
+                options={organizationOptions}
+                placeholder={
+                  orgsLoading
+                    ? 'Loading organizations…'
+                    : organizationOptions.length
+                      ? 'Select organization'
+                      : 'No organizations created yet'
+                }
+                disabled={orgsLoading || !organizationOptions.length}
+                invalid={Boolean(errors.organizationId)}
+                aria-describedby={errors.organizationId ? 'item-organization-error' : undefined}
+              />
+              {!orgsLoading && organizationOptions.length === 0 && !orgsError && (
+                <p className={styles.orgHint}>
+                  Create organizations under{' '}
+                  <Link to="/organizations" className={styles.orgHintLink}>
+                    Administration → Organizations
+                  </Link>
+                  .
+                </p>
+              )}
+            </FieldRow>
+
+            <FieldRow
+              label="Service"
+              htmlFor="item-service"
+              required
+              info="Choose the service category (for example: Marketing, Software, or Photoshoot)."
+              infoVariant="help"
+              error={errors.service}
+              errorId="item-service-error"
+            >
+              <SelectInput
+                id="item-service"
+                name="service"
+                searchable
+                searchPlaceholder="Search services…"
+                value={values.service}
+                onChange={handleChange}
+                options={serviceOptions}
+                placeholder="Select service"
+                invalid={Boolean(errors.service)}
+                aria-describedby={errors.service ? 'item-service-error' : undefined}
+              />
+            </FieldRow>
+
+            <FieldRow
+              label="Unit"
+              htmlFor="item-unit"
+              required
+              info="Billing unit for the service (for example: Hour, Day, Month, or Project)."
+              infoVariant="help"
+              error={errors.unit}
+              errorId="item-unit-error"
+            >
+              <SelectInput
+                id="item-unit"
+                name="unit"
+                searchable
+                searchPlaceholder="Search units…"
+                value={values.unit}
+                onChange={handleChange}
+                options={unitOptions}
+                placeholder="Select unit"
+                invalid={Boolean(errors.unit)}
+                aria-describedby={errors.unit ? 'item-unit-error' : undefined}
+              />
+            </FieldRow>
+
+            <FieldRow
+              label="Quantity"
+              htmlFor="item-quantity"
+              required
+              info="Whole number quantity of service units (integer, 1 or more)."
+              infoVariant="help"
+              error={errors.quantity}
+              errorId="item-quantity-error"
+            >
+              <TextInput
+                id="item-quantity"
+                name="quantity"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                placeholder="Enter integer quantity (e.g. 1)"
+                value={values.quantity}
+                onChange={handleChange}
+                invalid={Boolean(errors.quantity)}
+                aria-required="true"
+                aria-describedby={errors.quantity ? 'item-quantity-error' : undefined}
+              />
+            </FieldRow>
+          </div>
+
+          <section className={styles.salesSection} aria-labelledby="sales-info-heading">
+            <h3 id="sales-info-heading" className={styles.sectionTitle}>
+              Sales Information
+            </h3>
+
+            <div className={styles.salesGrid}>
+              <div className={styles.salesCol}>
+                <div className={styles.salesLabelWrap}>
+                  <label htmlFor="item-sellingPrice" className={styles.salesLabelRequired}>
+                    <span className={styles.dashedLabel}>Selling Price</span>
+                    <span className={styles.requiredMark} aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <InfoTip
+                    label="Selling Price"
+                    text="Default rate charged to customers per unit in INR."
+                    iconVariant="help"
+                  />
+                </div>
+
+                <div className={styles.salesControlWrap}>
+                  <div
+                    className={`${styles.priceInputGroup} ${
+                      errors.sellingPrice ? styles.controlInvalid : ''
+                    }`}
+                  >
+                    <span className={styles.currencyPrefix}>INR</span>
+                    <span className={styles.priceDivider} aria-hidden="true" />
+                    <input
+                      id="item-sellingPrice"
+                      name="sellingPrice"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0.00"
+                      value={values.sellingPrice}
+                      onChange={handleChange}
+                      aria-required="true"
+                      aria-invalid={Boolean(errors.sellingPrice) || undefined}
+                      aria-describedby={errors.sellingPrice ? 'item-price-error' : undefined}
+                      className={styles.priceInput}
+                    />
+                  </div>
+                  {errors.sellingPrice && (
+                    <p id="item-price-error" className={styles.errorText}>
+                      {errors.sellingPrice}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className={styles.salesCol}>
+                <label htmlFor="item-description" className={styles.salesLabel}>
+                  Description
+                </label>
+                <div className={styles.salesControlWrap}>
+                  <TextareaInput
+                    id="item-description"
+                    name="description"
+                    rows={3}
+                    placeholder="Describe what is included in this service"
+                    value={values.description}
+                    onChange={handleChange}
+                    className={styles.descriptionInput}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <footer className={styles.formFooter}>
+            <Button variant="soft" onClick={closeForm} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" icon={Plus} disabled={saving}>
+              {saving ? 'Saving…' : editingId ? 'Update service' : 'Save service'}
+            </Button>
+          </footer>
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}

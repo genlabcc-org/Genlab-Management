@@ -15,6 +15,21 @@
   border-radius: var(--radius-xl);
 }
 
+.modalForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.modalForm .topRows {
+  max-width: none;
+}
+
+.modalForm .salesGrid {
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
 .cardHeader {
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-surface-hover);
@@ -188,36 +203,27 @@
 }
 
 /* Catalog list */
-.listToolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.listTitleRow {
+.tableCardHead {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: flex-end;
+  padding: 0 var(--space-2);
 }
 
-.listFilters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+.clearFiltersBtn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--transition), background-color var(--transition);
 }
 
-.searchBox {
-  width: 260px;
-  max-width: 100%;
-}
-
-.orgFilterSelect,
-.serviceFilterSelect {
-  width: 196px;
-  max-width: 100%;
+.clearFiltersBtn:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
 }
 
 .tableWrap {
@@ -260,6 +266,55 @@
   color: var(--color-text-muted);
   text-align: left;
   white-space: nowrap;
+}
+
+.table th.filterTh {
+  padding: 4px 6px;
+}
+
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+
+.thFilterSelect > button:hover,
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.thFilterActive > button {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.table tbody td.emptyCell {
+  background: transparent;
+  padding: var(--space-8) var(--space-4);
+}
+
+.table tbody tr:hover td.emptyCell {
+  background: transparent;
 }
 
 .actionsHeader {

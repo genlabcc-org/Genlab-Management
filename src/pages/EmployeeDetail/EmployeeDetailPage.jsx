@@ -295,22 +295,19 @@ function EmployeeDetailPage() {
     const total = history.length
     const attendedCount = history.filter((r) => ATTENDED.includes(r.status)).length
     const presentCount = history.filter((r) => r.status === 'present').length
-    const lateCount = history.filter((r) => r.status === 'late').length
     const leaveOrAbsent = history.filter((r) => r.status === 'leave' || r.status === 'absent').length
     const rate = total ? Math.round((attendedCount / total) * 100) : 0
 
     const durations = history.map((r) => r.minutes).filter((m) => m != null)
-    const avgMinutes = durations.length
-      ? Math.round(durations.reduce((acc, m) => acc + m, 0) / durations.length)
+    const totalMinutes = durations.length
+      ? durations.reduce((acc, m) => acc + m, 0)
       : null
 
     return {
-      total,
       rate,
       presentCount,
-      lateCount,
       leaveOrAbsent,
-      avgDuration: formatDuration(avgMinutes),
+      totalDuration: formatDuration(totalMinutes),
     }
   }, [history])
 
@@ -664,28 +661,24 @@ function EmployeeDetailPage() {
       id: 'rate',
       label: 'Attendance rate',
       value: `${attendanceStats.rate}%`,
-      sub: `${attendanceStats.total} recorded days`,
       icon: TrendingUp,
     },
     {
       id: 'present',
       label: 'Days present',
       value: attendanceStats.presentCount,
-      sub: `${attendanceStats.lateCount} late arrivals`,
       icon: UserCheck,
     },
     {
       id: 'leave',
       label: 'Leave / Absent',
       value: attendanceStats.leaveOrAbsent,
-      sub: 'Total days off',
       icon: CalendarCheck,
     },
     {
       id: 'hours',
-      label: 'Avg. daily hours',
-      value: attendanceStats.avgDuration,
-      sub: 'Logged check-in/out',
+      label: 'Total hours',
+      value: attendanceStats.totalDuration,
       icon: Clock,
     },
   ]
@@ -737,9 +730,7 @@ function EmployeeDetailPage() {
                 <span className={styles.codePill}>{employee.code}</span>
                 <Badge tone={statusTone(employee.status)}>{employee.status}</Badge>
               </div>
-              <p className={styles.roleLine}>
-                {employee.role} · <span>{employee.department}</span>
-              </p>
+              {employee.role && <p className={styles.roleLine}>{employee.role}</p>}
             </div>
           </div>
 
@@ -822,7 +813,7 @@ function EmployeeDetailPage() {
 
       {!isEmployeeRole && (
         <section className={styles.kpiGrid} aria-label="Employee attendance summary">
-          {kpis.map(({ id: kpiId, label, value, sub, icon: Icon }) => (
+          {kpis.map(({ id: kpiId, label, value, icon: Icon }) => (
             <article key={kpiId} className={styles.kpiCard}>
               <span className={styles.kpiIcon}>
                 <Icon size={18} strokeWidth={2.2} />
@@ -830,7 +821,6 @@ function EmployeeDetailPage() {
               <div>
                 <p className={styles.kpiValue}>{value}</p>
                 <p className={styles.kpiLabel}>{label}</p>
-                <p className={styles.kpiSub}>{sub}</p>
               </div>
             </article>
           ))}

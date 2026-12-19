@@ -10,7 +10,6 @@ import {
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
 import { isValidEmail } from '../../utils/validators.js'
-import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
@@ -276,14 +275,6 @@ function OrganizationsPage() {
         </form>
         ) : (
         <section className={styles.card}>
-          <div className={styles.cardHead}>
-            <div className={styles.headRow}>
-              <h2 className={styles.cardTitle}>Available organizations</h2>
-              <Badge tone="neutral">{organizations.length}</Badge>
-            </div>
-            <p className={styles.cardSub}>Active organizations linked to your workspace.</p>
-          </div>
-
           {loading || error ? (
             <DataStatus loading={loading} error={error} rows={3} label="Loading organizations" />
           ) : organizations.length === 0 ? (

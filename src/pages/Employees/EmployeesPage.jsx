@@ -165,39 +165,6 @@ function EmployeesPage() {
         />
       </TopbarActions>
 
-      <TopbarActions slot="filters">
-        <div className={styles.topbarFilters}>
-          <SelectInput
-            value={filters.department}
-            onChange={(e) => setFilters((prev) => ({ ...prev, department: e.target.value }))}
-            options={TEAM_OPTIONS}
-            className={styles.topbarSelect}
-            aria-label="Filter by team"
-          />
-          <SelectInput
-            value={filters.status}
-            onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
-            options={STATUS_OPTIONS}
-            className={styles.topbarSelect}
-            aria-label="Filter by status"
-          />
-          <div className={styles.topbarViews}>
-            <IconButton
-              icon={List}
-              label="Table view"
-              variant={view === 'table' ? 'primary' : 'surface'}
-              onClick={() => setView('table')}
-            />
-            <IconButton
-              icon={LayoutGrid}
-              label="Card view"
-              variant={view === 'grid' ? 'primary' : 'surface'}
-              onClick={() => setView('grid')}
-            />
-          </div>
-        </div>
-      </TopbarActions>
-
       <TopbarActions slot="actions">
         <Button
           variant="soft"
@@ -217,33 +184,124 @@ function EmployeesPage() {
 
       {loading || error ? (
         <DataStatus loading={loading} error={error} rows={5} label="Loading employees" />
-      ) : filtered.length === 0 ? (
+      ) : employees.length === 0 ? (
         <div className={styles.emptyWrap}>
           <EmptyState
             icon={Users}
-            title={hasFilters ? 'No employees match your filters' : 'No employees yet'}
-            description={
-              hasFilters
-                ? 'Try a different search term or clear the filters.'
-                : 'Add your first team member to get started.'
-            }
+            title="No employees yet"
+            description="Add your first team member to get started."
             action={
-              hasFilters ? (
-                <Button variant="soft" onClick={() => setFilters(INITIAL_FILTERS)}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Button icon={UserPlus} onClick={openOnboarding}>
-                  Add employee
-                </Button>
-              )
+              <Button icon={UserPlus} onClick={openOnboarding}>
+                Add employee
+              </Button>
             }
           />
         </div>
       ) : view === 'table' ? (
-        <EmployeeTable employees={filtered} onRemove={handleRemove} />
+        <div className={styles.tableCard}>
+          <div className={styles.tableCardHead}>
+            <div className={styles.headActions}>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className={styles.clearFiltersBtn}
+                  onClick={() => setFilters(INITIAL_FILTERS)}
+                >
+                  Clear filters
+                </button>
+              )}
+              <div className={styles.viewToggle}>
+                <IconButton
+                  icon={List}
+                  label="Table view"
+                  variant={view === 'table' ? 'primary' : 'surface'}
+                  onClick={() => setView('table')}
+                />
+                <IconButton
+                  icon={LayoutGrid}
+                  label="Card view"
+                  variant={view === 'grid' ? 'primary' : 'surface'}
+                  onClick={() => setView('grid')}
+                />
+              </div>
+            </div>
+          </div>
+
+          <EmployeeTable
+            employees={filtered}
+            onRemove={handleRemove}
+            departmentFilter={filters.department}
+            onDepartmentChange={(department) => setFilters((prev) => ({ ...prev, department }))}
+            teamOptions={TEAM_OPTIONS}
+            statusFilter={filters.status}
+            onStatusChange={(status) => setFilters((prev) => ({ ...prev, status }))}
+            statusOptions={STATUS_OPTIONS}
+            embedded
+          />
+        </div>
       ) : (
-        <EmployeeGrid employees={filtered} onRemove={handleRemove} />
+        <div className={styles.gridSection}>
+          <div className={styles.gridHeader}>
+            <div className={styles.headActions}>
+              <SelectInput
+                value={filters.department}
+                onChange={(e) => setFilters((prev) => ({ ...prev, department: e.target.value }))}
+                options={TEAM_OPTIONS}
+                triggerLabel={filters.department === 'all' ? 'Team' : undefined}
+                className={styles.gridFilterSelect}
+                aria-label="Filter by team"
+              />
+              <SelectInput
+                value={filters.status}
+                onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+                options={STATUS_OPTIONS}
+                triggerLabel={filters.status === 'all' ? 'Status' : undefined}
+                className={styles.gridFilterSelect}
+                aria-label="Filter by status"
+              />
+              {hasFilters && (
+                <button
+                  type="button"
+                  className={styles.clearFiltersBtn}
+                  onClick={() => setFilters(INITIAL_FILTERS)}
+                >
+                  Clear filters
+                </button>
+              )}
+              <div className={styles.viewToggle}>
+                <IconButton
+                  icon={List}
+                  label="Table view"
+                  variant={view === 'table' ? 'primary' : 'surface'}
+                  onClick={() => setView('table')}
+                />
+                <IconButton
+                  icon={LayoutGrid}
+                  label="Card view"
+                  variant={view === 'grid' ? 'primary' : 'surface'}
+                  onClick={() => setView('grid')}
+                />
+              </div>
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className={styles.emptyWrap}>
+              <EmptyState
+                icon={Users}
+                title="No employees match your filters"
+                description="Try a different search term or clear the filters."
+                action={
+                  <Button variant="soft" onClick={() => setFilters(INITIAL_FILTERS)}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <EmployeeGrid employees={filtered} onRemove={handleRemove} />
+          )}
+        </div>
       )}
 
       <ConfirmDialog

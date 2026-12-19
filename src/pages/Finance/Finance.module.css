@@ -5,20 +5,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .scope,
-.line,
-.filters {
+.line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-}
-.scope,
-.line {
   justify-content: space-between;
 }
 .scope select,
-.filters select,
-.filters label,
 .form :is(input, select, textarea) {
   min-width: 0;
   max-width: 100%;
@@ -40,13 +34,6 @@
   background: var(--color-surface);
   border-radius: var(--radius-full);
   font-weight: 600;
-}
-.filterSelect {
-  width: 155px;
-  max-width: 100%;
-}
-.filterSelect > button {
-  height: 42px;
 }
 .toggle {
   font-size: var(--font-size-sm);
@@ -84,29 +71,30 @@
   border-radius: var(--radius-xl);
   overflow: hidden;
 }
-.filters {
-  padding: 18px 20px;
-}
-.filters label {
+.panelBar {
   display: flex;
   align-items: center;
-  color: var(--color-text-muted);
-  gap: 8px;
-}
-.filters input {
-  color: var(--color-ink);
-  min-width: 0;
-}
-.filters .search {
-  flex: 1 1 190px;
-}
-.search input {
-  width: 100%;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px;
 }
 .note {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
-  padding: 0 20px 16px;
+}
+.clearFiltersBtn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--transition), background-color var(--transition);
+}
+.clearFiltersBtn:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
 }
 .scroll {
   overflow-x: auto;
@@ -130,13 +118,112 @@
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+.table th.filterTh {
+  padding: 8px 13px;
+}
+.table th.filterThNum {
+  padding: 8px 13px;
+}
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+.thFilterSelect > button:hover,
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+.thFilterActive > button {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.thFilterBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  transition: background-color var(--transition), color var(--transition);
+}
+.thFilterBtn:hover,
+.thFilterBtnActive {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.datePopover {
+  position: fixed;
+  z-index: 1200;
+  width: 248px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgba(20, 20, 20, 0.14), 0 0 0 1px rgba(20, 20, 20, 0.08);
+}
+.dateField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.dateField input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+}
+.dateClearBtn {
+  align-self: flex-end;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.dateClearBtn:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
 .table td {
   border-top: 1px solid var(--color-bg);
+}
+.table td.emptyCell {
+  padding: var(--space-8) var(--space-4);
 }
 .table td:first-child {
   min-width: 165px;
 }
-.table button {
+.table tbody button {
   text-align: left;
   font-weight: 700;
   overflow-wrap: anywhere;

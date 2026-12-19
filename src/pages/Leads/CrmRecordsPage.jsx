@@ -8,7 +8,6 @@ import {
   Pencil,
   Phone,
   Plus,
-  RotateCcw,
   Trash2,
   TrendingUp,
   Users,
@@ -27,8 +26,8 @@ import ExpandableSearch from '../../components/common/ExpandableSearch/Expandabl
 import { SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import { FieldRow } from '../../components/common/HorizontalForm/HorizontalForm.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
-import PageHeader from '../../components/common/PageHeader/PageHeader.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import LeadDetailDialog from './LeadDetailDialog.jsx'
@@ -57,7 +56,6 @@ function fieldIdForErrorKey(key) {
 
 function CrmRecordsPage({
   title,
-  subtitle,
   singularLabel,
   pluralLabel,
   nameLabel = 'Client Name',
@@ -76,6 +74,7 @@ function CrmRecordsPage({
   const [values, setValues] = useState(() => emptyLeadForm({ includeServiceField }))
   const [errors, setErrors] = useState({})
   const [editingId, setEditingId] = useState(null)
+  const [formOpen, setFormOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const [query, setQuery] = useState('')
@@ -231,12 +230,23 @@ function CrmRecordsPage({
     setEditingId(null)
   }, [includeServiceField])
 
+  const openCreateForm = useCallback(() => {
+    handleReset()
+    setFormOpen(true)
+  }, [handleReset])
+
+  const closeForm = useCallback(() => {
+    setFormOpen(false)
+    handleReset()
+  }, [handleReset])
+
   const handleEdit = useCallback(
     (rec) => {
+      setSelectedRecord(null)
       setEditingId(rec.id)
       setValues(leadToFormValues(rec, { includeServiceField }))
       setErrors({})
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      setFormOpen(true)
     },
     [includeServiceField],
   )
@@ -271,7 +281,7 @@ function CrmRecordsPage({
         await onCreate(payload)
         setToast(`Added ${singularLabel} “${savedName}”.`)
       }
-      handleReset()
+      closeForm()
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
@@ -333,24 +343,10 @@ function CrmRecordsPage({
       </TopbarActions>
 
       <TopbarActions slot="actions">
-        <Button
-          size="sm"
-          icon={Plus}
-          onClick={() => {
-            handleReset()
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-            requestAnimationFrame(() =>
-              document
-                .getElementById(organizationOptions.length ? 'crm-organization' : 'crm-clientName')
-                ?.focus(),
-            )
-          }}
-        >
-          New {singularLabel}
+        <Button size="sm" icon={Plus} onClick={openCreateForm}>
+          Add {singularLabel}
         </Button>
       </TopbarActions>
-
-      <PageHeader title={title} subtitle={subtitle} />
 
       {/* Summary stats */}
       <section className={styles.statsGrid} aria-label={`${title} summary`}>
@@ -370,258 +366,8 @@ function CrmRecordsPage({
         })}
       </section>
 
-      {/* New / Edit Form */}
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className={styles.formCard}
-        aria-labelledby="crm-form-title"
-      >
-        <div className={styles.cardHeader}>
-          <h2 id="crm-form-title" className={styles.cardTitle}>
-            {editingId ? `Edit ${capSingular}` : `Add ${capSingular}`}
-          </h2>
-        </div>
-
-        <div className={styles.rowsStack}>
-          <FieldRow
-            label="Organization"
-            htmlFor="crm-organization"
-            required={organizationOptions.length > 0}
-            info={`Select the organization handling this ${singularLabel}.`}
-            error={errors.organizationId || orgsError}
-            errorId="crm-organization-error"
-          >
-            <SelectInput
-              id="crm-organization"
-              name="organizationId"
-              value={values.organizationId}
-              onChange={handleChange}
-              options={organizationOptions}
-              placeholder={
-                orgsLoading
-                  ? 'Loading organizations…'
-                  : organizationOptions.length
-                    ? 'Select organization'
-                    : 'No organizations created yet'
-              }
-              disabled={orgsLoading || !organizationOptions.length}
-              invalid={Boolean(errors.organizationId)}
-              aria-describedby={errors.organizationId ? 'crm-organization-error' : undefined}
-            />
-            {!orgsLoading && organizationOptions.length === 0 && !orgsError && (
-              <p className={styles.orgHint}>
-                Create organizations under{' '}
-                <Link to="/organizations" className={styles.orgHintLink}>
-                  Administration → Organizations
-                </Link>
-                .
-              </p>
-            )}
-          </FieldRow>
-
-          <FieldRow
-            label={nameFieldLabel}
-            htmlFor="crm-clientName"
-            required
-            error={errors.clientName}
-            errorId="crm-clientName-error"
-          >
-            <TextInput
-              id="crm-clientName"
-              name="clientName"
-              autoComplete="organization"
-              placeholder="Enter client or prospect name"
-              value={values.clientName}
-              onChange={handleChange}
-              invalid={Boolean(errors.clientName)}
-              aria-describedby={errors.clientName ? 'crm-clientName-error' : undefined}
-            />
-          </FieldRow>
-
-          {includeServiceField && (
-            <FieldRow
-              label="Service"
-              htmlFor="crm-service"
-              required
-              info={`Select the service category for this ${singularLabel}.`}
-              error={errors.service}
-              errorId="crm-service-error"
-            >
-              <SelectInput
-                id="crm-service"
-                name="service"
-                searchable
-                searchPlaceholder="Search services…"
-                value={values.service}
-                onChange={handleChange}
-                options={serviceOptions}
-                placeholder="Select service"
-                invalid={Boolean(errors.service)}
-                aria-describedby={errors.service ? 'crm-service-error' : undefined}
-              />
-            </FieldRow>
-          )}
-        </div>
-
-        {/* Contact Info (Primary + Multiple Additional Contacts) */}
-        <section className={styles.contactsSection} aria-labelledby="crm-contacts-heading">
-          <div className={styles.contactsHead}>
-            <div>
-              <h3 id="crm-contacts-heading" className={styles.sectionTitle}>
-                Contact Information
-              </h3>
-              <p className={styles.sectionSub}>
-                Add the primary contact and any additional stakeholder contacts.
-              </p>
-            </div>
-            <button type="button" onClick={handleAddContact} className={styles.addContactBtn}>
-              <Plus size={15} aria-hidden="true" />
-              Add Contact Info
-            </button>
-          </div>
-
-          <div className={styles.contactList}>
-            {values.contacts.map((contact, index) => {
-              const isPrimary = index === 0
-              const nameErr = errors[`contactName_${index}`]
-              const numberErr = errors[`contactNumber_${index}`]
-              const emailErr = errors[`contactEmail_${index}`]
-
-              return (
-                <div key={contact.id} className={styles.contactCard}>
-                  <div className={styles.contactCardHead}>
-                    <div className={styles.contactCardTitleRow}>
-                      <span className={styles.contactTitle}>
-                        {isPrimary ? 'Primary Contact' : `Contact Info ${index + 1}`}
-                      </span>
-                      {isPrimary && <Badge tone="primary">Primary</Badge>}
-                    </div>
-                    {!isPrimary && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveContact(contact.id)}
-                        className={styles.removeContactBtn}
-                        aria-label={`Remove Contact Info ${index + 1}`}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                        Remove
-                      </button>
-                    )}
-                  </div>
-
-                  <div className={styles.contactGrid}>
-                    <div className={styles.fieldCol}>
-                      <label htmlFor={`crm-contact-name-${index}`} className={styles.subLabel}>
-                        Name
-                        {isPrimary && (
-                          <span className={styles.requiredMark} aria-hidden="true">
-                            *
-                          </span>
-                        )}
-                      </label>
-                      <TextInput
-                        id={`crm-contact-name-${index}`}
-                        autoComplete="name"
-                        placeholder="Contact person name"
-                        value={contact.name}
-                        onChange={(e) => handleContactChange(index, 'name', e.target.value)}
-                        invalid={Boolean(nameErr)}
-                      />
-                      {nameErr && <p className={styles.errorText}>{nameErr}</p>}
-                    </div>
-
-                    <div className={styles.fieldCol}>
-                      <label htmlFor={`crm-contact-number-${index}`} className={styles.subLabel}>
-                        Contact Number
-                      </label>
-                      <TextInput
-                        id={`crm-contact-number-${index}`}
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel"
-                        placeholder="+91 98765 43210"
-                        value={contact.contactNumber}
-                        onChange={(e) =>
-                          handleContactChange(index, 'contactNumber', e.target.value)
-                        }
-                        invalid={Boolean(numberErr)}
-                      />
-                      {numberErr && <p className={styles.errorText}>{numberErr}</p>}
-                    </div>
-
-                    <div className={styles.fieldCol}>
-                      <label htmlFor={`crm-contact-email-${index}`} className={styles.subLabel}>
-                        Email ID
-                      </label>
-                      <TextInput
-                        id={`crm-contact-email-${index}`}
-                        type="email"
-                        inputMode="email"
-                        autoComplete="email"
-                        autoCorrect="off"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        placeholder="name@company.com"
-                        value={contact.email}
-                        onChange={(e) => handleContactChange(index, 'email', e.target.value)}
-                        invalid={Boolean(emailErr)}
-                      />
-                      {emailErr && <p className={styles.errorText}>{emailErr}</p>}
-                    </div>
-
-                    <div className={styles.fieldCol}>
-                      <label htmlFor={`crm-contact-designation-${index}`} className={styles.subLabel}>
-                        Designation
-                      </label>
-                      <TextInput
-                        id={`crm-contact-designation-${index}`}
-                        autoComplete="organization-title"
-                        placeholder="e.g. Head of Procurement"
-                        value={contact.designation}
-                        onChange={(e) => handleContactChange(index, 'designation', e.target.value)}
-                      />
-                    </div>
-
-                    <div className={styles.fieldCol}>
-                      <label htmlFor={`crm-contact-department-${index}`} className={styles.subLabel}>
-                        Department
-                      </label>
-                      <TextInput
-                        id={`crm-contact-department-${index}`}
-                        placeholder="e.g. Operations"
-                        value={contact.department}
-                        onChange={(e) => handleContactChange(index, 'department', e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-
-        <footer className={styles.formFooter}>
-          <Button variant="soft" icon={RotateCcw} onClick={handleReset} disabled={saving}>
-            {editingId ? 'Cancel edit' : 'Reset'}
-          </Button>
-          <Button type="submit" icon={Plus} disabled={saving}>
-            {saving ? 'Saving…' : editingId ? `Update ${singularLabel}` : `Save ${singularLabel}`}
-          </Button>
-        </footer>
-      </form>
-
       {/* Directory List */}
-      <section className={styles.listCard} aria-labelledby="crm-table-caption">
-        <div className={styles.listToolbar}>
-          <div className={styles.listTitleRow}>
-            <h2 id="crm-table-caption" className={styles.cardTitle}>
-              Leads Directory
-            </h2>
-            <Badge tone="neutral">{filteredRecords.length}</Badge>
-          </div>
-        </div>
-
+      <section className={styles.listCard} aria-label={`${title} list`}>
         <DataStatus loading={loading} error={error} rows={4} label={`Loading ${pluralLabel}`} />
 
         {!loading && !error && filteredRecords.length === 0 && (
@@ -631,10 +377,10 @@ function CrmRecordsPage({
             description={
               hasFilters
                 ? 'Try clearing your search or filters.'
-                : `Add your first ${singularLabel} using the form above.`
+                : `Add your first ${singularLabel} to get started.`
             }
             action={
-              hasFilters && (
+              hasFilters ? (
                 <Button
                   variant="soft"
                   onClick={() => {
@@ -645,6 +391,10 @@ function CrmRecordsPage({
                 >
                   Clear filters
                 </Button>
+              ) : (
+                <Button icon={Plus} onClick={openCreateForm}>
+                  Add {singularLabel}
+                </Button>
               )
             }
           />
@@ -654,7 +404,7 @@ function CrmRecordsPage({
           <div
             tabIndex={0}
             role="region"
-            aria-labelledby="crm-table-caption"
+            aria-label={`${title} list`}
             className={styles.tableWrap}
           >
             <table className={`${styles.table} ${styles.tableLead}`}>
@@ -788,6 +538,251 @@ function CrmRecordsPage({
           </div>
         )}
       </section>
+
+      <Modal
+        open={formOpen}
+        onClose={closeForm}
+        title={editingId ? `Edit ${capSingular}` : `Add ${capSingular}`}
+        width={780}
+      >
+        <form onSubmit={handleSubmit} noValidate className={styles.modalForm}>
+          <div className={styles.rowsStack}>
+            <FieldRow
+              label="Organization"
+              htmlFor="crm-organization"
+              required={organizationOptions.length > 0}
+              info={`Select the organization handling this ${singularLabel}.`}
+              error={errors.organizationId || orgsError}
+              errorId="crm-organization-error"
+            >
+              <SelectInput
+                id="crm-organization"
+                name="organizationId"
+                value={values.organizationId}
+                onChange={handleChange}
+                options={organizationOptions}
+                placeholder={
+                  orgsLoading
+                    ? 'Loading organizations…'
+                    : organizationOptions.length
+                      ? 'Select organization'
+                      : 'No organizations created yet'
+                }
+                disabled={orgsLoading || !organizationOptions.length}
+                invalid={Boolean(errors.organizationId)}
+                aria-describedby={errors.organizationId ? 'crm-organization-error' : undefined}
+              />
+              {!orgsLoading && organizationOptions.length === 0 && !orgsError && (
+                <p className={styles.orgHint}>
+                  Create organizations under{' '}
+                  <Link to="/organizations" className={styles.orgHintLink}>
+                    Administration → Organizations
+                  </Link>
+                  .
+                </p>
+              )}
+            </FieldRow>
+
+            <FieldRow
+              label={nameFieldLabel}
+              htmlFor="crm-clientName"
+              required
+              error={errors.clientName}
+              errorId="crm-clientName-error"
+            >
+              <TextInput
+                id="crm-clientName"
+                name="clientName"
+                autoComplete="organization"
+                placeholder="Enter client or prospect name"
+                value={values.clientName}
+                onChange={handleChange}
+                invalid={Boolean(errors.clientName)}
+                aria-describedby={errors.clientName ? 'crm-clientName-error' : undefined}
+              />
+            </FieldRow>
+
+            {includeServiceField && (
+              <FieldRow
+                label="Service"
+                htmlFor="crm-service"
+                required
+                info={`Select the service category for this ${singularLabel}.`}
+                error={errors.service}
+                errorId="crm-service-error"
+              >
+                <SelectInput
+                  id="crm-service"
+                  name="service"
+                  searchable
+                  searchPlaceholder="Search services…"
+                  value={values.service}
+                  onChange={handleChange}
+                  options={serviceOptions}
+                  placeholder="Select service"
+                  invalid={Boolean(errors.service)}
+                  aria-describedby={errors.service ? 'crm-service-error' : undefined}
+                />
+              </FieldRow>
+            )}
+          </div>
+
+          <section className={styles.contactsSection} aria-labelledby="crm-contacts-heading">
+            <div className={styles.contactsHead}>
+              <div>
+                <h3 id="crm-contacts-heading" className={styles.sectionTitle}>
+                  Contact Information
+                </h3>
+                <p className={styles.sectionSub}>
+                  Add the primary contact and any additional stakeholder contacts.
+                </p>
+              </div>
+              <button type="button" onClick={handleAddContact} className={styles.addContactBtn}>
+                <Plus size={15} aria-hidden="true" />
+                Add Contact Info
+              </button>
+            </div>
+
+            <div className={styles.contactList}>
+              {values.contacts.map((contact, index) => {
+                const isPrimary = index === 0
+                const nameErr = errors[`contactName_${index}`]
+                const numberErr = errors[`contactNumber_${index}`]
+                const emailErr = errors[`contactEmail_${index}`]
+
+                return (
+                  <div key={contact.id} className={styles.contactCard}>
+                    <div className={styles.contactCardHead}>
+                      <div className={styles.contactCardTitleRow}>
+                        <span className={styles.contactTitle}>
+                          {isPrimary ? 'Primary Contact' : `Contact Info ${index + 1}`}
+                        </span>
+                        {isPrimary && <Badge tone="primary">Primary</Badge>}
+                      </div>
+                      {!isPrimary && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveContact(contact.id)}
+                          className={styles.removeContactBtn}
+                          aria-label={`Remove Contact Info ${index + 1}`}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <div className={styles.contactGrid}>
+                      <div className={styles.fieldCol}>
+                        <label htmlFor={`crm-contact-name-${index}`} className={styles.subLabel}>
+                          Name
+                          {isPrimary && (
+                            <span className={styles.requiredMark} aria-hidden="true">
+                              *
+                            </span>
+                          )}
+                        </label>
+                        <TextInput
+                          id={`crm-contact-name-${index}`}
+                          autoComplete="name"
+                          placeholder="Contact person name"
+                          value={contact.name}
+                          onChange={(e) => handleContactChange(index, 'name', e.target.value)}
+                          invalid={Boolean(nameErr)}
+                        />
+                        {nameErr && <p className={styles.errorText}>{nameErr}</p>}
+                      </div>
+
+                      <div className={styles.fieldCol}>
+                        <label htmlFor={`crm-contact-number-${index}`} className={styles.subLabel}>
+                          Contact Number
+                        </label>
+                        <TextInput
+                          id={`crm-contact-number-${index}`}
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          placeholder="+91 98765 43210"
+                          value={contact.contactNumber}
+                          onChange={(e) =>
+                            handleContactChange(index, 'contactNumber', e.target.value)
+                          }
+                          invalid={Boolean(numberErr)}
+                        />
+                        {numberErr && <p className={styles.errorText}>{numberErr}</p>}
+                      </div>
+
+                      <div className={styles.fieldCol}>
+                        <label htmlFor={`crm-contact-email-${index}`} className={styles.subLabel}>
+                          Email ID
+                        </label>
+                        <TextInput
+                          id={`crm-contact-email-${index}`}
+                          type="email"
+                          inputMode="email"
+                          autoComplete="email"
+                          autoCorrect="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          placeholder="name@company.com"
+                          value={contact.email}
+                          onChange={(e) => handleContactChange(index, 'email', e.target.value)}
+                          invalid={Boolean(emailErr)}
+                        />
+                        {emailErr && <p className={styles.errorText}>{emailErr}</p>}
+                      </div>
+
+                      <div className={styles.fieldCol}>
+                        <label
+                          htmlFor={`crm-contact-designation-${index}`}
+                          className={styles.subLabel}
+                        >
+                          Designation
+                        </label>
+                        <TextInput
+                          id={`crm-contact-designation-${index}`}
+                          autoComplete="organization-title"
+                          placeholder="e.g. Head of Procurement"
+                          value={contact.designation}
+                          onChange={(e) =>
+                            handleContactChange(index, 'designation', e.target.value)
+                          }
+                        />
+                      </div>
+
+                      <div className={styles.fieldCol}>
+                        <label
+                          htmlFor={`crm-contact-department-${index}`}
+                          className={styles.subLabel}
+                        >
+                          Department
+                        </label>
+                        <TextInput
+                          id={`crm-contact-department-${index}`}
+                          placeholder="e.g. Operations"
+                          value={contact.department}
+                          onChange={(e) =>
+                            handleContactChange(index, 'department', e.target.value)
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
+          <footer className={styles.formFooter}>
+            <Button variant="soft" onClick={closeForm} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" icon={Plus} disabled={saving}>
+              {saving ? 'Saving…' : editingId ? `Update ${singularLabel}` : `Save ${singularLabel}`}
+            </Button>
+          </footer>
+        </form>
+      </Modal>
 
       <LeadDetailDialog
         lead={selectedRecord}

@@ -116,11 +116,19 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
     return [{ label: 'Sales & Clients' }, { label: 'Customer' }]
   }
 
+  if (pathname === '/onboarding/client') {
+    return [
+      { label: 'Sales & Clients' },
+      { label: 'Customer', to: '/clients' },
+      { label: 'Add Customer' },
+    ]
+  }
+
   if (/^\/onboarding\/client\/[^/]+\/edit$/.test(pathname)) {
     return [
       { label: 'Sales & Clients' },
       { label: 'Customer', to: '/clients' },
-      { label: 'Edit Client' },
+      { label: 'Edit Customer' },
     ]
   }
 

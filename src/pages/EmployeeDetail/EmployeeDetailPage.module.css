@@ -104,11 +104,6 @@
   color: var(--color-text-muted);
 }
 
-.roleLine span {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-}
-
 .heroSide {
   display: flex;
   flex-direction: column;
@@ -240,11 +235,6 @@
 .kpiLabel {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-}
-
-.kpiSub {
-  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 

@@ -37,7 +37,7 @@ export const NAV_ITEMS = [
     label: 'Sales & Clients',
     icon: Briefcase,
     children: [
-      { id: 'sales-clients-list', label: 'Customer', path: '/onboarding/client' },
+      { id: 'sales-clients-list', label: 'Customer', path: '/clients' },
       { id: 'sales-leads', label: 'Leads', path: '/leads' },
       { id: 'sales-services', label: 'Services', path: '/services' },
       { id: 'sales-quotes', label: 'Quotes', path: '/quotes' },

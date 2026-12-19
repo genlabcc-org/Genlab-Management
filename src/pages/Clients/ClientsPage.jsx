@@ -226,14 +226,8 @@ function ClientsPage() {
         </div>
       ) : (
         <div className={styles.tableCard}>
-          <div className={styles.tableCardHead}>
-            <div className={styles.tableTitleWrap}>
-              <h2 id="clients-table-caption" className={styles.tableTitle}>
-                Customer Directory
-              </h2>
-              <Badge tone="neutral">{filteredClients.length}</Badge>
-            </div>
-            {hasFilters && (
+          {hasFilters && (
+            <div className={styles.tableCardHead}>
               <button
                 type="button"
                 className={styles.clearFiltersBtn}
@@ -245,13 +239,13 @@ function ClientsPage() {
               >
                 Clear filters
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           <div
             tabIndex={0}
             role="region"
-            aria-labelledby="clients-table-caption"
+            aria-label="Customer list"
             className={styles.tableWrap}
           >
             <table className={styles.table}>
