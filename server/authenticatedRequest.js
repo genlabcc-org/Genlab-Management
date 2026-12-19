@@ -38,29 +38,38 @@ export function financeConfig(env) {
   return { key, url, apiKey }
 }
 
-// Called only after accounts:lookup has validated this exact Firebase ID token.
+// This project stores Firebase UIDs in a shared database. A different Firebase
+// project issues different UIDs, even for the same Google account.
+const sharedDatabase = 'asfntswuapozgzcebvpp.supabase.co'
+const sharedFirebaseProject = 'genlab-management-1e31a'
+
+// Only read claims after accounts:lookup has validated the exact token.
+function verifiedClaims(token) {
+  try {
+    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+  } catch {
+    return null
+  }
+}
+
 // A linked Google provider alone does not prove the current login used Google.
-export function isVerifiedGmailLogin(user, token) {
+export function isVerifiedGmailLogin(user, claims) {
   const email = user.email?.trim().toLowerCase()
   if (user.emailVerified !== true || !/^[^@\s]+@gmail\.com$/.test(email)) return false
-  try {
-    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
-    return (
-      claims.sub === user.localId &&
-      claims.email_verified === true &&
-      claims.email?.trim().toLowerCase() === email &&
-      claims.firebase?.sign_in_provider === 'google.com' &&
-      user.providerUserInfo?.some(
-        (provider) =>
-          provider.providerId === 'google.com' &&
-          provider.email?.trim().toLowerCase() === email &&
-          !!provider.rawId &&
-          claims.firebase.identities?.['google.com']?.includes(provider.rawId),
-      ) === true
-    )
-  } catch {
-    return false
-  }
+  if (!claims) return false
+  return (
+    claims.sub === user.localId &&
+    claims.email_verified === true &&
+    claims.email?.trim().toLowerCase() === email &&
+    claims.firebase?.sign_in_provider === 'google.com' &&
+    user.providerUserInfo?.some(
+      (provider) =>
+        provider.providerId === 'google.com' &&
+        provider.email?.trim().toLowerCase() === email &&
+        !!provider.rawId &&
+        claims.firebase.identities?.['google.com']?.includes(provider.rawId),
+    ) === true
+  )
 }
 
 export async function handleAuthenticatedRequest(req, res, env, handler) {
@@ -81,9 +90,18 @@ export async function handleAuthenticatedRequest(req, res, env, handler) {
     )
     const user = response.ok && (await response.json()).users?.[0]
     check(user?.localId && user.email && !user.disabled, 'Session expired. Sign in again.', 401)
+    const claims = verifiedClaims(token)
+    if (new URL(url).hostname === sharedDatabase) {
+      check(
+        claims?.aud === sharedFirebaseProject &&
+          claims.iss === 'https://securetoken.google.com/' + sharedFirebaseProject,
+        'This sign-in uses a different Firebase project. Check the Firebase settings for the shared database.',
+        503,
+      )
+    }
     const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
     const body = await parseBody(req)
-    const verifiedGmail = body?.action === 'login' && isVerifiedGmailLogin(user, token)
+    const verifiedGmail = body?.action === 'login' && isVerifiedGmailLogin(user, claims)
     res.end(JSON.stringify(await handler(db, user, body, verifiedGmail)))
   } catch (error) {
     res.statusCode = error instanceof FinanceError ? error.status : 500

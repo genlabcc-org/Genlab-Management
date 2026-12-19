@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isVerifiedGmailLogin } from '../server/authenticatedRequest.js'
+import { handleAuthenticatedRequest, isVerifiedGmailLogin } from '../server/authenticatedRequest.js'
 import { usersRequest, handleUsers } from '../server/usersApi.js'
 import { getGroupItemIds } from '../src/constants/permissions.js'
 import { modules } from '../src/pages/Finance/model.js'
@@ -76,11 +76,7 @@ test('only a matching Google sign-in can reconnect the existing Gmail profile', 
     email_verified: true,
     firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['google-subject'] } },
   }
-  const token = (changes = {}) =>
-    'header.' +
-    Buffer.from(JSON.stringify({ ...claims, ...changes })).toString('base64url') +
-    '.signature'
-  assert.equal(isVerifiedGmailLogin(account, token()), true)
+  assert.equal(isVerifiedGmailLogin(account, claims), true)
   for (const change of [
     { sub: 'different' },
     { email_verified: false },
@@ -88,10 +84,10 @@ test('only a matching Google sign-in can reconnect the existing Gmail profile', 
     { firebase: { ...claims.firebase, sign_in_provider: 'password' } },
     { firebase: { ...claims.firebase, identities: { 'google.com': ['different'] } } },
   ])
-    assert.equal(isVerifiedGmailLogin(account, token(change)), false)
-  assert.equal(isVerifiedGmailLogin({ ...account, emailVerified: false }, token()), false)
-  assert.equal(isVerifiedGmailLogin({ ...account, providerUserInfo: [] }, token()), false)
-  assert.equal(isVerifiedGmailLogin(account, 'invalid'), false)
+    assert.equal(isVerifiedGmailLogin(account, { ...claims, ...change }), false)
+  assert.equal(isVerifiedGmailLogin({ ...account, emailVerified: false }, claims), false)
+  assert.equal(isVerifiedGmailLogin({ ...account, providerUserInfo: [] }, claims), false)
+  assert.equal(isVerifiedGmailLogin(account, null), false)
   const mock = { rpc: (name, args) => ({ data: { name, args } }) }
   const body = { action: 'login', portal: 'admin', verifiedGmail: true, role: 'admin' }
   assert.equal((await usersRequest(mock, account, body)).name, 'user_access')
@@ -110,4 +106,39 @@ test('only a matching Google sign-in can reconnect the existing Gmail profile', 
     ).name,
     'user_access',
   )
+})
+
+test('shared database rejects the wrong Firebase project before calling any account handler', async (t) => {
+  const env = {
+    VITE_SUPABASE_URL: 'https://asfntswuapozgzcebvpp.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_test',
+    VITE_FIREBASE_API_KEY: 'test',
+  }
+  const production = 'genlab-management-1e31a'
+  const issuer = 'https://securetoken.google.com/'
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ users: [user] }),
+  }))
+  let calls = 0
+  const request = async (claims) => {
+    const token = 'test.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.test'
+    const req = {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token },
+      body: { action: 'login' },
+    }
+    const res = { statusCode: 200, setHeader() {}, end() {} }
+    await handleAuthenticatedRequest(req, res, env, () => {
+      calls++
+      return { allowed: true }
+    })
+    return res.statusCode
+  }
+  assert.equal(await request({ aud: 'genlab-management', iss: issuer + 'genlab-management' }), 503)
+  assert.equal(await request({ aud: production, iss: issuer + 'other' }), 503)
+  assert.equal(await request({}), 503)
+  assert.equal(calls, 0)
+  assert.equal(await request({ aud: production, iss: issuer + production }), 200)
+  assert.equal(calls, 1)
 })
