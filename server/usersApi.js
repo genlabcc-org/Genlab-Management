@@ -3,7 +3,7 @@ import { check, FinanceError } from './financeRules.js'
 import { ALL_PERMISSION_IDS, PERMISSIONS_VERSION } from '../src/constants/permissions.js'
 import { isValidEmail } from '../src/utils/validators.js'
 
-export async function usersRequest(db, user, body) {
+export async function usersRequest(db, user, body, verifiedGmail = false) {
   const { action, id, role, permissions, employeeId } = body
   const email = String(body.email || '')
     .trim()
@@ -16,7 +16,9 @@ export async function usersRequest(db, user, body) {
         portal: body.portal === 'admin' ? 'admin' : 'employee',
         name: user.displayName,
         photoURL: user.photoUrl,
-        provider: user.providerUserInfo?.[0]?.providerId || 'password',
+        provider: verifiedGmail
+          ? 'google.com'
+          : user.providerUserInfo?.[0]?.providerId || 'password',
         verified: user.emailVerified === true,
       }
       break
@@ -49,13 +51,22 @@ export async function usersRequest(db, user, body) {
     default:
       throw new FinanceError('Unknown account request.')
   }
-  const { data, error } = await db.rpc('user_access', {
-    p_uid: user.localId,
-    p_email: user.email,
-    p_action: action,
-    p_input: input,
-  })
+  const args = { p_uid: user.localId, p_email: user.email, p_input: input }
+  const { data, error } =
+    action === 'login' && verifiedGmail
+      ? await db.rpc('google_profile_login', args)
+      : await db.rpc('user_access', { ...args, p_action: action })
   if (!error) return data
+  if (action === 'login' && error.code === '23505')
+    throw new FinanceError(
+      'An existing account uses this email or employee record. Sign in with the original Google account or contact your administrator.',
+      409,
+    )
+  if (action === 'login' && error.code === '42501')
+    throw new FinanceError(
+      'This sign-in does not match the linked profile. Contact your administrator.',
+      403,
+    )
   if (error.code === '42501')
     throw new FinanceError('You cannot change this account. Check Users & Role access.', 403)
   if (error.code === 'P0001') throw new FinanceError(error.message, 403)

@@ -38,6 +38,31 @@ export function financeConfig(env) {
   return { key, url, apiKey }
 }
 
+// Called only after accounts:lookup has validated this exact Firebase ID token.
+// A linked Google provider alone does not prove the current login used Google.
+export function isVerifiedGmailLogin(user, token) {
+  const email = user.email?.trim().toLowerCase()
+  if (user.emailVerified !== true || !/^[^@\s]+@gmail\.com$/.test(email)) return false
+  try {
+    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
+    return (
+      claims.sub === user.localId &&
+      claims.email_verified === true &&
+      claims.email?.trim().toLowerCase() === email &&
+      claims.firebase?.sign_in_provider === 'google.com' &&
+      user.providerUserInfo?.some(
+        (provider) =>
+          provider.providerId === 'google.com' &&
+          provider.email?.trim().toLowerCase() === email &&
+          !!provider.rawId &&
+          claims.firebase.identities?.['google.com']?.includes(provider.rawId),
+      ) === true
+    )
+  } catch {
+    return false
+  }
+}
+
 export async function handleAuthenticatedRequest(req, res, env, handler) {
   res.setHeader('Cache-Control', 'private, no-store')
   res.setHeader('Content-Type', 'application/json')
@@ -57,7 +82,9 @@ export async function handleAuthenticatedRequest(req, res, env, handler) {
     const user = response.ok && (await response.json()).users?.[0]
     check(user?.localId && user.email && !user.disabled, 'Session expired. Sign in again.', 401)
     const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-    res.end(JSON.stringify(await handler(db, user, await parseBody(req))))
+    const body = await parseBody(req)
+    const verifiedGmail = body?.action === 'login' && isVerifiedGmailLogin(user, token)
+    res.end(JSON.stringify(await handler(db, user, body, verifiedGmail)))
   } catch (error) {
     res.statusCode = error instanceof FinanceError ? error.status : 500
     res.end(

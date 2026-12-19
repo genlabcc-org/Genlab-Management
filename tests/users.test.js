@@ -1,5 +1,7 @@
+import { Buffer } from 'node:buffer'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isVerifiedGmailLogin } from '../server/authenticatedRequest.js'
 import { usersRequest, handleUsers } from '../server/usersApi.js'
 import { getGroupItemIds } from '../src/constants/permissions.js'
 import { modules } from '../src/pages/Finance/model.js'
@@ -56,5 +58,56 @@ test('Users & Role sends an explicit selection including empty lists and rejects
       id: 'target',
     }),
     { status: 403 },
+  )
+})
+
+test('only a matching Google sign-in can reconnect the existing Gmail profile', async () => {
+  const account = {
+    localId: 'new-uid',
+    email: 'Example@gmail.com',
+    emailVerified: true,
+    providerUserInfo: [
+      { providerId: 'google.com', email: 'example@gmail.com', rawId: 'google-subject' },
+    ],
+  }
+  const claims = {
+    sub: account.localId,
+    email: account.email,
+    email_verified: true,
+    firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['google-subject'] } },
+  }
+  const token = (changes = {}) =>
+    'header.' +
+    Buffer.from(JSON.stringify({ ...claims, ...changes })).toString('base64url') +
+    '.signature'
+  assert.equal(isVerifiedGmailLogin(account, token()), true)
+  for (const change of [
+    { sub: 'different' },
+    { email_verified: false },
+    { email: 'wrong@gmail.com' },
+    { firebase: { ...claims.firebase, sign_in_provider: 'password' } },
+    { firebase: { ...claims.firebase, identities: { 'google.com': ['different'] } } },
+  ])
+    assert.equal(isVerifiedGmailLogin(account, token(change)), false)
+  assert.equal(isVerifiedGmailLogin({ ...account, emailVerified: false }, token()), false)
+  assert.equal(isVerifiedGmailLogin({ ...account, providerUserInfo: [] }, token()), false)
+  assert.equal(isVerifiedGmailLogin(account, 'invalid'), false)
+  const mock = { rpc: (name, args) => ({ data: { name, args } }) }
+  const body = { action: 'login', portal: 'admin', verifiedGmail: true, role: 'admin' }
+  assert.equal((await usersRequest(mock, account, body)).name, 'user_access')
+  const result = await usersRequest(mock, account, body, true)
+  assert.equal(result.name, 'google_profile_login')
+  assert.equal(result.args.p_uid, account.localId)
+  assert.equal(result.args.p_input.role, undefined)
+  assert.equal(
+    (
+      await usersRequest(
+        mock,
+        account,
+        { action: 'permissions', id: 'target', permissions: [] },
+        true,
+      )
+    ).name,
+    'user_access',
   )
 })
