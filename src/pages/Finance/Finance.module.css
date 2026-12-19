@@ -25,15 +25,32 @@
 .form :is(input, select, textarea) {
   padding: 11px 12px;
 }
-.orgSelect {
-  width: 210px;
-  max-width: 100%;
-}
-.orgSelect > button {
-  height: 38px;
-  background: var(--color-surface);
+.orgTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
   border-radius: var(--radius-full);
-  font-weight: 600;
+  background: var(--color-surface);
+  flex-wrap: wrap;
+}
+.orgTab {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition: background-color var(--transition), color var(--transition);
+}
+.orgTab:hover {
+  color: var(--color-ink);
+}
+.orgTabActive,
+.orgTabActive:hover {
+  background: var(--color-ink);
+  color: var(--color-white);
 }
 .toggle {
   font-size: var(--font-size-sm);

@@ -288,10 +288,6 @@ function Register({ kind }) {
   const kindOptions = [{ value: '', label: 'All types' }, ...choiceOptions('kind')]
   const hasMultiCurrency = new Set(all.map((r) => r.currency)).size > 1
   const currencyOptions = [{ value: '', label: 'All currencies' }, ...choiceOptions('currency')]
-  const organizationOptions = (workspace?.organizations || []).map((o) => ({
-    value: o.id,
-    label: o.name,
-  }))
   const hasFilters = Boolean(
     filters.query.trim() ||
       filters.from ||
@@ -347,16 +343,24 @@ function Register({ kind }) {
       {workspace && (
         <>
           <div className={styles.scope}>
-            <SelectInput
-              aria-label="Organization"
-              name="organization"
-              value={workspace.org}
-              disabled={refreshing}
-              onChange={(e) => switchOrganization(e.target.value)}
-              options={organizationOptions}
-              placeholder="Select organization"
-              className={styles.orgSelect}
-            />
+            <div className={styles.orgTabs} role="tablist" aria-label="Organization">
+              {(workspace.organizations || []).map((o) => {
+                const active = workspace.org === o.id
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    disabled={refreshing}
+                    onClick={() => !active && switchOrganization(o.id)}
+                    className={`${styles.orgTab} ${active ? styles.orgTabActive : ''}`}
+                  >
+                    {o.name}
+                  </button>
+                )
+              })}
+            </div>
             <div className={styles.line}>
               {!report && (
                 <button
