@@ -10,15 +10,20 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
-import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
+import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
+  buildClientOrgLookup,
   buildTaskAssigneePayload,
   buildTaskAssignmentNotificationPatch,
+  resolveEntityOrg,
+  resolveProjectOrgInfo,
   resolveTaskAssignees,
+  resolveTaskOrgInfo,
+  taskOrgMatchesFilter,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
@@ -100,6 +105,7 @@ const normalizeIsoDate = (raw) => {
 const emptyForm = () => ({
   title: '',
   projectId: '',
+  organizationId: '',
   assigneeIds: [],
   status: 'todo',
   priority: 'Medium',
@@ -114,6 +120,7 @@ function TasksPage() {
   const { employees } = useEmployees()
   const { organizations } = useOrganizations()
   const { projects } = useProjects()
+  const { clients } = useClients()
   const { tasks, loading, error } = useAllTasks()
   const today = toISODate()
 
@@ -203,6 +210,25 @@ function TasksPage() {
     () => Object.fromEntries(organizations.map((o) => [o.id, o])),
     [organizations],
   )
+  const clientsByName = useMemo(() => buildClientOrgLookup(clients), [clients])
+  const taskOrgContext = useMemo(
+    () => ({
+      projectsById: projectById,
+      projectsByName: projectByName,
+      clientsByName,
+      employeesById: employeeById,
+      employees,
+      organizationsById: organizationById,
+    }),
+    [projectById, projectByName, clientsByName, employeeById, employees, organizationById],
+  )
+  const organizationFormOptions = useMemo(
+    () => [
+      { value: '', label: 'Select organization' },
+      ...organizations.map((org) => ({ value: org.id, label: org.name })),
+    ],
+    [organizations],
+  )
 
   const organizationFilterOptions = useMemo(() => {
     const opts = [{ value: 'all', label: 'All' }]
@@ -270,7 +296,11 @@ function TasksPage() {
       if (statusFilter !== 'all' && st !== statusFilter) return false
       if (projectFilter !== 'all' && t.projectId !== projectFilter) return false
       const resolved = resolveTaskAssignees(t, employees)
-      if (orgFilter !== 'all' && !resolved.members.some((m) => matchesOrg(m, orgFilter))) {
+      if (
+        orgFilter !== 'all' &&
+        !resolved.members.some((m) => matchesOrg(m, orgFilter)) &&
+        !taskOrgMatchesFilter(t, orgFilter, taskOrgContext)
+      ) {
         return false
       }
       if (assigneeFilter === '__unassigned__') {
@@ -302,13 +332,18 @@ function TasksPage() {
     query,
     projectById,
     matchesOrg,
+    taskOrgContext,
   ])
 
   const openCreate = () => {
     setEditingId('')
+    const initialProject = projectFilter !== 'all' ? projectById[projectFilter] : null
+    const projOrg = initialProject ? resolveProjectOrgInfo(initialProject, taskOrgContext) : null
+    const tabOrgId = orgFilter !== 'all' && !orgFilter.startsWith('name:') ? orgFilter : ''
     setForm({
       ...emptyForm(),
       projectId: projectFilter !== 'all' ? projectFilter : '',
+      organizationId: projOrg?.primaryId || tabOrgId || '',
     })
     setFormError('')
     setModalOpen(true)
@@ -322,11 +357,13 @@ function TasksPage() {
       task.projectId ||
       ''
     const resolved = resolveTaskAssignees(task, employees)
+    const taskOrg = resolveTaskOrgInfo(task, taskOrgContext)
 
     setEditingId(task.id)
     setForm({
       title: task.title || '',
       projectId: resolvedProjectId,
+      organizationId: task.organizationId || taskOrg.primaryId || '',
       assigneeIds: resolved.ids,
       status: resolveStatus(task),
       priority: normalizePriority(task.priority),
@@ -341,7 +378,18 @@ function TasksPage() {
 
   const handleField = (e) => {
     const { name, value } = e.target
-    setForm((prev) => ({ ...prev, [name]: value }))
+    setForm((prev) => {
+      if (name === 'projectId') {
+        const proj = value ? projectById[value] : null
+        const projOrg = proj ? resolveProjectOrgInfo(proj, taskOrgContext) : null
+        return {
+          ...prev,
+          projectId: value,
+          ...(projOrg?.primaryId ? { organizationId: projOrg.primaryId } : {}),
+        }
+      }
+      return { ...prev, [name]: value }
+    })
     if (formError) setFormError('')
   }
 
@@ -412,6 +460,15 @@ function TasksPage() {
     const project = form.projectId ? projectById[form.projectId] : null
     const assigneePayload = buildTaskAssigneePayload(form.assigneeIds, employeeById)
     const existingTask = editingId ? tasks.find((t) => t.id === editingId) : null
+    const selectedOrg = form.organizationId ? organizationById[form.organizationId] : null
+    const derivedProjOrg = project ? resolveProjectOrgInfo(project, taskOrgContext) : null
+    const firstAssigneeOrg = assigneePayload.assigneeIds[0]
+      ? resolveEntityOrg(employeeById[assigneePayload.assigneeIds[0]], organizationById)
+      : null
+    const resolvedOrgId =
+      selectedOrg?.id || derivedProjOrg?.primaryId || firstAssigneeOrg?.id || ''
+    const resolvedOrgName =
+      selectedOrg?.name || derivedProjOrg?.primaryName || firstAssigneeOrg?.name || ''
     const assignedByName =
       employees.find(
         (emp) =>
@@ -431,6 +488,8 @@ function TasksPage() {
       title: cleanTitle,
       projectId: form.projectId || '',
       projectName: project?.name || '',
+      organizationId: resolvedOrgId,
+      organization: resolvedOrgName,
       ...assigneePayload,
       ...notificationPatch,
       status: form.status,
@@ -814,19 +873,30 @@ function TasksPage() {
               />
             </FormField>
 
-            <FormField label="Assignees" htmlFor="task-assignee">
-              <MultiSelectInput
-                id="task-assignee"
-                name="assigneeIds"
-                value={form.assigneeIds}
+            <FormField label="Organization" htmlFor="task-organization">
+              <SelectInput
+                id="task-organization"
+                name="organizationId"
+                value={form.organizationId}
                 onChange={handleField}
-                options={assigneeOptions}
-                placeholder="Unassigned"
-                searchPlaceholder="Search employee…"
+                options={organizationFormOptions}
                 disabled={saving}
               />
             </FormField>
           </div>
+
+          <FormField label="Assignees" htmlFor="task-assignee">
+            <MultiSelectInput
+              id="task-assignee"
+              name="assigneeIds"
+              value={form.assigneeIds}
+              onChange={handleField}
+              options={assigneeOptions}
+              placeholder="Unassigned"
+              searchPlaceholder="Search employee…"
+              disabled={saving}
+            />
+          </FormField>
 
           <div className={styles.formRow}>
             <FormField label="Status" htmlFor="task-status">

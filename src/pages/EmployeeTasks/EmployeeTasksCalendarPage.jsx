@@ -11,14 +11,18 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
-import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
+import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
+import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { claimTask, createTask, deleteTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, formatTime12h, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
+  buildClientOrgLookup,
   isTaskAssignedToAny,
   isTaskAssignedToEmployee,
   isTaskCreatedByEmployee,
+  isUnassignedTaskVisibleToEmployee,
+  resolveEntityOrg,
   resolveTaskAssignees,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
@@ -121,6 +125,8 @@ function EmployeeTasksCalendarPage() {
   const { user } = useAuth()
   const { employees, loading: empLoading, error: empError } = useEmployees()
   const { projects } = useProjects()
+  const { clients } = useClients()
+  const { organizations } = useOrganizations()
   const { items: allItems, loading: tasksLoading, error: tasksError } = useAllTasks()
 
   const today = toISODate()
@@ -171,6 +177,34 @@ function EmployeeTasksCalendarPage() {
     () => Object.fromEntries(projects.map((p) => [p.id, p])),
     [projects],
   )
+  const projectByName = useMemo(() => {
+    const map = {}
+    projects.forEach((p) => {
+      const key = String(p.name || '').trim().toLowerCase()
+      if (key) map[key] = p
+    })
+    return map
+  }, [projects])
+  const employeesById = useMemo(
+    () => Object.fromEntries(employees.map((e) => [e.id, e])),
+    [employees],
+  )
+  const organizationsById = useMemo(
+    () => Object.fromEntries(organizations.map((o) => [o.id, o])),
+    [organizations],
+  )
+  const clientsByName = useMemo(() => buildClientOrgLookup(clients), [clients])
+  const taskOrgContext = useMemo(
+    () => ({
+      projectsById: projectById,
+      projectsByName: projectByName,
+      clientsByName,
+      employeesById,
+      employees,
+      organizationsById,
+    }),
+    [projectById, projectByName, clientsByName, employeesById, employees, organizationsById],
+  )
 
   const assignedProjects = useMemo(() => {
     const myId = me?.id || ''
@@ -211,7 +245,9 @@ function EmployeeTasksCalendarPage() {
     return allItems
       .filter((item) => {
         const resolved = resolveTaskAssignees(item, employees)
-        if (resolved.isUnassigned) return true
+        if (resolved.isUnassigned) {
+          return isUnassignedTaskVisibleToEmployee(item, me, taskOrgContext)
+        }
         if (isTaskAssignedToAny(item, teamMemberIds, teamMemberNames, employees)) return true
         if (myTeamKey) {
           const itemTeam = String(item.department || item.team || '').trim().toLowerCase()
@@ -260,6 +296,7 @@ function EmployeeTasksCalendarPage() {
     user,
     myTeamKey,
     projectById,
+    taskOrgContext,
     teamMemberIds,
     teamMemberNames,
   ])
@@ -480,11 +517,14 @@ function EmployeeTasksCalendarPage() {
         setEditingTaskId('')
         setToast(`Updated task "${cleanTitle}".`)
       } else {
+        const myOrg = resolveEntityOrg(me, organizationsById)
         const payload = {
           kind: 'task',
           title: cleanTitle,
           projectId: form.projectId || '',
           projectName: project?.name || '',
+          ...(myOrg.id ? { organizationId: myOrg.id } : {}),
+          ...(myOrg.name ? { organization: myOrg.name } : {}),
           assigneeIds: me?.id ? [me.id] : [],
           assigneeNames: myName ? [myName] : [],
           assigneeId: me?.id || '',

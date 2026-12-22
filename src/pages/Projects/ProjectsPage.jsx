@@ -32,6 +32,8 @@ import {
   buildTaskAssignmentNotificationPatch,
   isTaskAssignedToEmployee,
   isTaskCreatedByEmployee,
+  resolveEntityOrg,
+  resolveProjectOrgInfo,
   resolveTaskAssignees,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
@@ -1182,11 +1184,23 @@ function ProjectsPage() {
           employees,
           assignedByName,
         )
+    const projectOrg = resolveProjectOrgInfo(selectedProject, {
+      clientsByName: clientByName,
+      employeesById: employeeById,
+      organizationsById: organizationById,
+    })
+    const myOrg = isEmployeeRole ? resolveEntityOrg(me, organizationById) : null
     const payload = {
       kind: 'task',
       title: cleanTitle,
       projectId: selectedProject.id,
       projectName: selectedProject.name,
+      ...(projectOrg.primaryId || myOrg?.id
+        ? { organizationId: projectOrg.primaryId || myOrg?.id }
+        : {}),
+      ...(projectOrg.primaryName || myOrg?.name
+        ? { organization: projectOrg.primaryName || myOrg?.name }
+        : {}),
       ...assigneePayload,
       ...notificationPatch,
       ...(isEmployeeRole && !editingTaskId
