@@ -123,6 +123,40 @@ export async function usersRequest(db, user, body, verifiedGmail = false) {
     }
     return data
   }
+  if (
+    action === 'login' &&
+    input.portal === 'employee' &&
+    error.code === 'P0001' &&
+    error.message === 'No active account for this email.' &&
+    typeof db.from === 'function'
+  ) {
+    const userEmail = String(user.email || '').trim().toLowerCase()
+    if (userEmail) {
+      const actorRes = await db.from('users').select('id,data').eq('id', user.localId)
+      const actorRow = Array.isArray(actorRes?.data) ? actorRes.data[0] : actorRes?.data
+      const actorEmail = String(actorRow?.data?.email || '').trim().toLowerCase()
+      const actorEmployeeId = actorRow?.data?.employeeId || null
+      if (!actorRow || !actorEmail || actorEmail === userEmail) {
+        const empRes = await db.from('employees').select('id,email,data').ilike('email', userEmail)
+        const empRows = Array.isArray(empRes?.data) ? empRes.data : empRes?.data ? [empRes.data] : []
+        const matched = empRows.find(
+          (row) =>
+            String(row?.email || '').trim().toLowerCase() === userEmail &&
+            (!actorEmployeeId || row.id === actorEmployeeId) &&
+            row?.data?.status === 'Inactive',
+        )
+        if (matched) {
+          return {
+            allowed: true,
+            portal: 'employee',
+            permissions: null,
+            canAccessAdmin: false,
+            canAccessEmployee: true,
+          }
+        }
+      }
+    }
+  }
   if (action === 'login' && error.code === '23505')
     throw new FinanceError(
       'An existing account uses this email or employee record. Sign in with the original Google account or contact your administrator.',

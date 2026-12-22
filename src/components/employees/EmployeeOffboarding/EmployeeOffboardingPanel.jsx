@@ -33,7 +33,6 @@ const EXIT_TYPES = [
 
 const defaultChecklist = () => ({
   removeFromDevice: true,
-  revokePortalAccess: true,
   assetsReturned: false,
   finalSettlement: false,
 })
@@ -130,7 +129,7 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
             : ''
     setConfirmState({
       title: `Offboard ${selectedEmployee.name}`,
-      message: `Mark ${selectedEmployee.name} (${selectedEmployee.code}) as Ex-Employee effective ${formatDate(lastWorkingDay)}?${noticeSummary} Their past attendance, payslips, and leave records will be preserved${
+      message: `Mark ${selectedEmployee.name} (${selectedEmployee.code}) as Ex-Employee effective ${formatDate(lastWorkingDay)}?${noticeSummary} Their employee portal login and past attendance, payslips, and leave records will be preserved${
         checklist.removeFromDevice ? ', and they will be removed from the biometric terminal' : ''
       }.`,
       confirmLabel: 'Confirm offboarding',
@@ -190,7 +189,7 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
   const handleReactivate = (emp) => {
     setConfirmState({
       title: `Reactivate ${emp.name}`,
-      message: `Restore ${emp.name} (${emp.code}) to Active status? They will regain employee portal access and appear in active attendance again.`,
+      message: `Restore ${emp.name} (${emp.code}) to Active status? They will appear in active attendance again.`,
       confirmLabel: 'Reactivate',
       variant: 'primary',
       icon: UserCheck,
@@ -214,7 +213,7 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
         <div className={styles.cardHead}>
           <h2 className={styles.cardTitle}>Offboard an employee</h2>
           <p className={styles.cardSub}>
-            Preserves attendance, leave, and payslip history while revoking active access.
+            Preserves employee portal login along with attendance, leave, and payslip history.
           </p>
         </div>
 
@@ -322,7 +321,7 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
             </FormField>
 
             <div className={styles.checklist}>
-              <p className={styles.checklistTitle}>Revocation &amp; Handover</p>
+              <p className={styles.checklistTitle}>Handover &amp; Exit Checklist</p>
               <label className={styles.checkItem}>
                 <input
                   type="checkbox"
@@ -331,15 +330,6 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
                   disabled={saving}
                 />
                 <span>Remove from biometric terminal (DS-K1T320EFWX)</span>
-              </label>
-              <label className={styles.checkItem}>
-                <input
-                  type="checkbox"
-                  checked={checklist.revokePortalAccess}
-                  onChange={() => toggleCheck('revokePortalAccess')}
-                  disabled={saving}
-                />
-                <span>Block employee portal login</span>
               </label>
               <label className={styles.checkItem}>
                 <input

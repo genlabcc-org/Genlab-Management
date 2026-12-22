@@ -142,3 +142,39 @@ test('shared database rejects the wrong Firebase project before calling any acco
   assert.equal(await request({ aud: production, iss: issuer + production }), 200)
   assert.equal(calls, 1)
 })
+
+test('offboarded employee keeps employee portal login but is still denied admin portal', async () => {
+  const inactiveDb = {
+    rpc() {
+      return { error: { code: 'P0001', message: 'No active account for this email.' } }
+    },
+    from(table) {
+      return {
+        select() {
+          return {
+            eq: () =>
+              table === 'users'
+                ? { data: [{ id: user.localId, data: { email: user.email, employeeId: 'emp-9' } }] }
+                : { data: [] },
+            ilike: () =>
+              table === 'employees'
+                ? { data: [{ id: 'emp-9', email: user.email, data: { status: 'Inactive' } }] }
+                : { data: [] },
+          }
+        },
+      }
+    },
+  }
+  const empLogin = await usersRequest(inactiveDb, user, { action: 'login', portal: 'employee' })
+  assert.deepEqual(empLogin, {
+    allowed: true,
+    portal: 'employee',
+    permissions: null,
+    canAccessAdmin: false,
+    canAccessEmployee: true,
+  })
+  await assert.rejects(
+    usersRequest(inactiveDb, user, { action: 'login', portal: 'admin' }),
+    { status: 403 },
+  )
+})

@@ -90,9 +90,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
     )
   }, [users, user?.id, user?.email])
 
-  const hasEmployeeDashboard = Boolean(
-    canAccessEmployee || (me && me.status !== 'Inactive'),
-  )
+  const hasEmployeeDashboard = Boolean(canAccessEmployee || me)
   const hasAdminAccess = Boolean(
     userDoc ? userDoc.role === 'admin' : canAccessAdmin,
   )

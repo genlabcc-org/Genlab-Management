@@ -30,10 +30,10 @@ create unique index if not exists users_employee_link
 alter table public.finance_access rename to finance_access_legacy;
 revoke all on public.finance_access_legacy from public, anon, authenticated, service_role;
 
-create view public.finance_access with (security_invoker = true) as
+create or replace view public.finance_access with (security_invoker = true) as
 select u.id as uid, o.id as organization_id,
   case when e.data->>'organizationId' = o.id then e.id end as employee_id,
-  case when u.data->>'role' is distinct from 'admin' then array[]::text[]
+  case when u.data->>'role' is distinct from 'admin' or e.data->>'status' = 'Inactive' then array[]::text[]
        when coalesce(jsonb_typeof(u.data->'permissions'),'null') = 'null' then
          array['finance-invoicing','finance-payments','finance-expenses',
                'finance-reimbursements','finance-payroll','finance-reports']
@@ -44,14 +44,15 @@ select u.id as uid, o.id as organization_id,
 from public.users u
 left join public.employees e on e.id = u.data->>'employeeId'
   and lower(trim(e.email)) = lower(trim(u.data->>'email'))
-join public.organizations o on u.data->>'role' = 'admin' or o.id = e.data->>'organizationId'
+join public.organizations o on (u.data->>'role' = 'admin' and e.data->>'status' is distinct from 'Inactive')
+  or o.id = e.data->>'organizationId'
 where u.id not like 'admin:%' and trim(u.data->>'email') <> ''
-  and (u.data->>'employeeId' is null or (e.id is not null and e.data->>'status' is distinct from 'Inactive'));
+  and (u.data->>'employeeId' is null or e.id is not null);
 revoke all on public.finance_access from public, anon, authenticated;
 grant select on public.finance_access to service_role;
 
 -- p_uid and p_email come from Firebase accounts:lookup, never the request body.
-create function public.user_access(p_uid text, p_email text, p_action text, p_input jsonb)
+create or replace function public.user_access(p_uid text, p_email text, p_action text, p_input jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   actor public.users;
@@ -61,6 +62,7 @@ declare
   target_email text := lower(trim(p_input->>'email'));
   pages jsonb;
   stamp bigint := floor(extract(epoch from now()) * 1000);
+  is_inactive boolean := false;
 begin
   if nullif(email_key,'') is null or nullif(p_uid,'') is null or p_uid like 'admin:%'
     then raise exception 'Invalid identity' using errcode='42501'; end if;
@@ -85,20 +87,22 @@ begin
     end if;
     select * into emp from public.employees where lower(trim(email))=email_key
       and (actor.data->>'employeeId' is null or id=actor.data->>'employeeId');
-    if emp.data->>'status'='Inactive' or
-      (emp.id is null and (actor.data->>'employeeId' is not null or actor.data->>'role' is distinct from 'admin'))
+    is_inactive := (emp.data->>'status' = 'Inactive');
+    if emp.id is null and (actor.data->>'employeeId' is not null or actor.data->>'role' is distinct from 'admin')
       then raise exception 'No active account for this email.' using errcode='P0001'; end if;
-    if p_input->>'portal'='admin' and actor.data->>'role' is distinct from 'admin'
+    if p_input->>'portal'='admin' and (actor.data->>'role' is distinct from 'admin' or is_inactive)
       then raise exception 'You do not have admin access. Please use Employee login.' using errcode='P0001'; end if;
     if p_input->>'portal'='employee' and emp.id is null
-      then raise exception 'Employee login requires an active work email.' using errcode='P0001'; end if;
+      then raise exception 'Employee login requires a registered work email.' using errcode='P0001'; end if;
     insert into public.users(id,data) values(p_uid, actor.data || jsonb_build_object(
       'email',email_key,'employeeId',emp.id,'lastLoginAt',stamp,
       'name',coalesce(nullif(p_input->>'name',''),actor.data->>'name',emp.data->>'name',split_part(email_key,'@',1)),
       'photoURL',coalesce(p_input->>'photoURL',actor.data->>'photoURL'),'provider',p_input->>'provider'))
     on conflict(id) do update set data=excluded.data, updated_at=now();
     return jsonb_build_object('allowed',true,'portal',p_input->>'portal',
-      'permissions',actor.data->'permissions','canAccessAdmin',actor.data->>'role'='admin','canAccessEmployee',emp.id is not null);
+      'permissions', case when is_inactive then null else actor.data->'permissions' end,
+      'canAccessAdmin', (actor.data->>'role'='admin' and not is_inactive),
+      'canAccessEmployee', emp.id is not null);
   end if;
 
   pages := actor.data->'permissions';
