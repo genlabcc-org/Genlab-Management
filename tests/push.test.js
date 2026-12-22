@@ -29,6 +29,14 @@ test('resolveFcmCredentials supports both JSON and individual env vars', () => {
   })
   assert.equal(fromJson.configured, true)
   assert.equal(fromJson.projectId, 'proj-json')
+
+  const fromQuoted = resolveFcmCredentials({
+    FIREBASE_PROJECT_ID: '"genlab-management-1e31a"',
+    FIREBASE_CLIENT_EMAIL: '"fcm@genlab-management-1e31a.iam.gserviceaccount.com"',
+    FIREBASE_PRIVATE_KEY: `"${privateKey.replace(/\n/g, '\\n')}"`,
+  })
+  assert.equal(fromQuoted.configured, true)
+  assert.equal(fromQuoted.privateKey.startsWith('-----BEGIN PRIVATE KEY-----'), true)
 })
 
 test('register derives role strictly from public.users and ignores client-supplied role', async () => {

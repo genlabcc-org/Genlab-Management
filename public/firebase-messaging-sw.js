@@ -27,7 +27,6 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body,
       icon: notif.icon || '/Genlab.webp',
-      badge: '/favicon.svg',
       tag,
       renotify: true,
       data: { url: targetUrl },

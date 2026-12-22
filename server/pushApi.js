@@ -8,9 +8,17 @@ const PUSH_TABLE = 'push_tokens'
 
 let oauthCache = { key: '', token: '', expiresAt: 0 }
 
+function stripWrappingQuotes(value) {
+  const s = String(value || '').trim()
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).trim()
+  }
+  return s
+}
+
 export function resolveFcmCredentials(env = process.env) {
   let parsed = null
-  const rawJson = String(env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim()
+  const rawJson = stripWrappingQuotes(env.FIREBASE_SERVICE_ACCOUNT_JSON || '')
   if (rawJson) {
     try {
       parsed = JSON.parse(rawJson)
@@ -18,11 +26,11 @@ export function resolveFcmCredentials(env = process.env) {
       parsed = null
     }
   }
-  const projectId = String(
+  const projectId = stripWrappingQuotes(
     parsed?.project_id || env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || '',
-  ).trim()
-  const clientEmail = String(parsed?.client_email || env.FIREBASE_CLIENT_EMAIL || '').trim()
-  const privateKey = String(parsed?.private_key || env.FIREBASE_PRIVATE_KEY || '')
+  )
+  const clientEmail = stripWrappingQuotes(parsed?.client_email || env.FIREBASE_CLIENT_EMAIL || '')
+  const privateKey = stripWrappingQuotes(parsed?.private_key || env.FIREBASE_PRIVATE_KEY || '')
     .replace(/\\n/g, '\n')
     .trim()
 
@@ -97,7 +105,7 @@ function isUnregisteredFcmError(status, payload) {
   if (status === 404 || status === 410) return true
   const details = payload?.error?.details
   if (Array.isArray(details)) {
-    return details.some((d) => d?.errorCode === 'UNREGISTERED' || d?.errorCode === 'INVALID_ARGUMENT')
+    return details.some((d) => d?.errorCode === 'UNREGISTERED')
   }
   const msg = String(payload?.error?.message || '').toUpperCase()
   return msg.includes('UNREGISTERED') || msg.includes('REQUESTED ENTITY WAS NOT FOUND')
@@ -123,16 +131,12 @@ async function sendFcmToToken(creds, accessToken, token, { title, body, url, tag
             tag: String(tag || 'genlab-push'),
           },
           webpush: {
-            headers: { Urgency: 'high' },
+            headers: { Urgency: 'high', TTL: '86400' },
             notification: {
               title,
               body,
               icon: '/Genlab.webp',
-              badge: '/favicon.svg',
               tag: String(tag || 'genlab-push'),
-            },
-            fcm_options: {
-              link: String(url || '/'),
             },
           },
         },
@@ -234,6 +238,53 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
     return { ok: true }
   }
 
+  if (action === 'test') {
+    if (!creds.configured) {
+      throw new FinanceError(
+        'Push server credentials are missing. Add FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY in Vercel/server environment variables.',
+        503,
+      )
+    }
+    const { data: rows, error } = await db
+      .from(PUSH_TABLE)
+      .select('token,user_id')
+      .eq('user_id', user.localId)
+    if (tableUnavailable(error)) {
+      throw new FinanceError('push_tokens table not found in Supabase.', 503)
+    }
+    if (error) throw new FinanceError(error.message || 'Could not load push tokens.', 502)
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new FinanceError('No registered devices found for your account. Tap Enable first.', 400)
+    }
+
+    const accessToken = await getFcmAccessToken(creds)
+    const staleTokens = []
+    const errors = []
+    let sent = 0
+
+    await Promise.all(
+      rows.map(async (row) => {
+        if (!row?.token) return
+        const result = await sendFcmToToken(creds, accessToken, row.token, {
+          title: 'GenLab Push Active',
+          body: 'Push notifications are working on this device.',
+          url: '/leaves',
+          tag: `test-${Date.now()}`,
+        })
+        if (result.ok) sent += 1
+        else {
+          errors.push(result.error)
+          if (result.unregistered) staleTokens.push(row.token)
+        }
+      }),
+    )
+
+    if (staleTokens.length > 0) {
+      await db.from(PUSH_TABLE).delete().in('token', staleTokens)
+    }
+    return { ok: true, sent, total: rows.length, cleaned: staleTokens.length, errors }
+  }
+
   if (action === 'notify-leave-submitted') {
     if (!creds.configured) {
       return { ok: true, sent: 0, skipped: 'fcm-not-configured' }
@@ -261,6 +312,7 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
     const accessToken = await getFcmAccessToken(creds)
 
     const staleTokens = []
+    const errors = []
     let sent = 0
 
     await Promise.all(
@@ -273,7 +325,10 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
           tag: `leave-${body.leaveDate || Date.now()}`,
         })
         if (result.ok) sent += 1
-        else if (result.unregistered) staleTokens.push(row.token)
+        else {
+          errors.push(result.error)
+          if (result.unregistered) staleTokens.push(row.token)
+        }
       }),
     )
 
@@ -281,7 +336,7 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
       await db.from(PUSH_TABLE).delete().in('token', staleTokens)
     }
 
-    return { ok: true, sent, cleaned: staleTokens.length }
+    return { ok: true, sent, total: rows.length, cleaned: staleTokens.length, errors }
   }
 
   throw new FinanceError('Unknown push notification request.')

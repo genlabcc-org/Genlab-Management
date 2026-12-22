@@ -4,6 +4,7 @@ import {
   disablePushNotifications,
   enablePushNotifications,
   getPushEnvironment,
+  sendTestPushNotification,
   subscribeForegroundPush,
   syncPushTokenIfGranted,
 } from '../services/pushNotifications.js'
@@ -12,6 +13,8 @@ export function usePushNotifications({ onNavigate } = {}) {
   const { user } = useAuth()
   const [env, setEnv] = useState(getPushEnvironment)
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
 
   const refreshEnv = useCallback(() => {
@@ -36,16 +39,38 @@ export function usePushNotifications({ onNavigate } = {}) {
     let unsubscribe = () => {}
     let cancelled = false
 
-    subscribeForegroundPush((payload) => {
+    subscribeForegroundPush(async (payload) => {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
       const title = payload?.notification?.title || payload?.data?.title || 'GenLab Management'
       const body = payload?.notification?.body || payload?.data?.body || ''
       const url = payload?.data?.url || payload?.fcmOptions?.link || '/leaves'
+      const tag = payload?.data?.tag || 'genlab-push'
+
+      try {
+        // Prefer serviceWorkerRegistration.showNotification so foreground notifications
+        // also display on iOS Safari PWA and Android Chrome (where `new Notification` throws).
+        const reg =
+          (await navigator.serviceWorker?.getRegistration('/firebase-messaging-sw.js')) ||
+          (await navigator.serviceWorker?.ready)
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, {
+            body,
+            icon: '/Genlab.webp',
+            tag,
+            renotify: true,
+            data: { url },
+          })
+          return
+        }
+      } catch {
+        /* Fall through to window Notification */
+      }
+
       try {
         const notif = new Notification(title, {
           body,
           icon: '/Genlab.webp',
-          tag: payload?.data?.tag || 'genlab-push',
+          tag,
         })
         notif.onclick = () => {
           window.focus()
@@ -53,7 +78,7 @@ export function usePushNotifications({ onNavigate } = {}) {
           notif.close()
         }
       } catch {
-        /* Fallback to service worker notification if window Notification constructor is restricted */
+        /* Browser does not support direct Notification constructor */
       }
     }).then((unsub) => {
       if (cancelled) unsub?.()
@@ -95,6 +120,24 @@ export function usePushNotifications({ onNavigate } = {}) {
     }
   }, [refreshEnv])
 
+  const sendTest = useCallback(async () => {
+    setTesting(true)
+    setError('')
+    setStatusMessage('')
+    try {
+      const res = await sendTestPushNotification()
+      if (res?.sent > 0) {
+        setStatusMessage(`Sent test alert to ${res.sent} device${res.sent === 1 ? '' : 's'}.`)
+      } else {
+        setError(res?.errors?.[0] || 'Push delivery failed.')
+      }
+    } catch (err) {
+      setError(err?.message || 'Could not send test notification.')
+    } finally {
+      setTesting(false)
+    }
+  }, [])
+
   const enabled = env.permission === 'granted' && Boolean(env.storedToken)
 
   return {
@@ -104,8 +147,11 @@ export function usePushNotifications({ onNavigate } = {}) {
     permission: env.permission,
     enabled,
     busy,
+    testing,
+    statusMessage,
     error,
     enable,
     disable,
+    sendTest,
   }
 }

@@ -180,6 +180,10 @@ export async function subscribeForegroundPush(onPayload) {
   })
 }
 
+export function sendTestPushNotification() {
+  return authenticatedPost('/api/push', { action: 'test' })
+}
+
 /** Fire-and-forget push notification to admins when an employee submits a leave request. */
 export function notifyAdminsLeaveSubmitted({
   employeeName = '',
@@ -197,5 +201,8 @@ export function notifyAdminsLeaveSubmitted({
     leaveDate,
     endDate,
     reason,
-  }).catch(() => null)
+  }).catch((err) => {
+    console.warn('[push] Could not send leave notification:', err?.message || err)
+    return null
+  })
 }

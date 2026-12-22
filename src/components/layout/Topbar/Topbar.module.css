@@ -308,6 +308,12 @@
   gap: 8px;
 }
 
+.pushBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .pushLabel {
   display: inline-flex;
   align-items: center;

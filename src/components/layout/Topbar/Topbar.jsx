@@ -485,16 +485,29 @@ function Topbar({
                       {push.enabled && <span className={styles.pushDotOn} aria-hidden="true" />}
                       {push.enabled ? 'Push alerts on' : 'Push notifications'}
                     </span>
-                    <button
-                      type="button"
-                      className={`${styles.pushBtn} ${push.enabled ? styles.pushBtnOff : ''}`}
-                      disabled={push.busy}
-                      onClick={() => (push.enabled ? push.disable() : push.enable())}
-                    >
-                      {push.busy ? 'Saving…' : push.enabled ? 'Turn off' : 'Enable'}
-                    </button>
+                    <div className={styles.pushBtns}>
+                      {push.enabled && !isEmployeeRole && (
+                        <button
+                          type="button"
+                          className={`${styles.pushBtn} ${styles.pushBtnOff}`}
+                          disabled={push.busy || push.testing}
+                          onClick={() => push.sendTest()}
+                        >
+                          {push.testing ? 'Sending…' : 'Test'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`${styles.pushBtn} ${push.enabled ? styles.pushBtnOff : ''}`}
+                        disabled={push.busy || push.testing}
+                        onClick={() => (push.enabled ? push.disable() : push.enable())}
+                      >
+                        {push.busy ? 'Saving…' : push.enabled ? 'Turn off' : 'Enable'}
+                      </button>
+                    </div>
                   </div>
                 )}
+                {push.statusMessage && <p className={styles.pushHint}>{push.statusMessage}</p>}
                 {push.error && <p className={styles.pushError}>{push.error}</p>}
               </div>
             )}
