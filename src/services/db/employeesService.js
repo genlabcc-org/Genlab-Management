@@ -1,4 +1,9 @@
 import { supabase } from '../supabase.js'
+import {
+  deleteEmployeePhoto,
+  isDataImageUrl,
+  uploadEmployeePhoto,
+} from '../storage/employeePhotoStorage.js'
 import { logActivity } from './activityLogsService.js'
 import {
   TABLES,
@@ -82,8 +87,16 @@ export async function createEmployee(data) {
     orgName = String(orgRow?.data?.name || '').trim()
   }
   const code = customCode || (await allocateNextEmployeeCode(orgName))
+  const resolvedPhotoURL = isDataImageUrl(data.photoURL)
+    ? await uploadEmployeePhoto(data.photoURL, code || id)
+    : data.photoURL
   const nowIso = new Date().toISOString()
-  const payload = { ...data, code, ...createdStamp() }
+  const payload = {
+    ...data,
+    ...(resolvedPhotoURL !== undefined ? { photoURL: resolvedPhotoURL } : {}),
+    code,
+    ...createdStamp(),
+  }
 
   assertOk(
     await supabase.from(TABLES.employees).insert({
@@ -116,7 +129,23 @@ const employeeColumns = (data) => ({
 
 /** Merges `patch` into the employee without losing changes saved at the same moment. */
 export async function updateEmployee(id, patch) {
-  const updated = await patchRow(TABLES.employees, id, patch, { columns: employeeColumns })
+  let nextPatch = patch
+  let previousPhotoURL = ''
+  if (isDataImageUrl(patch?.photoURL)) {
+    const { data: existingRow } = await supabase
+      .from(TABLES.employees)
+      .select('code, data')
+      .eq('id', id)
+      .maybeSingle()
+    previousPhotoURL = String(existingRow?.data?.photoURL || '')
+    const uploadedUrl = await uploadEmployeePhoto(patch.photoURL, existingRow?.code || id)
+    nextPatch = { ...patch, photoURL: uploadedUrl }
+  }
+
+  const updated = await patchRow(TABLES.employees, id, nextPatch, { columns: employeeColumns })
+  if (previousPhotoURL && nextPatch.photoURL && previousPhotoURL !== nextPatch.photoURL) {
+    deleteEmployeePhoto(previousPhotoURL)
+  }
   const target = updated?.name ? `${updated.name}${updated.code ? ` (${updated.code})` : ''}` : id
   if (patch.status === 'Inactive' && patch.offboardedAt) {
     logActivity({
@@ -186,6 +215,9 @@ export async function deleteEmployee(id) {
     supabase.from(TABLES.leaveRequests).delete().eq('employee_id', id),
   ])
   assertOk(await supabase.from(TABLES.employees).delete().eq('id', id))
+  if (existingRow?.data?.photoURL) {
+    deleteEmployeePhoto(existingRow.data.photoURL)
+  }
   notifyTable(TABLES.attendance)
   notifyTable(TABLES.leaveRequests)
   notifyTable(TABLES.employees)

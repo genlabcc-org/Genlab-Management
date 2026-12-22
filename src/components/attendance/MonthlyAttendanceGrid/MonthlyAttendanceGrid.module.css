@@ -70,11 +70,16 @@
 }
 
 .grid thead .todayHead {
-  background: var(--color-primary);
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.todayHead .dayNum {
+  color: var(--color-white);
 }
 
 .todayHead .dayName {
-  color: var(--color-on-primary);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .totalHead {
@@ -161,7 +166,11 @@
 }
 
 .grid tbody .todayCell {
-  background: var(--color-primary-soft);
+  background: var(--color-surface-alt);
+}
+
+.grid tbody tr:hover .todayCell {
+  background: var(--color-surface-hover);
 }
 
 .mark {

@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildLeaveRequestIndex,
+  buildMovementIndex,
+  resolveAttendanceCell,
+} from '../src/utils/attendanceStatus.js'
+
+const emp = { id: 'emp-1', status: 'Active', joinDate: '2026-12-01' }
+const today = '2026-12-22' // Tuesday
+
+test('marks working day with no attendance, leave, or permission as Absent', () => {
+  const cell = resolveAttendanceCell(emp, '2026-12-21', { today })
+  assert.equal(cell.label, 'A')
+  assert.equal(cell.tone, 'danger')
+  assert.equal(cell.summaryStatus, 'absent')
+  assert.equal(cell.derived, true)
+})
+
+test('explicit attendance record takes precedence over auto-absent', () => {
+  const cell = resolveAttendanceCell(emp, '2026-12-22', {
+    record: { status: 'present', checkIn: '09:05', checkOut: '18:00' },
+    today,
+  })
+  assert.equal(cell.label, 'P')
+  assert.equal(cell.summaryStatus, 'present')
+  assert.equal(cell.derived, false)
+})
+
+test('approved and pending leave requests prevent auto-absent; rejected/withdrawn do not', () => {
+  const leaves = buildLeaveRequestIndex([
+    { employeeId: 'emp-1', leaveDate: '2026-12-15', endDate: '2026-12-16', leaveType: 'Sick Leave', status: 'approved' },
+    { employeeId: 'emp-1', leaveDate: '2026-12-17', leaveType: 'Casual Leave', status: 'pending' },
+    { employeeId: 'emp-1', leaveDate: '2026-12-18', leaveType: 'Casual Leave', status: 'rejected' },
+    { employeeId: 'emp-1', leaveDate: '2026-12-19', leaveType: 'Casual Leave', status: 'withdrawn' },
+  ])
+
+  const approvedCell = resolveAttendanceCell(emp, '2026-12-16', {
+    leaveRequest: leaves.get('emp-1_2026-12-16'),
+    today,
+  })
+  assert.equal(approvedCell.label, 'LV')
+  assert.equal(approvedCell.summaryStatus, 'leave')
+
+  const pendingCell = resolveAttendanceCell(emp, '2026-12-17', {
+    leaveRequest: leaves.get('emp-1_2026-12-17'),
+    today,
+  })
+  assert.equal(pendingCell.label, 'LR')
+  assert.equal(pendingCell.summaryStatus, null)
+
+  const rejectedCell = resolveAttendanceCell(emp, '2026-12-18', {
+    leaveRequest: leaves.get('emp-1_2026-12-18'),
+    today,
+  })
+  assert.equal(rejectedCell.label, 'A')
+  assert.equal(rejectedCell.summaryStatus, 'absent')
+
+  const withdrawnCell = resolveAttendanceCell(emp, '2026-12-19', {
+    leaveRequest: leaves.get('emp-1_2026-12-19'),
+    today,
+  })
+  assert.equal(withdrawnCell.label, 'A')
+})
+
+test('logged movement / permission prevents auto-absent', () => {
+  const movements = buildMovementIndex([
+    { employeeId: 'emp-1', date: '2026-12-22', purpose: 'Client Visit', outTime: '10:00' },
+  ])
+  const cell = resolveAttendanceCell(emp, '2026-12-22', {
+    movement: movements.get('emp-1_2026-12-22'),
+    today,
+  })
+  assert.equal(cell.label, 'PM')
+  assert.equal(cell.tone, 'info')
+  assert.equal(cell.summaryStatus, null)
+})
+
+test('does not mark Sundays, future dates, before-joining dates, or ex-employees after last working day as Absent', () => {
+  assert.equal(resolveAttendanceCell(emp, '2026-12-20', { today }).label, 'WO') // Sunday
+  assert.equal(resolveAttendanceCell(emp, '2026-12-23', { today }).label, '') // Future
+  assert.equal(resolveAttendanceCell(emp, '2026-11-30', { today }).label, 'NA') // Before join
+
+  const exEmp = { id: 'emp-2', status: 'Inactive', joinDate: '2026-01-01', lastWorkingDay: '2026-12-10' }
+  assert.equal(resolveAttendanceCell(exEmp, '2026-12-11', { today }).label, 'NA')
+  assert.equal(resolveAttendanceCell(exEmp, '2026-12-09', { today }).label, 'A')
+})

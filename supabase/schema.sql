@@ -210,3 +210,14 @@ begin
     end;
   end loop;
 end $$;
+
+-- Public Storage bucket for employee avatars (uploads go through the Firebase-verified /api/employee-photo endpoint)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'employee-photos',
+  'employee-photos',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do nothing;

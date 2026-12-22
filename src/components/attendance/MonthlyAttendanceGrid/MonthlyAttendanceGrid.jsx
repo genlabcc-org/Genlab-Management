@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { ATTENDED, statusMeta } from '../../../constants/attendance.js'
+import { ATTENDED } from '../../../constants/attendance.js'
 import { statusTone } from '../../../constants/employees.js'
-import { formatTime12h, toISODate } from '../../../utils/date.js'
+import { resolveAttendanceCell } from '../../../utils/attendanceStatus.js'
+import { toISODate } from '../../../utils/date.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import Badge from '../../common/Badge/Badge.jsx'
 import styles from './MonthlyAttendanceGrid.module.css'
@@ -24,24 +25,30 @@ function daysOfMonth(month) {
   })
 }
 
-/** What one day cell shows: { label, tone, title }. */
-function cellFor(emp, day, rec, today) {
-  const meta = statusMeta(rec?.status)
-  if (meta) {
-    const times = rec.checkIn
-      ? ` · ${formatTime12h(rec.checkIn)}${rec.checkOut ? ` – ${formatTime12h(rec.checkOut)}` : ''}`
-      : ''
-    return { label: meta.short, tone: meta.tone, title: `${meta.label}${times}` }
-  }
-  if (emp.joinDate && day.iso < emp.joinDate) return { label: 'NA', tone: 'na', title: 'Before joining' }
-  if (day.iso > today) return { label: '', tone: 'future', title: 'Upcoming' }
-  if (day.isSunday) return { label: 'WO', tone: 'off', title: 'Weekly off' }
-  return { label: '–', tone: 'empty', title: 'Not marked' }
-}
-
-function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
+function MonthlyAttendanceGrid({
+  employees,
+  allRecords,
+  leaveByEmpDate,
+  movementByEmpDate,
+  month,
+  onCellClick,
+}) {
   const days = useMemo(() => daysOfMonth(month), [month])
   const today = toISODate()
+  const scrollerRef = useRef(null)
+  const todayHeadRef = useRef(null)
+
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const todayEl = todayHeadRef.current
+    if (todayEl) {
+      const targetRight = todayEl.offsetLeft + todayEl.offsetWidth + 56
+      scroller.scrollLeft = Math.max(0, targetRight - scroller.clientWidth)
+    } else {
+      scroller.scrollLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+    }
+  }, [month])
 
   // employeeId -> date -> record, for this month only.
   const byEmployee = useMemo(() => {
@@ -55,7 +62,7 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.scroller}>
+      <div className={styles.scroller} ref={scrollerRef}>
         <table className={styles.grid}>
           <thead>
             <tr>
@@ -66,6 +73,7 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
               {days.map((d) => (
                 <th
                   key={d.iso}
+                  ref={d.iso === today ? todayHeadRef : null}
                   className={`${styles.dayHead} ${d.iso === today ? styles.todayHead : ''}`}
                 >
                   <span className={styles.dayNum}>{d.day}</span>
@@ -104,7 +112,14 @@ function MonthlyAttendanceGrid({ employees, allRecords, month, onCellClick }) {
                   </td>
                   {days.map((d) => {
                     const rec = recs[d.iso]
-                    const cell = cellFor(emp, d, rec, today)
+                    const key = `${emp.id}_${d.iso}`
+                    const cell = resolveAttendanceCell(emp, d.iso, {
+                      record: rec || null,
+                      leaveRequest: leaveByEmpDate?.get(key) || null,
+                      movement: movementByEmpDate?.get(key) || null,
+                      today,
+                      isSunday: d.isSunday,
+                    })
                     const canEdit = Boolean(onCellClick) && d.iso <= today
                     return (
                       <td key={d.iso} className={`${styles.dayCell} ${d.iso === today ? styles.todayCell : ''}`}>

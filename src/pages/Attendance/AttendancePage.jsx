@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarX2, Download, RefreshCw } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
-import { ATTENDED, LATE_AFTER, statusMeta } from '../../constants/attendance.js'
+import { useAllMovements, useLeaveRequests } from '../../hooks/useCollections.js'
+import { useOrganizations } from '../../hooks/useOrganizations.js'
+import { ATTENDED, LATE_AFTER } from '../../constants/attendance.js'
+import {
+  buildLeaveRequestIndex,
+  buildMovementIndex,
+  isSundayISO,
+  resolveAttendanceCell,
+} from '../../utils/attendanceStatus.js'
 import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
 import { downloadCsv } from '../../utils/csv.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -53,13 +61,14 @@ function AttendancePage() {
   } = useEmployees()
   const today = toISODate()
   const [month, setMonth] = useState(() => today.slice(0, 7))
+  const [orgFilter, setOrgFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [department, setDepartment] = useState('all')
   const [toast, setToast] = useState('')
   const [deviceOpen, setDeviceOpen] = useState(false)
   const [deviceConfig, setDeviceConfig] = useState(loadDeviceConfig)
   const [syncingDevice, setSyncingDevice] = useState(false)
-  const [autoImportedOnce, setAutoImportedOnce] = useState(false)
+  const autoImportedOnceRef = useRef(false)
   const [seenLivePunch, setSeenLivePunch] = useState(lastLivePunch)
   const [manualModal, setManualModal] = useState(null)
   const [manualError, setManualError] = useState('')
@@ -68,8 +77,51 @@ function AttendancePage() {
 
   const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(today)
   const { allRecords } = useAllAttendance()
-  const loading = employeesLoading || recordsLoading
+  const { organizations } = useOrganizations()
+  const { leaves, loading: leavesLoading } = useLeaveRequests()
+  const { movements } = useAllMovements()
+  const loading = employeesLoading || recordsLoading || leavesLoading
   const loadError = employeesError || recordsError
+
+  const organizationById = useMemo(
+    () => Object.fromEntries(organizations.map((o) => [o.id, o])),
+    [organizations],
+  )
+
+  const organizationTabs = useMemo(() => {
+    const opts = [{ value: 'all', label: 'All' }]
+    const seenNames = new Set()
+    organizations.forEach((org) => {
+      opts.push({ value: org.id, label: org.name })
+      if (org.name) seenNames.add(String(org.name).trim().toLowerCase())
+    })
+    employees.forEach((emp) => {
+      const name = String(emp.organization || '').trim()
+      if (!name) return
+      const key = name.toLowerCase()
+      if (seenNames.has(key)) return
+      seenNames.add(key)
+      opts.push({ value: `name:${key}`, label: name })
+    })
+    return opts
+  }, [organizations, employees])
+
+  const matchesOrg = useCallback(
+    (emp, orgVal) => {
+      if (orgVal === 'all') return true
+      if (!emp) return false
+      if (orgVal.startsWith('name:')) {
+        return String(emp.organization || '').trim().toLowerCase() === orgVal.slice(5)
+      }
+      if (emp.organizationId && emp.organizationId === orgVal) return true
+      const orgName = String(organizationById[orgVal]?.name || '').trim().toLowerCase()
+      return Boolean(orgName && String(emp.organization || '').trim().toLowerCase() === orgName)
+    },
+    [organizationById],
+  )
+
+  const leaveByEmpDate = useMemo(() => buildLeaveRequestIndex(leaves), [leaves])
+  const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
 
   const recordByEmpDate = useMemo(() => {
     const map = new Map()
@@ -118,8 +170,8 @@ function AttendancePage() {
 
   // Auto-pull all existing users & attendance history once when the verified terminal config is present
   useEffect(() => {
-    if (autoImportedOnce || employeesLoading || !canReachDevice(deviceConfig)) return
-    setAutoImportedOnce(true)
+    if (autoImportedOnceRef.current || employeesLoading || !canReachDevice(deviceConfig)) return
+    autoImportedOnceRef.current = true
     handleFullDeviceImport(deviceConfig)
       .then(({ dump, summary }) => {
         if (dump.users.length || dump.punches.length) {
@@ -129,7 +181,7 @@ function AttendancePage() {
         }
       })
       .catch(() => { })
-  }, [autoImportedOnce, employeesLoading, deviceConfig, handleFullDeviceImport])
+  }, [employeesLoading, deviceConfig, handleFullDeviceImport])
 
   const handleQuickDeviceSync = async () => {
     if (!canReachDevice(deviceConfig)) {
@@ -158,7 +210,10 @@ function AttendancePage() {
     setSyncingDevice(false)
   }
 
-  const eligible = useMemo(() => eligibleOn(employees, today), [employees, today])
+  const eligible = useMemo(
+    () => eligibleOn(employees, today).filter((emp) => matchesOrg(emp, orgFilter)),
+    [employees, today, matchesOrg, orgFilter],
+  )
 
   // Monthly grid: everyone who had joined by the end of the month
   // (ex-employees only when they have attendance that month).
@@ -172,19 +227,30 @@ function AttendancePage() {
       (emp) =>
         (emp.status !== 'Inactive' || withRecords.has(emp.id)) &&
         (!emp.joinDate || emp.joinDate <= monthEnd) &&
+        matchesOrg(emp, orgFilter) &&
         (department === 'all' || emp.department === department) &&
         (!q || [emp.name, emp.code, emp.role].some((v) => String(v || '').toLowerCase().includes(q))),
     )
-  }, [employees, allRecords, month, query, department])
+  }, [employees, allRecords, month, matchesOrg, orgFilter, query, department])
 
   const counts = useMemo(() => {
     const result = {}
+    const todayIsSunday = isSundayISO(today)
     eligible.forEach((emp) => {
-      const status = records[emp.id]?.status
-      if (status) result[status] = (result[status] || 0) + 1
+      const key = `${emp.id}_${today}`
+      const cell = resolveAttendanceCell(emp, today, {
+        record: records[emp.id] || null,
+        leaveRequest: leaveByEmpDate.get(key) || null,
+        movement: movementByEmpDate.get(key) || null,
+        today,
+        isSunday: todayIsSunday,
+      })
+      if (cell.summaryStatus) {
+        result[cell.summaryStatus] = (result[cell.summaryStatus] || 0) + 1
+      }
     })
     return result
-  }, [eligible, records])
+  }, [eligible, records, leaveByEmpDate, movementByEmpDate, today])
 
   const { rate } = rateFor(eligible, records)
 
@@ -266,7 +332,15 @@ function AttendancePage() {
       `attendance-${month}.csv`,
       ['Employee ID', 'Name', 'Team', ...dates.map((d) => String(Number(d.slice(8)))), 'Days attended'],
       monthVisible.map((emp) => {
-        const marks = dates.map((d) => statusMeta(byKey.get(`${emp.id}_${d}`)?.status)?.short || '')
+        const marks = dates.map((d) => {
+          const key = `${emp.id}_${d}`
+          return resolveAttendanceCell(emp, d, {
+            record: byKey.get(key) || null,
+            leaveRequest: leaveByEmpDate.get(key) || null,
+            movement: movementByEmpDate.get(key) || null,
+            today,
+          }).label
+        })
         const attended = dates.filter((d) => ATTENDED.includes(byKey.get(`${emp.id}_${d}`)?.status)).length
         return [emp.code, emp.name, emp.department, ...marks, attended]
       }),
@@ -325,15 +399,39 @@ function AttendancePage() {
         />
       </TopbarActions>
 
+      {organizationTabs.length > 1 && (
+        <div className={styles.orgBar}>
+          <div className={styles.orgTabs} role="tablist" aria-label="Filter by organization">
+            {organizationTabs.map((org) => {
+              const active = orgFilter === org.value
+              return (
+                <button
+                  key={org.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setOrgFilter(org.value)}
+                  className={`${styles.orgTab} ${active ? styles.orgTabActive : ''}`}
+                >
+                  {org.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
 
       {loading || loadError ? (
         <DataStatus loading={loading} error={loadError} rows={5} label="Loading attendance" />
       ) : monthVisible.length ? (
         <MonthlyAttendanceGrid
-          key={`${month}|${department}|${query}`}
+          key={`${month}|${orgFilter}|${department}|${query}`}
           employees={monthVisible}
           allRecords={allRecords}
+          leaveByEmpDate={leaveByEmpDate}
+          movementByEmpDate={movementByEmpDate}
           month={month}
           onCellClick={(emp, dayIso, rec) => openManualAttendance(emp, dayIso, rec)}
         />
@@ -344,7 +442,7 @@ function AttendancePage() {
             title={employees.length ? 'No employees to show' : 'No employees yet'}
             description={
               employees.length
-                ? 'Nobody matches this search or team for the selected month.'
+                ? 'Nobody matches this organization, team, or search for the selected month.'
                 : 'Add employees first, then their attendance shows here.'
             }
           />

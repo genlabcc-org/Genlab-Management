@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -32,6 +32,13 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
+import { useEmployeeMovements, useLeaveRequests } from '../../hooks/useCollections.js'
+import {
+  buildLeaveRequestIndex,
+  buildMovementIndex,
+  isSundayISO,
+  resolveAttendanceCell,
+} from '../../utils/attendanceStatus.js'
 import {
   canReachDevice,
   deleteEmployeeFromHikvision,
@@ -42,7 +49,7 @@ import {
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { EMPLOYMENT_TYPES, statusTone } from '../../constants/employees.js'
-import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
+import { ATTENDANCE_STATUSES, ATTENDED, LATE_AFTER, statusMeta } from '../../constants/attendance.js'
 import {
   buildEmploymentTransition,
   getEmploymentHistory,
@@ -126,9 +133,13 @@ function EmployeeDetailPage() {
     error: employeesError,
     updateEmployee,
     removeEmployee,
+    saveAttendance,
+    clearAttendance,
     ingestDevicePunches,
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
+  const { leaves } = useLeaveRequests()
+  const { movements } = useEmployeeMovements(id)
 
   const stateEmployee = location.state?.employee?.id === id ? location.state.employee : null
   const employee = useMemo(
@@ -151,13 +162,16 @@ function EmployeeDetailPage() {
   const [confirmState, setConfirmState] = useState(null)
   const [syncingTerminal, setSyncingTerminal] = useState(false)
   const [syncingHistory, setSyncingHistory] = useState(false)
-  const [autoSyncedForId, setAutoSyncedForId] = useState(null)
+  const autoSyncedForIdRef = useRef(null)
   const [activeTab, setActiveTab] = useState('attendance')
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
   })
   const [selectedCalDate, setSelectedCalDate] = useState(() => toISODate())
+  const [manualModal, setManualModal] = useState(null)
+  const [manualError, setManualError] = useState('')
+  const [savingManual, setSavingManual] = useState(false)
   const [toast, setToast] = useState(() => location.state?.toast || '')
   const clearToast = useCallback(() => setToast(''), [])
   const [transitionOpen, setTransitionOpen] = useState(false)
@@ -227,11 +241,11 @@ function EmployeeDetailPage() {
   )
 
   useEffect(() => {
-    if (!employee || historyLoading || autoSyncedForId === employee.id) return
+    if (!employee || historyLoading || autoSyncedForIdRef.current === employee.id) return
     if (!canReachDevice(loadDeviceConfig())) return
-    setAutoSyncedForId(employee.id)
-    handleSyncEmployeeHistory(true)
-  }, [employee, historyLoading, autoSyncedForId, handleSyncEmployeeHistory])
+    autoSyncedForIdRef.current = employee.id
+    Promise.resolve().then(() => handleSyncEmployeeHistory(true))
+  }, [employee, historyLoading, handleSyncEmployeeHistory])
 
   const history = useMemo(() => {
     if (!employee) return []
@@ -248,11 +262,28 @@ function EmployeeDetailPage() {
       }))
   }, [attendanceRecords, employee])
 
+  const leaveByEmpDate = useMemo(() => buildLeaveRequestIndex(leaves), [leaves])
+  const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
+
   const historyByDate = useMemo(() => {
     const map = new Map()
     history.forEach((row) => map.set(row.date, row))
     return map
   }, [history])
+
+  const resolveDay = useCallback(
+    (iso, rec = null) => {
+      const record = rec ?? (historyByDate.get(iso) || null)
+      const empKey = employee?.id ? `${employee.id}_${iso}` : ''
+      return resolveAttendanceCell(employee, iso, {
+        record,
+        leaveRequest: empKey ? leaveByEmpDate.get(empKey) || null : null,
+        movement: empKey ? movementByEmpDate.get(empKey) || null : null,
+        today,
+      })
+    },
+    [employee, historyByDate, leaveByEmpDate, movementByEmpDate, today],
+  )
 
   const calendarCells = useMemo(() => {
     const { year, month } = calendarMonth
@@ -262,10 +293,11 @@ function EmployeeDetailPage() {
     for (let i = 0; i < firstDay; i += 1) cells.push(null)
     for (let day = 1; day <= daysInMonth; day += 1) {
       const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-      cells.push({ day, iso, record: historyByDate.get(iso) || null })
+      const record = historyByDate.get(iso) || null
+      cells.push({ day, iso, record, resolved: resolveDay(iso, record) })
     }
     return cells
-  }, [calendarMonth, historyByDate])
+  }, [calendarMonth, historyByDate, resolveDay])
 
   const calendarTitle = useMemo(
     () =>
@@ -290,15 +322,88 @@ function EmployeeDetailPage() {
   }
 
   const selectedCalRecord = historyByDate.get(selectedCalDate) || null
+  const selectedCalResolved = useMemo(
+    () => resolveDay(selectedCalDate, selectedCalRecord),
+    [resolveDay, selectedCalDate, selectedCalRecord],
+  )
+  const canEditAttendance = !isEmployeeRole
+
+  const openManualAttendance = (targetDate, rec = null) => {
+    if (!canEditAttendance || !employee || !targetDate || targetDate > today) return
+    const existing = rec || historyByDate.get(targetDate) || null
+    setManualError('')
+    setManualModal({
+      date: targetDate,
+      checkIn: existing?.checkIn || '',
+      checkOut: existing?.checkOut || '',
+    })
+  }
+
+  const handleManualSubmit = async (e) => {
+    e.preventDefault()
+    if (!manualModal || !employee) return
+
+    const targetDate = manualModal.date
+    const checkIn = String(manualModal.checkIn || '').trim()
+    const checkOut = String(manualModal.checkOut || '').trim()
+
+    if (!checkIn) {
+      setManualError('Please select a check-in time.')
+      return
+    }
+
+    const status = checkIn > LATE_AFTER ? 'late' : 'present'
+    const existing = historyByDate.get(targetDate)
+
+    setSavingManual(true)
+    setManualError('')
+    try {
+      await saveAttendance(targetDate, employee.id, {
+        status,
+        checkIn,
+        checkOut,
+        ...(checkOut !== (existing?.checkOut || '') ? { checkOutSource: 'manual' } : {}),
+        source: 'manual',
+      })
+      setToast(
+        `Saved ${employee.name} on ${formatDate(targetDate)} (${formatTime12h(checkIn)}${
+          checkOut ? ` – ${formatTime12h(checkOut)}` : ''
+        }).`,
+      )
+      setManualModal(null)
+    } catch (err) {
+      setManualError(dbErrorMessage(err))
+    } finally {
+      setSavingManual(false)
+    }
+  }
+
+  const handleClearManual = async () => {
+    if (!manualModal || !employee) return
+    setSavingManual(true)
+    setManualError('')
+    try {
+      await clearAttendance(manualModal.date, employee.id)
+      setToast(`Cleared attendance for ${employee.name} on ${formatDate(manualModal.date)}.`)
+      setManualModal(null)
+    } catch (err) {
+      setManualError(dbErrorMessage(err))
+    } finally {
+      setSavingManual(false)
+    }
+  }
 
   const attendanceStats = useMemo(() => {
-    const total = history.length
-    const attendedCount = history.filter((r) => ATTENDED.includes(r.status)).length
-    const presentCount = history.filter((r) => r.status === 'present').length
-    const leaveOrAbsent = history.filter((r) => r.status === 'leave' || r.status === 'absent').length
+    const monthDays = calendarCells.filter(Boolean)
+    const attendedCount = monthDays.filter((c) => ATTENDED.includes(c.resolved?.summaryStatus)).length
+    const presentCount = monthDays.filter((c) => c.resolved?.summaryStatus === 'present').length
+    const leaveOrAbsent = monthDays.filter(
+      (c) => c.resolved?.summaryStatus === 'leave' || c.resolved?.summaryStatus === 'absent',
+    ).length
+    const total = attendedCount + leaveOrAbsent
     const rate = total ? Math.round((attendedCount / total) * 100) : 0
 
-    const durations = history.map((r) => r.minutes).filter((m) => m != null)
+    const durations = monthDays.map((c) => c.record?.minutes).filter((m) => m != null)
     const totalMinutes = durations.length
       ? durations.reduce((acc, m) => acc + m, 0)
       : null
@@ -309,7 +414,7 @@ function EmployeeDetailPage() {
       leaveOrAbsent,
       totalDuration: formatDuration(totalMinutes),
     }
-  }, [history])
+  }, [calendarCells])
 
   if (employeesLoading || employeesError) {
     return (
@@ -932,25 +1037,52 @@ function EmployeeDetailPage() {
               <div className={styles.calGrid}>
                 {calendarCells.map((cell, idx) => {
                   if (!cell) return <div key={`empty-${idx}`} className={styles.calCellEmpty} />
-                  const meta = cell.record ? statusMeta(cell.record.status) : null
+                  const explicitMeta = cell.record ? statusMeta(cell.record.status) : null
+                  const resolved = cell.resolved
+                  const isWeekOff =
+                    !explicitMeta &&
+                    resolved?.label !== 'NA' &&
+                    (resolved?.label === 'WO' || isSundayISO(cell.iso))
+                  const pill = explicitMeta
+                    ? { label: explicitMeta.label, tone: explicitMeta.tone }
+                    : isWeekOff
+                      ? { label: 'Week off', tone: 'neutral' }
+                      : resolved?.summaryStatus === 'absent'
+                        ? { label: 'Absent', tone: 'danger' }
+                        : resolved?.summaryStatus === 'leave'
+                          ? { label: 'On leave', tone: 'purple' }
+                          : resolved?.label === 'LR'
+                            ? { label: 'Leave req', tone: 'warning' }
+                            : resolved?.label === 'PM'
+                              ? { label: 'Permission', tone: 'info' }
+                              : null
                   const isTodayCell = cell.iso === today
                   const isSelected = cell.iso === selectedCalDate
+                  const isEditable = canEditAttendance && cell.iso <= today
                   return (
                     <button
                       key={cell.iso}
                       type="button"
-                      onClick={() => setSelectedCalDate(cell.iso)}
+                      onClick={() => {
+                        setSelectedCalDate(cell.iso)
+                        if (isEditable) openManualAttendance(cell.iso, cell.record)
+                      }}
+                      title={
+                        isEditable
+                          ? `${formatDate(cell.iso)} · ${resolved?.title || 'No record'} (click to edit)`
+                          : `${formatDate(cell.iso)} · ${resolved?.title || ''}`
+                      }
                       className={`${styles.calCell} ${
-                        meta ? styles[`calTone_${meta.tone}`] : ''
+                        pill ? styles[`calTone_${pill.tone}`] : ''
                       } ${isTodayCell ? styles.calCellToday : ''} ${
                         isSelected ? styles.calCellSelected : ''
-                      }`}
+                      } ${isEditable ? styles.calCellEditable : ''}`}
                     >
                       <div className={styles.calCellTop}>
                         <span className={styles.calDayNum}>{cell.day}</span>
-                        {meta && (
-                          <span className={`${styles.calStatusPill} ${styles[`pill_${meta.tone}`]}`}>
-                            {meta.label}
+                        {pill && (
+                          <span className={`${styles.calStatusPill} ${styles[`pill_${pill.tone}`]}`}>
+                            {pill.label}
                           </span>
                         )}
                       </div>
@@ -995,8 +1127,38 @@ function EmployeeDetailPage() {
                       Worked: <strong>{formatDuration(selectedCalRecord.minutes)}</strong>
                     </span>
                   </div>
+                ) : selectedCalResolved?.summaryStatus === 'absent' ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone="danger">Absent</Badge>
+                    <span className={styles.calSelectedEmpty}>
+                      No attendance, leave request, or permission recorded.
+                    </span>
+                  </div>
+                ) : selectedCalResolved?.summaryStatus === 'leave' ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone="purple">On leave</Badge>
+                    <span className={styles.calSelectedEmpty}>{selectedCalResolved.title}</span>
+                  </div>
+                ) : selectedCalResolved?.label === 'LR' ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone="warning">Leave requested</Badge>
+                    <span className={styles.calSelectedEmpty}>{selectedCalResolved.title}</span>
+                  </div>
+                ) : selectedCalResolved?.label === 'PM' ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone="info">Permission</Badge>
+                    <span className={styles.calSelectedEmpty}>{selectedCalResolved.title}</span>
+                  </div>
+                ) : selectedCalResolved?.label === 'WO' ||
+                  (selectedCalResolved?.label !== 'NA' && isSundayISO(selectedCalDate)) ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone="neutral">Week off</Badge>
+                    <span className={styles.calSelectedEmpty}>Sunday · Weekly off</span>
+                  </div>
                 ) : (
-                  <span className={styles.calSelectedEmpty}>No attendance recorded for this date.</span>
+                  <span className={styles.calSelectedEmpty}>
+                    {selectedCalResolved?.title || 'No attendance recorded for this date.'}
+                  </span>
                 )}
               </div>
             </>
@@ -1197,6 +1359,81 @@ function EmployeeDetailPage() {
           )}
         </form>
       </Modal>
+
+      {manualModal && (
+        <Modal
+          open={Boolean(manualModal)}
+          onClose={() => !savingManual && setManualModal(null)}
+          title={employee.name}
+          subtitle={formatDate(manualModal.date)}
+          width={380}
+          footer={
+            <div className={styles.manualFooter}>
+              <div>
+                {historyByDate.has(manualModal.date) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearManual}
+                    disabled={savingManual}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+              <div className={styles.manualFooterActions}>
+                <Button
+                  variant="soft"
+                  size="sm"
+                  onClick={() => setManualModal(null)}
+                  disabled={savingManual}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" form="detail-manual-attendance-form" disabled={savingManual}>
+                  {savingManual ? 'Saving…' : 'Save'}
+                </Button>
+              </div>
+            </div>
+          }
+        >
+          <form
+            id="detail-manual-attendance-form"
+            onSubmit={handleManualSubmit}
+            className={styles.manualForm}
+          >
+            <div className={styles.manualRow}>
+              <FormField label="Check in" htmlFor="detail-manual-checkin">
+                <TextInput
+                  id="detail-manual-checkin"
+                  type="time"
+                  value={manualModal.checkIn}
+                  onChange={(e) => {
+                    setManualModal((prev) => ({ ...prev, checkIn: e.target.value }))
+                    if (manualError) setManualError('')
+                  }}
+                  disabled={savingManual}
+                />
+              </FormField>
+
+              <FormField label="Check out" htmlFor="detail-manual-checkout">
+                <TextInput
+                  id="detail-manual-checkout"
+                  type="time"
+                  value={manualModal.checkOut}
+                  placeholder="Optional"
+                  onChange={(e) =>
+                    setManualModal((prev) => ({ ...prev, checkOut: e.target.value }))
+                  }
+                  disabled={savingManual}
+                />
+              </FormField>
+            </div>
+
+            {manualError && <p className={styles.manualError}>{manualError}</p>}
+          </form>
+        </Modal>
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmState)}

@@ -21,7 +21,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-full);
   background: var(--color-ink);
-  color: var(--color-primary);
+  color: var(--color-white);
 }
 
 .deviceMeta {
@@ -83,8 +83,8 @@
 }
 
 .tabActive {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-ink);
+  color: var(--color-white);
 }
 
 .errorBox {
@@ -111,7 +111,7 @@
   gap: var(--space-1);
   padding: var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
+  background: var(--color-surface-alt);
 }
 
 .cloudTitle {
@@ -311,7 +311,7 @@
 .enrolledNote {
   padding: var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
+  background: var(--color-surface-alt);
   font-size: var(--font-size-xs);
   color: var(--color-ink);
 }
