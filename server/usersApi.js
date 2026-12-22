@@ -4,7 +4,17 @@ import { ALL_PERMISSION_IDS, PERMISSIONS_VERSION } from '../src/constants/permis
 import { isValidEmail } from '../src/utils/validators.js'
 
 export async function usersRequest(db, user, body, verifiedGmail = false) {
-  const { action, id, role, permissions, employeeId } = body
+  const {
+    action,
+    id,
+    role,
+    permissions,
+    employeeId,
+    organizationScope,
+    organizationIds,
+    customRoleId,
+    customRoleName,
+  } = body
   const email = String(body.email || '')
     .trim()
     .toLowerCase()
@@ -38,6 +48,14 @@ export async function usersRequest(db, user, body, verifiedGmail = false) {
           permissions.every((p) => ALL_PERMISSION_IDS.includes(p)),
         'Invalid page selection.',
       )
+      if (organizationScope === 'selected') {
+        check(
+          Array.isArray(organizationIds) &&
+            organizationIds.length > 0 &&
+            organizationIds.every((orgId) => typeof orgId === 'string' && orgId.trim()),
+          'Select at least one organization.',
+        )
+      }
       input = {
         id,
         permissions: [...new Set(permissions)],
@@ -56,7 +74,55 @@ export async function usersRequest(db, user, body, verifiedGmail = false) {
     action === 'login' && verifiedGmail
       ? await db.rpc('google_profile_login', args)
       : await db.rpc('user_access', { ...args, p_action: action })
-  if (!error) return data
+  if (!error) {
+    if (action === 'permissions' && (organizationScope !== undefined || customRoleId !== undefined)) {
+      const scope = organizationScope === 'selected' ? 'selected' : 'all'
+      const cleanOrgIds =
+        scope === 'selected' && Array.isArray(organizationIds)
+          ? [...new Set(organizationIds.map((v) => String(v || '').trim()).filter(Boolean))]
+          : []
+      const cleanRoleId = String(customRoleId || '').trim()
+      const cleanRoleName = cleanRoleId ? String(customRoleName || '').trim() : ''
+      const userRes = await db.from('users').select('data').eq('id', id)
+      const existing = Array.isArray(userRes?.data) ? userRes.data[0] : userRes?.data
+      if (existing?.data) {
+        await db
+          .from('users')
+          .update({
+            data: {
+              ...existing.data,
+              ...(organizationScope !== undefined
+                ? { organizationScope: scope, organizationIds: cleanOrgIds }
+                : {}),
+              ...(customRoleId !== undefined
+                ? { customRoleId: cleanRoleId, customRoleName: cleanRoleName }
+                : {}),
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+      }
+    } else if (action === 'role' && role === 'employee' && id) {
+      const userRes = await db.from('users').select('data').eq('id', id)
+      const existing = Array.isArray(userRes?.data) ? userRes.data[0] : userRes?.data
+      if (existing?.data) {
+        await db
+          .from('users')
+          .update({
+            data: {
+              ...existing.data,
+              customRoleId: '',
+              customRoleName: '',
+              organizationScope: 'all',
+              organizationIds: [],
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id)
+      }
+    }
+    return data
+  }
   if (action === 'login' && error.code === '23505')
     throw new FinanceError(
       'An existing account uses this email or employee record. Sign in with the original Google account or contact your administrator.',

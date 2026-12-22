@@ -64,12 +64,37 @@ export async function updateUserRole({ userId, employeeId, name, email }, role) 
   })
 }
 
-export async function updateUserPermissions({ userId, name }, permissions) {
-  await accountRequest({ action: 'permissions', id: userId, permissions })
+export async function updateUserPermissions(
+  { userId, name },
+  permissions,
+  { organizationScope = 'all', organizationIds = [], customRoleId = '', customRoleName = '' } = {},
+) {
+  const scope = organizationScope === 'selected' ? 'selected' : 'all'
+  const orgIds =
+    scope === 'selected' && Array.isArray(organizationIds)
+      ? [...new Set(organizationIds.map((v) => String(v || '').trim()).filter(Boolean))]
+      : []
+  const roleId = String(customRoleId || '').trim()
+  const roleName = roleId ? String(customRoleName || '').trim() : ''
+  await accountRequest({
+    action: 'permissions',
+    id: userId,
+    permissions,
+    organizationScope: scope,
+    organizationIds: orgIds,
+    customRoleId: roleId,
+    customRoleName: roleName,
+  })
   logActivity({
-    action: 'Updated module access',
+    action: roleName ? 'Assigned role' : 'Updated module access',
     module: 'Users & Roles',
     target: name,
-    details: `${permissions.length} pages enabled`,
+    details: roleName
+      ? `${roleName} (${permissions.length} pages · ${
+          scope === 'selected' ? `${orgIds.length} org${orgIds.length === 1 ? '' : 's'}` : 'All orgs'
+        })`
+      : `${permissions.length} pages · ${
+          scope === 'selected' ? `${orgIds.length} org${orgIds.length === 1 ? '' : 's'}` : 'All orgs'
+        }`,
   })
 }

@@ -49,9 +49,23 @@ async function all(makeQuery) {
 async function accessFor(db, user, self) {
   // The private view derives every organization and page from Users & Role.
   const rows = await read(db.from('finance_access').select('*').eq('uid', user.localId))
+  let allowedOrgIds = null
+  if (!self) {
+    const userRes = await db.from('users').select('data').eq('id', user.localId)
+    const profile = Array.isArray(userRes?.data) ? userRes.data[0] : userRes?.data
+    if (profile?.data?.organizationScope === 'selected' && Array.isArray(profile.data.organizationIds)) {
+      allowedOrgIds = new Set(profile.data.organizationIds.map((v) => String(v || '').trim()).filter(Boolean))
+    }
+  }
   const email = user.email?.trim().toLowerCase()
   return rows
-    .filter((row) => email && row.email === email && (!self || row.employee_id))
+    .filter(
+      (row) =>
+        email &&
+        row.email === email &&
+        (!self || row.employee_id) &&
+        (!allowedOrgIds || allowedOrgIds.has(row.organization_id)),
+    )
     .map((row) => ({ ...row, name: row.organization_name || row.organization_id }))
     .sort(
       (a, b) => a.name.localeCompare(b.name) || a.organization_id.localeCompare(b.organization_id),

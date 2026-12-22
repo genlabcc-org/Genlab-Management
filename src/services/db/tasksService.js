@@ -2,6 +2,7 @@ import { auth } from '../firebase.js'
 import { supabase } from '../supabase.js'
 import { logActivity } from './activityLogsService.js'
 import { isAnnouncementRow } from './announcementsService.js'
+import { isRoleRow } from './rolesService.js'
 import {
   TABLES,
   assertOk,
@@ -15,7 +16,7 @@ import {
 export function subscribeMyTasks(uid, onData, onError) {
   return subscribeTable(TABLES.tasks, {
     filter: { column: 'owner_uid', value: uid },
-    onData: (rows) => onData(rows.filter((row) => !isAnnouncementRow(row))),
+    onData: (rows) => onData(rows.filter((row) => !isAnnouncementRow(row) && !isRoleRow(row))),
     onError,
   })
 }
@@ -23,7 +24,7 @@ export function subscribeMyTasks(uid, onData, onError) {
 /** All workspace tasks and planner events (used by Tasks & Planner Calendar pages). */
 export function subscribeAllTasks(onData, onError) {
   return subscribeTable(TABLES.tasks, {
-    onData: (rows) => onData(rows.filter((row) => !isAnnouncementRow(row))),
+    onData: (rows) => onData(rows.filter((row) => !isAnnouncementRow(row) && !isRoleRow(row))),
     onError,
   })
 }

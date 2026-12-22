@@ -72,7 +72,8 @@ export const NAV_ITEMS = [
     icon: ShieldCheck,
     children: [
       { id: 'admin-organizations', label: 'Organizations', path: '/organizations' },
-      { id: 'admin-users-role', label: 'Users & Role', path: '/settings' },
+      { id: 'admin-roles', label: 'Roles', path: '/roles' },
+      { id: 'admin-users-role', label: 'Users', path: '/settings' },
       { id: 'admin-audit-log', label: 'Activity Logs', path: '/audit-log' },
     ],
   },

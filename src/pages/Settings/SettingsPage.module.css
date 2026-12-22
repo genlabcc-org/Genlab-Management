@@ -203,7 +203,7 @@
 }
 
 .roleSelect {
-  width: 108px;
+  width: 164px;
 }
 
 .roleSelect > button {
@@ -212,6 +212,122 @@
   border-radius: var(--radius-full);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
+}
+
+.accessSummaryCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.accessSummaryText {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.accessOrgText {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.actionsCol {
+  width: 48px;
+  text-align: right;
+}
+
+.deleteIconBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.deleteIconBtn:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Read-only Role Access modal */
+.inspectBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.inspectMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+}
+
+.inspectItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.inspectLabel {
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-subtle);
+}
+
+.inspectVal {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.inspectNote {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.inspectModules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.inspectGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inspectGroupTitle {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.inspectChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inspectChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
 }
 
 .teamCell {
@@ -268,6 +384,91 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+.orgAccessCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+}
+
+.orgAccessHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.orgAccessLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.scopeTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+}
+
+.scopeTab {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  background: transparent;
+  transition: background var(--transition), color var(--transition);
+}
+
+.scopeTab:hover:not(:disabled) {
+  color: var(--color-ink);
+}
+
+.scopeTabActive,
+.scopeTabActive:hover:not(:disabled) {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.orgChips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orgChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.orgChip:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+
+.orgChipActive,
+.orgChipActive:hover:not(:disabled) {
+  background: var(--color-ink);
+  color: var(--color-white);
 }
 
 .accessName {

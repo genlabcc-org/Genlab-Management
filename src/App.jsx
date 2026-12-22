@@ -21,6 +21,7 @@ import AnnouncementsPage from './pages/Announcements/AnnouncementsPage.jsx'
 import MovementRegisterPage from './pages/Movement/MovementRegisterPage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
 import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
+import RolesPage from './pages/Roles/RolesPage.jsx'
 import ProjectsPage from './pages/Projects/ProjectsPage.jsx'
 import TasksPage from './pages/Tasks/TasksPage.jsx'
 import PlannerPage from './pages/Planner/PlannerPage.jsx'
@@ -102,6 +103,7 @@ function App() {
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/planner" element={<PlannerPage />} />
             <Route path="/organizations" element={<OrganizationsPage />} />
+            <Route path="/roles" element={<RolesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/audit-log" element={<AuditLogPage />} />
           </Route>
