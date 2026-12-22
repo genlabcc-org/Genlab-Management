@@ -5,7 +5,8 @@ drop policy if exists allow_all_users on public.users;
 drop policy if exists read_users on public.users;
 create policy read_users on public.users for select to anon, authenticated using (true);
 revoke all on public.users from public, anon, authenticated;
-grant select on public.users to anon, authenticated, service_role;
+grant select on public.users to anon, authenticated;
+grant select, update on public.users to service_role;
 
 create unique index if not exists users_account_email
   on public.users (lower(trim(data->>'email'))) where trim(data->>'email') <> '';
@@ -27,8 +28,21 @@ create unique index if not exists users_employee_link
   on public.users ((data->>'employeeId')) where data->>'employeeId' is not null;
 
 -- Keep the old manual list as a private backup, outside the access path.
-alter table public.finance_access rename to finance_access_legacy;
-revoke all on public.finance_access_legacy from public, anon, authenticated, service_role;
+do $$
+begin
+  if exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'finance_access'
+  ) then
+    alter table public.finance_access rename to finance_access_legacy;
+  end if;
+  if exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'finance_access_legacy'
+  ) then
+    revoke all on public.finance_access_legacy from public, anon, authenticated, service_role;
+  end if;
+end $$;
 
 create or replace view public.finance_access with (security_invoker = true) as
 select u.id as uid, o.id as organization_id,

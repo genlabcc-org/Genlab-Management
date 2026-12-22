@@ -173,7 +173,7 @@ function RolesPage() {
         await Promise.allSettled(
           assignedUsers.map((u) =>
             updateUserPermissions(
-              { userId: u.id, name: u.name || u.email || 'Admin' },
+              { userId: u.id, name: u.name || u.email || 'Admin', email: u.email || '' },
               draft.permissions,
               {
                 ...orgPayload,

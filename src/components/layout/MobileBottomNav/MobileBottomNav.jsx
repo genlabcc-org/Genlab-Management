@@ -27,7 +27,7 @@ function MobileBottomNav() {
       id: 'tasks',
       label: 'Tasks',
       icon: CheckSquare,
-      path: '/employee-dashboard/tasks',
+      path: '/employee-dashboard/tasks/list',
       end: false,
       badge: unreadCount > 0 ? unreadCount : undefined,
     },

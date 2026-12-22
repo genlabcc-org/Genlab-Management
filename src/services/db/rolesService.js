@@ -12,19 +12,28 @@ import {
 
 export const ROLE_OWNER_UID = '__role__'
 const ROLE_ID_PREFIX = 'role_'
+const USER_ROLE_ID_PREFIX = 'urole_'
 
 export function isRoleRow(row) {
   if (!row) return false
+  const id = String(row.id || '')
   return (
     row.kind === 'role' ||
+    row.kind === 'user-role' ||
     row.owner_uid === ROLE_OWNER_UID ||
     row.ownerUid === ROLE_OWNER_UID ||
-    String(row.id || '').startsWith(ROLE_ID_PREFIX)
+    id.startsWith(ROLE_ID_PREFIX) ||
+    id.startsWith(USER_ROLE_ID_PREFIX)
   )
 }
 
+function isUserRoleRow(row) {
+  if (!row) return false
+  return row.kind === 'user-role' || String(row.id || '').startsWith(USER_ROLE_ID_PREFIX)
+}
+
 function normalizeRole(row) {
-  if (!isRoleRow(row)) return null
+  if (!isRoleRow(row) || isUserRoleRow(row)) return null
   const orgScope = row.organizationScope === 'selected' ? 'selected' : 'all'
   const orgIds = Array.isArray(row.organizationIds)
     ? [...new Set(row.organizationIds.map((v) => String(v || '').trim()).filter(Boolean))]
@@ -151,4 +160,105 @@ export async function deleteRole(id, name = '') {
     target: name || id,
     tone: 'danger',
   })
+}
+
+function normalizeUserRoleAssignment(row) {
+  if (!isUserRoleRow(row)) return null
+  const orgScope = row.organizationScope === 'selected' ? 'selected' : 'all'
+  const orgIds = Array.isArray(row.organizationIds)
+    ? [...new Set(row.organizationIds.map((v) => String(v || '').trim()).filter(Boolean))]
+    : []
+  return {
+    id: row.id,
+    userId: String(row.userId || '').trim(),
+    email: String(row.email || '').trim().toLowerCase(),
+    customRoleId: String(row.customRoleId || '').trim(),
+    customRoleName: String(row.customRoleName || '').trim(),
+    organizationScope: orgScope,
+    organizationIds: orgScope === 'selected' ? orgIds : [],
+    updatedAt: Number(row.updatedAt || 0),
+  }
+}
+
+export function subscribeUserRoleAssignments(onData, onError) {
+  return subscribeTable(TABLES.tasks, {
+    filter: { column: 'owner_uid', value: ROLE_OWNER_UID },
+    onData: (rows) => {
+      onData(rows.map(normalizeUserRoleAssignment).filter(Boolean))
+    },
+    onError,
+  })
+}
+
+export async function saveUserRoleAssignment({
+  userId,
+  email = '',
+  customRoleId = '',
+  customRoleName = '',
+  organizationScope = 'all',
+  organizationIds = [],
+}) {
+  const cleanUserId = String(userId || '').trim()
+  const cleanEmail = String(email || '').trim().toLowerCase()
+  const key = cleanUserId || (cleanEmail ? `admin:${cleanEmail}` : '')
+  if (!key) return
+
+  const cleanRoleId = String(customRoleId || '').trim()
+  const scope = organizationScope === 'selected' ? 'selected' : 'all'
+  const cleanOrgIds =
+    scope === 'selected' && Array.isArray(organizationIds)
+      ? [...new Set(organizationIds.map((v) => String(v || '').trim()).filter(Boolean))]
+      : []
+
+  if (!cleanRoleId && scope !== 'selected') {
+    await clearUserRoleAssignment({ userId: cleanUserId, email: cleanEmail })
+    return
+  }
+
+  const nowIso = new Date().toISOString()
+  const rowId = `${USER_ROLE_ID_PREFIX}${key}`
+  const payload = {
+    kind: 'user-role',
+    ownerUid: ROLE_OWNER_UID,
+    userId: cleanUserId,
+    email: cleanEmail,
+    customRoleId: cleanRoleId,
+    customRoleName: cleanRoleId ? String(customRoleName || '').trim() : '',
+    organizationScope: scope,
+    organizationIds: cleanOrgIds,
+    updatedAt: Date.now(),
+  }
+
+  assertOk(
+    await supabase.from(TABLES.tasks).upsert(
+      {
+        id: rowId,
+        owner_uid: ROLE_OWNER_UID,
+        data: payload,
+        updated_at: nowIso,
+      },
+      { onConflict: 'id' },
+    ),
+  )
+
+  // Clean up any pre-login invited key if userId is now a Firebase UID
+  if (cleanEmail && cleanUserId && cleanUserId !== `admin:${cleanEmail}`) {
+    await supabase.from(TABLES.tasks).delete().eq('id', `${USER_ROLE_ID_PREFIX}admin:${cleanEmail}`)
+  }
+
+  notifyTable(TABLES.tasks)
+}
+
+export async function clearUserRoleAssignment({ userId = '', email = '' } = {}) {
+  const ids = new Set()
+  const cleanUserId = String(userId || '').trim()
+  const cleanEmail = String(email || '').trim().toLowerCase()
+  if (cleanUserId) ids.add(`${USER_ROLE_ID_PREFIX}${cleanUserId}`)
+  if (cleanEmail) ids.add(`${USER_ROLE_ID_PREFIX}admin:${cleanEmail}`)
+  if (ids.size === 0) return
+
+  await Promise.all(
+    [...ids].map((rowId) => supabase.from(TABLES.tasks).delete().eq('id', rowId)),
+  )
+  notifyTable(TABLES.tasks)
 }

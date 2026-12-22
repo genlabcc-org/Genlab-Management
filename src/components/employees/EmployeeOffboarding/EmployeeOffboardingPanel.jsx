@@ -230,6 +230,8 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
                 id="offboard-employee"
                 value={resolvedEmployeeId}
                 placeholder="Select an employee"
+                searchable
+                searchPlaceholder="Search by name, code, or team…"
                 onChange={(e) => {
                   setEmployeeId(e.target.value)
                   if (error) setError('')

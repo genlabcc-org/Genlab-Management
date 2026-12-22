@@ -9,6 +9,7 @@ import { subscribeAllTasks, subscribeMyTasks } from '../services/db/tasksService
 import { subscribeLeaveRequests } from '../services/db/leaveRequestsService.js'
 import { subscribeAllMovements, subscribeEmployeeMovements } from '../services/db/movementService.js'
 import { subscribeUsers } from '../services/db/usersService.js'
+import { subscribeUserRoleAssignments } from '../services/db/rolesService.js'
 import { useSubscription } from './useSubscription.js'
 
 const byNewest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
@@ -96,10 +97,40 @@ export function useEmployeeMovements(employeeId) {
 
 export function useUsers() {
   const { data, loading, error } = useSubscription(subscribeUsers)
-  const users = useMemo(
-    () => [...data].sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0)),
-    [data],
-  )
+  const { data: roleAssignments } = useSubscription(subscribeUserRoleAssignments)
+  const users = useMemo(() => {
+    const byId = new Map()
+    const byEmail = new Map()
+    roleAssignments.forEach((a) => {
+      if (a.userId) byId.set(a.userId, a)
+      if (a.email) {
+        const prev = byEmail.get(a.email)
+        if (!prev || (a.updatedAt || 0) >= (prev.updatedAt || 0)) {
+          byEmail.set(a.email, a)
+        }
+      }
+    })
+    return [...data]
+      .map((u) => {
+        if (u.role !== 'admin') return u
+        const emailKey = String(u.email || '').trim().toLowerCase()
+        const assigned = byId.get(u.id) || (emailKey ? byEmail.get(emailKey) : null)
+        if (!assigned) return u
+        return {
+          ...u,
+          customRoleId: assigned.customRoleId || u.customRoleId || '',
+          customRoleName: assigned.customRoleName || u.customRoleName || '',
+          organizationScope: assigned.organizationScope || u.organizationScope || 'all',
+          organizationIds:
+            assigned.organizationScope === 'selected'
+              ? assigned.organizationIds
+              : u.organizationScope === 'selected'
+                ? u.organizationIds || []
+                : [],
+        }
+      })
+      .sort((a, b) => (b.lastLoginAt || 0) - (a.lastLoginAt || 0))
+  }, [data, roleAssignments])
   return { users, loading, error }
 }
 

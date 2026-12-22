@@ -249,7 +249,7 @@ function SettingsPage() {
         }
         if (resolvedUserId) {
           await updateUserPermissions(
-            { userId: resolvedUserId, name: item.name },
+            { userId: resolvedUserId, name: item.name, email: emailLower },
             [...ALL_PERMISSION_IDS],
             {
               organizationScope: 'all',
@@ -271,7 +271,7 @@ function SettingsPage() {
           throw new Error('This employee needs a valid work email before assigning a role.')
         }
         await updateUserPermissions(
-          { userId: resolvedUserId, name: item.name },
+          { userId: resolvedUserId, name: item.name, email: emailLower },
           roleDoc.permissions || [],
           {
             organizationScope: roleDoc.organizationScope === 'selected' ? 'selected' : 'all',
@@ -328,7 +328,7 @@ function SettingsPage() {
         const roleDoc = roleById[adminForm.roleValue.slice(5)]
         if (roleDoc) {
           await updateUserPermissions(
-            { userId: invitedId, name: cleanName },
+            { userId: invitedId, name: cleanName, email: emailLower },
             roleDoc.permissions || [],
             {
               organizationScope: roleDoc.organizationScope === 'selected' ? 'selected' : 'all',

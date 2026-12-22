@@ -1,5 +1,6 @@
 import { authenticatedPost } from '../authenticatedPost.js'
 import { logActivity } from './activityLogsService.js'
+import { clearUserRoleAssignment, saveUserRoleAssignment } from './rolesService.js'
 import { TABLES, notifyTable, subscribeTable } from './supabaseDb.js'
 
 export function subscribeUsers(onData, onError) {
@@ -45,6 +46,7 @@ export async function addAdminUser({ name, email }) {
 
 export async function deleteAdminUser({ userId, name, email }) {
   await accountRequest({ action: 'delete', id: userId })
+  await clearUserRoleAssignment({ userId, email }).catch(() => {})
   logActivity({
     action: 'Removed admin',
     module: 'Users & Roles',
@@ -56,6 +58,9 @@ export async function deleteAdminUser({ userId, name, email }) {
 
 export async function updateUserRole({ userId, employeeId, name, email }, role) {
   await accountRequest({ action: 'role', id: userId, employeeId, email, role })
+  if (role === 'employee') {
+    await clearUserRoleAssignment({ userId, email }).catch(() => {})
+  }
   logActivity({
     action: 'Changed user role',
     module: 'Users & Roles',
@@ -65,7 +70,7 @@ export async function updateUserRole({ userId, employeeId, name, email }, role) 
 }
 
 export async function updateUserPermissions(
-  { userId, name },
+  { userId, name, email = '' },
   permissions,
   { organizationScope = 'all', organizationIds = [], customRoleId = '', customRoleName = '' } = {},
 ) {
@@ -84,6 +89,14 @@ export async function updateUserPermissions(
     organizationIds: orgIds,
     customRoleId: roleId,
     customRoleName: roleName,
+  })
+  await saveUserRoleAssignment({
+    userId,
+    email,
+    customRoleId: roleId,
+    customRoleName: roleName,
+    organizationScope: scope,
+    organizationIds: orgIds,
   })
   logActivity({
     action: roleName ? 'Assigned role' : 'Updated module access',

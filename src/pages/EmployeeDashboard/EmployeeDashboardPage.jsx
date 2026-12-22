@@ -581,7 +581,7 @@ function EmployeeDashboardPage() {
                           className={styles.taskNoticeItem}
                           onClick={() => {
                             markTaskSeen(task.id)
-                            navigate('/employee-dashboard/tasks')
+                            navigate('/employee-dashboard/tasks/list')
                           }}
                         >
                           <span className={styles.taskNoticeDot} aria-hidden="true" />
@@ -629,7 +629,7 @@ function EmployeeDashboardPage() {
                           : action === 'projects'
                             ? () => navigate('/employee-dashboard/projects')
                             : action === 'tasks'
-                              ? () => navigate('/employee-dashboard/tasks')
+                              ? () => navigate('/employee-dashboard/tasks/list')
                               : action === 'reimbursement'
                                 ? () => navigate('/employee-dashboard/reimbursement')
                                 : showUnderProgress
