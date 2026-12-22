@@ -221,3 +221,20 @@ values (
   array['image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do nothing;
+
+-- Firebase Cloud Messaging (FCM) Web Push tokens (managed strictly via /api/push with service_role)
+create table if not exists public.push_tokens (
+  token text primary key,
+  user_id text not null,
+  email text not null,
+  role text not null default 'employee',
+  employee_id text,
+  user_agent text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_tokens_role_idx on public.push_tokens (role);
+create index if not exists push_tokens_user_id_idx on public.push_tokens (user_id);
+alter table public.push_tokens enable row level security;
+revoke all on public.push_tokens from public, anon, authenticated;
+grant select, insert, update, delete on public.push_tokens to service_role;

@@ -1,4 +1,5 @@
 import { handleEmployeePhoto } from './server/employeePhotoApi.js'
+import { handlePush } from './server/pushApi.js'
 import { handleUsers } from './server/usersApi.js'
 import { handleFinance } from './server/financeApi.js'
 import react from '@vitejs/plugin-react'
@@ -12,6 +13,7 @@ function serverRoutesPlugin(env) {
   const finance = (req, res) => handleFinance(req, res, env)
   const users = (req, res) => handleUsers(req, res, env)
   const employeePhoto = (req, res) => handleEmployeePhoto(req, res, env)
+  const push = (req, res) => handlePush(req, res, env)
   const middleware = createHikvisionMiddleware()
   return {
     name: 'genlab-hikvision-isapi-bridge',
@@ -19,6 +21,7 @@ function serverRoutesPlugin(env) {
       server.middlewares.use('/api/finance', finance)
       server.middlewares.use('/api/users', users)
       server.middlewares.use('/api/employee-photo', employeePhoto)
+      server.middlewares.use('/api/push', push)
       server.middlewares.use(middleware)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
@@ -26,6 +29,7 @@ function serverRoutesPlugin(env) {
       server.middlewares.use('/api/finance', finance)
       server.middlewares.use('/api/users', users)
       server.middlewares.use('/api/employee-photo', employeePhoto)
+      server.middlewares.use('/api/push', push)
       server.middlewares.use(middleware)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },

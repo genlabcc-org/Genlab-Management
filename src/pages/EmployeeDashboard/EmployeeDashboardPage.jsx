@@ -217,7 +217,7 @@ function EmployeeDashboardPage() {
     if (!employee?.id) {
       throw new Error('No employee profile is linked to your account. Contact HR.')
     }
-    await createLeaveRequest(data, employee?.id)
+    await createLeaveRequest(data, employee?.id, employee?.name || user?.name || '')
     await refreshLeaveRequests()
     setApplyLeaveOpen(false)
     setToast('Leave request submitted.')

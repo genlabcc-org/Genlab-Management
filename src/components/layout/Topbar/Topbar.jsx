@@ -6,6 +6,7 @@ import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useProjects } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
+import { usePushNotifications } from '../../../hooks/usePushNotifications.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
 import { formatDate } from '../../../utils/date.js'
 import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
@@ -257,6 +258,7 @@ function Topbar({
   }, [unreadAnnouncements, unreadLeaves, unreadTasks])
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
+  const push = usePushNotifications({ onNavigate: navigate })
   const now = useNow()
   const [notifOpen, setNotifOpen] = useState(false)
   const notifRef = useRef(null)
@@ -460,6 +462,41 @@ function Topbar({
                   </li>
                 ))}
               </ul>
+            )}
+            {push.supported && (
+              <div className={styles.pushFooter}>
+                {push.needsIosInstall ? (
+                  <p className={styles.pushHint}>
+                    On iPhone/iPad, tap Share → Add to Home Screen to enable push alerts.
+                  </p>
+                ) : push.permission === 'denied' ? (
+                  <p className={styles.pushHint}>
+                    Push alerts are blocked in your browser settings.
+                  </p>
+                ) : !push.vapidConfigured ? (
+                  !isEmployeeRole ? (
+                    <p className={styles.pushHint}>
+                      Add VITE_FIREBASE_VAPID_KEY to enable push alerts.
+                    </p>
+                  ) : null
+                ) : (
+                  <div className={styles.pushRow}>
+                    <span className={styles.pushLabel}>
+                      {push.enabled && <span className={styles.pushDotOn} aria-hidden="true" />}
+                      {push.enabled ? 'Push alerts on' : 'Push notifications'}
+                    </span>
+                    <button
+                      type="button"
+                      className={`${styles.pushBtn} ${push.enabled ? styles.pushBtnOff : ''}`}
+                      disabled={push.busy}
+                      onClick={() => (push.enabled ? push.disable() : push.enable())}
+                    >
+                      {push.busy ? 'Saving…' : push.enabled ? 'Turn off' : 'Enable'}
+                    </button>
+                  </div>
+                )}
+                {push.error && <p className={styles.pushError}>{push.error}</p>}
+              </div>
             )}
           </div>
         )}

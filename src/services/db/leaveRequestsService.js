@@ -1,5 +1,6 @@
 import { supabase } from '../supabase.js'
 import { auth } from '../firebase.js'
+import { notifyAdminsLeaveSubmitted } from '../pushNotifications.js'
 import { TABLES, assertOk, notifyTable, subscribeTable } from './supabaseDb.js'
 
 export function normalizeLeaveRequest(row) {
@@ -48,7 +49,7 @@ export async function getMyLeaveRequests() {
   return result.requests.map(normalizeLeaveRequest).filter(Boolean)
 }
 
-export async function createLeaveRequest(values, employeeId) {
+export async function createLeaveRequest(values, employeeId, employeeName = '') {
   const request = {
     id: crypto.randomUUID(),
     created_at: new Date().toISOString(),
@@ -66,6 +67,14 @@ export async function createLeaveRequest(values, employeeId) {
 
   assertOk(await supabase.from(TABLES.leaveRequests).insert(request))
   notifyTable(TABLES.leaveRequests)
+  notifyAdminsLeaveSubmitted({
+    employeeName,
+    leaveType: request.leave_type,
+    leavePeriod: request.leave_period,
+    leaveDate: request.leave_date,
+    endDate: request.end_date || '',
+    reason: request.reason,
+  })
   return request
 }
 
