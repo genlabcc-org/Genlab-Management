@@ -149,6 +149,27 @@
   width: 12%;
 }
 
+.leaveFilterBar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.clearFiltersBtn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--transition), background var(--transition);
+}
+
+.clearFiltersBtn:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
+}
+
 .leaveTable th {
   text-align: left;
   padding: 10px 12px;
@@ -159,6 +180,53 @@
   color: var(--color-text-subtle);
   border-bottom: 1px solid rgba(20, 20, 20, 0.06);
   white-space: nowrap;
+}
+
+.leaveTable th.filterTh {
+  padding: 6px 5px;
+}
+
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+  box-shadow: none;
+}
+
+.thFilterSelect > button:hover,
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.thFilterActive > button {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.leaveTable td.emptyCell {
+  padding: var(--space-8) var(--space-4);
+  border-bottom: none;
 }
 
 .leaveTable td {

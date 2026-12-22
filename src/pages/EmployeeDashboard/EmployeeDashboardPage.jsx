@@ -27,6 +27,7 @@ import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
@@ -75,6 +76,7 @@ function EmployeeDashboardPage() {
   const [employeeLeaveRequests, setEmployeeLeaveRequests] = useState([])
   const [leaveRequestsLoading, setLeaveRequestsLoading] = useState(false)
   const [leaveRequestsError, setLeaveRequestsError] = useState('')
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState('all')
   const [leaveStatusFilter, setLeaveStatusFilter] = useState('all')
   const [applyLeaveOpen, setApplyLeaveOpen] = useState(false)
   const [withdrawingId, setWithdrawingId] = useState('')
@@ -180,27 +182,34 @@ function EmployeeDashboardPage() {
     })
   }, [employeeLeaveRequests])
 
-  const leaveCounts = useMemo(() => {
-    let pending = 0
-    let approved = 0
-    let rejected = 0
-    employeeLeaveRequests.forEach((req) => {
-      if (req.status === 'pending') pending += 1
-      else if (req.status === 'approved' || req.status === 'accepted') approved += 1
-      else if (req.status === 'rejected') rejected += 1
-    })
-    return { all: employeeLeaveRequests.length, pending, approved, rejected }
-  }, [employeeLeaveRequests])
+  const leaveTypeOptions = useMemo(() => {
+    const types = [
+      ...new Set(sortedLeaveRequests.map((r) => String(r.leaveType || '').trim()).filter(Boolean)),
+    ].sort((a, b) => a.localeCompare(b))
+    return [{ value: 'all', label: 'All types' }, ...types.map((t) => ({ value: t, label: t }))]
+  }, [sortedLeaveRequests])
+
+  const leaveStatusOptions = [
+    { value: 'all', label: 'All statuses' },
+    { value: 'pending', label: 'Pending', tone: 'warning' },
+    { value: 'approved', label: 'Approved', tone: 'success' },
+    { value: 'rejected', label: 'Rejected', tone: 'danger' },
+  ]
 
   const visibleLeaveRequests = useMemo(() => {
-    if (leaveStatusFilter === 'all') return sortedLeaveRequests
     return sortedLeaveRequests.filter((req) => {
+      if (leaveTypeFilter !== 'all' && String(req.leaveType || '').trim() !== leaveTypeFilter) {
+        return false
+      }
+      if (leaveStatusFilter === 'all') return true
       if (leaveStatusFilter === 'approved') {
         return req.status === 'approved' || req.status === 'accepted'
       }
       return req.status === leaveStatusFilter
     })
-  }, [sortedLeaveRequests, leaveStatusFilter])
+  }, [sortedLeaveRequests, leaveTypeFilter, leaveStatusFilter])
+
+  const hasLeaveFilters = leaveTypeFilter !== 'all' || leaveStatusFilter !== 'all'
 
   const handleLeaveSave = async (data) => {
     if (!employee?.id) {
@@ -371,44 +380,20 @@ function EmployeeDashboardPage() {
           </TopbarActions>
 
           <section className={styles.leaveCard} aria-label="My leave requests">
-            <div className={styles.leaveToolbar}>
-              <div className={styles.leaveTabs} role="tablist" aria-label="Filter leaves by status">
-                {[
-                  { value: 'all', label: 'All', count: leaveCounts.all },
-                  { value: 'pending', label: 'Pending', count: leaveCounts.pending },
-                  { value: 'approved', label: 'Approved', count: leaveCounts.approved },
-                  { value: 'rejected', label: 'Rejected', count: leaveCounts.rejected },
-                ].map((tab) => (
-                  <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={leaveStatusFilter === tab.value}
-                    className={`${styles.leaveTab} ${
-                      leaveStatusFilter === tab.value ? styles.leaveTabActive : ''
-                    }`}
-                    onClick={() => setLeaveStatusFilter(tab.value)}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count > 0 && (
-                      <span
-                        className={`${styles.leaveTabCount} ${
-                          tab.value === 'pending' && leaveStatusFilter !== 'pending'
-                            ? styles.leaveTabCountAlert
-                            : ''
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                ))}
+            {hasLeaveFilters && (
+              <div className={styles.leaveFilterBar}>
+                <button
+                  type="button"
+                  className={styles.clearFiltersBtn}
+                  onClick={() => {
+                    setLeaveTypeFilter('all')
+                    setLeaveStatusFilter('all')
+                  }}
+                >
+                  Clear filters
+                </button>
               </div>
-              <span className={styles.leaveCountMeta}>
-                {visibleLeaveRequests.length}{' '}
-                {visibleLeaveRequests.length === 1 ? 'request' : 'requests'}
-              </span>
-            </div>
+            )}
 
             {leaveRequestsError && (
               <p className={styles.leaveNoticeError} role="alert">
@@ -418,34 +403,16 @@ function EmployeeDashboardPage() {
 
             {leaveRequestsLoading && sortedLeaveRequests.length === 0 ? (
               <DataStatus loading rows={4} label="Loading leave requests" />
-            ) : visibleLeaveRequests.length === 0 ? (
+            ) : sortedLeaveRequests.length === 0 ? (
               <div className={styles.leaveEmpty}>
                 <EmptyState
                   icon={CalendarDays}
-                  title={
-                    leaveStatusFilter === 'all'
-                      ? 'No leave requests yet'
-                      : `No ${leaveStatusFilter} leave requests`
-                  }
-                  description={
-                    leaveStatusFilter === 'all'
-                      ? 'Submit a leave request to track approvals here.'
-                      : 'Switch tabs to view your other leave requests.'
-                  }
+                  title="No leave requests yet"
+                  description="Submit a leave request to track approvals here."
                   action={
-                    leaveStatusFilter === 'all' ? (
-                      <Button size="sm" icon={Plus} onClick={() => setApplyLeaveOpen(true)}>
-                        Apply leave
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="soft"
-                        size="sm"
-                        onClick={() => setLeaveStatusFilter('all')}
-                      >
-                        Show all
-                      </Button>
-                    )
+                    <Button size="sm" icon={Plus} onClick={() => setApplyLeaveOpen(true)}>
+                      Apply leave
+                    </Button>
                   }
                 />
               </div>
@@ -454,15 +421,44 @@ function EmployeeDashboardPage() {
                 <table className={styles.leaveTable}>
                   <thead>
                     <tr>
-                      <th>Leave</th>
+                      <th className={styles.filterTh}>
+                        <SelectInput
+                          aria-label="Filter by leave type"
+                          value={leaveTypeFilter}
+                          onChange={(e) => setLeaveTypeFilter(e.target.value)}
+                          options={leaveTypeOptions}
+                          triggerLabel={leaveTypeFilter === 'all' ? 'Leave' : undefined}
+                          className={`${styles.thFilterSelect} ${leaveTypeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                        />
+                      </th>
                       <th>Dates</th>
                       <th>Reason</th>
-                      <th>Status</th>
+                      <th className={styles.filterTh}>
+                        <SelectInput
+                          aria-label="Filter by status"
+                          value={leaveStatusFilter}
+                          onChange={(e) => setLeaveStatusFilter(e.target.value)}
+                          options={leaveStatusOptions}
+                          triggerLabel={leaveStatusFilter === 'all' ? 'Status' : undefined}
+                          className={`${styles.thFilterSelect} ${leaveStatusFilter !== 'all' ? styles.thFilterActive : ''}`}
+                        />
+                      </th>
                       <th className={styles.leaveActionsCol} />
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleLeaveRequests.map((request) => {
+                    {visibleLeaveRequests.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className={styles.emptyCell}>
+                          <EmptyState
+                            icon={CalendarDays}
+                            title="No matching leave requests"
+                            description="Try clearing your column filters."
+                          />
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleLeaveRequests.map((request) => {
                       const accepted = ['approved', 'accepted'].includes(request.status)
                       const canWithdraw =
                         request.status === 'pending' ||
@@ -527,7 +523,8 @@ function EmployeeDashboardPage() {
                           </td>
                         </tr>
                       )
-                    })}
+                    })
+                    )}
                   </tbody>
                 </table>
               </div>

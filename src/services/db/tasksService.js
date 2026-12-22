@@ -118,11 +118,15 @@ async function syncProjectCompletion(projectId) {
 export async function createTask(data) {
   const id = crypto.randomUUID()
   const ownerUid = auth.currentUser?.uid || ''
-  const nowIso = new Date().toISOString()
+  const now = Date.now()
+  const nowIso = new Date(now).toISOString()
+  const status = data.status || (data.done ? 'done' : 'todo')
+  const isDone = status === 'done' || Boolean(data.done)
   const task = {
-    done: false,
-    status: data.status || (data.done ? 'done' : 'todo'),
+    done: isDone,
+    status,
     ...data,
+    ...(isDone ? { completedAt: data.completedAt || now } : { completedAt: null }),
     ownerUid,
     ...createdStamp(),
   }
@@ -152,23 +156,34 @@ export async function createTask(data) {
 }
 
 export async function updateTask(id, patch) {
+  const statusTouched = patch.status !== undefined || patch.done !== undefined
   const affectsCompletion =
-    patch.status !== undefined ||
-    patch.done !== undefined ||
+    statusTouched ||
     patch.projectId !== undefined ||
     patch.kind !== undefined
 
-  let prevProjectId = ''
-  if (affectsCompletion && patch.projectId !== undefined) {
+  let existingData = null
+  if (affectsCompletion && (statusTouched || patch.projectId !== undefined)) {
     const { data: existingRow } = await supabase
       .from(TABLES.tasks)
       .select('data')
       .eq('id', id)
       .maybeSingle()
-    prevProjectId = String(existingRow?.data?.projectId || '').trim()
+    existingData = existingRow?.data || null
   }
 
-  const updated = await patchRow(TABLES.tasks, id, patch)
+  const prevProjectId = String(existingData?.projectId || '').trim()
+  let nextPatch = patch
+  if (statusTouched && patch.completedAt === undefined) {
+    const nextDone =
+      patch.status !== undefined ? patch.status === 'done' : Boolean(patch.done)
+    nextPatch = {
+      ...patch,
+      completedAt: nextDone ? existingData?.completedAt || Date.now() : null,
+    }
+  }
+
+  const updated = await patchRow(TABLES.tasks, id, nextPatch)
 
   if (affectsCompletion) {
     const nextProjectId = String(updated?.projectId || '').trim()

@@ -1,26 +1,31 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   CalendarDays,
+  CheckCircle2,
   CheckSquare,
   FolderKanban,
+  Pencil,
   Plus,
+  Trash2,
   Users,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
-import { claimTask, createTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
-import { formatDate, toISODate } from '../../utils/date.js'
+import { claimTask, createTask, deleteTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
+import { formatDate, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   isTaskAssignedToAny,
   isTaskAssignedToEmployee,
+  isTaskCreatedByEmployee,
   resolveTaskAssignees,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
+import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
@@ -55,10 +60,12 @@ const STATUS_LABEL = {
 }
 
 const PRIORITY_OPTIONS = [
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
+  { value: 'High', label: 'High', tone: 'danger' },
+  { value: 'Medium', label: 'Medium', tone: 'warning' },
+  { value: 'Low', label: 'Low', tone: 'info' },
 ]
+
+const PRIORITY_FILTER_OPTIONS = [{ value: 'all', label: 'All priorities' }, ...PRIORITY_OPTIONS]
 
 const priorityTone = (priority) => {
   if (priority === 'High') return 'danger'
@@ -93,16 +100,21 @@ function EmployeeTasksListPage() {
   const today = toISODate()
 
   const [taskScope, setTaskScope] = useState('all') // 'all' | 'mine' | 'unassigned'
+  const [projectFilter, setProjectFilter] = useState('all')
+  const [assigneeFilter, setAssigneeFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [startingId, setStartingId] = useState('')
   const [unassigningId, setUnassigningId] = useState('')
   const [detailTaskId, setDetailTaskId] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingTaskId, setEditingTaskId] = useState('')
   const [form, setForm] = useState(() => emptyTaskForm(today))
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [dropPrompt, setDropPrompt] = useState(null)
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState(null)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
@@ -158,13 +170,17 @@ function EmployeeTasksListPage() {
     })
   }, [projects, me?.id, me?.name])
 
-  const projectOptions = useMemo(
-    () => [
+  const projectOptions = useMemo(() => {
+    const base = [
       { value: '', label: 'No project' },
       ...assignedProjects.map((p) => ({ value: p.id, label: p.name })),
-    ],
-    [assignedProjects],
-  )
+    ]
+    if (form.projectId && !base.some((o) => o.value === form.projectId)) {
+      const currentProj = projectById[form.projectId]
+      if (currentProj) base.push({ value: currentProj.id, label: currentProj.name })
+    }
+    return base
+  }, [assignedProjects, form.projectId, projectById])
 
   const teamTasks = useMemo(() => {
     const myNameKey = String(me?.name || '').trim().toLowerCase()
@@ -196,6 +212,7 @@ function EmployeeTasksListPage() {
           status,
           done: Boolean(item.done || status === 'done'),
           priority: item.priority || 'Medium',
+          projectId: item.projectId || '',
           projectName:
             (item.projectId && projectById[item.projectId]?.name) || item.projectName || '',
           assignees: resolved.members,
@@ -206,10 +223,15 @@ function EmployeeTasksListPage() {
           seenByAssignees: item.seenByAssignees || {},
           isMine,
           isUnassigned: resolved.isUnassigned,
+          createdByMe: isTaskCreatedByEmployee(item, user, me),
           assignedByName: item.assignedByName || '',
           createdByName: item.createdByName || '',
           createdByRole: item.createdByRole || '',
+          createdByEmployeeId: item.createdByEmployeeId || '',
+          ownerUid: item.ownerUid || '',
           createdAt: item.createdAt || 0,
+          completedAt: item.completedAt || null,
+          updatedAt: item.updatedAt || null,
           notes: item.notes || '',
           dropNote: item.dropNote || '',
         }
@@ -218,24 +240,109 @@ function EmployeeTasksListPage() {
     allItems,
     employees,
     me,
+    user,
     myTeamKey,
     projectById,
     teamMemberIds,
     teamMemberNames,
   ])
 
+  const projectFilterOptions = useMemo(() => {
+    const seen = new Map()
+    let hasNone = false
+    teamTasks.forEach((t) => {
+      if (t.projectName) {
+        const key = t.projectId || t.projectName
+        if (!seen.has(key)) seen.set(key, t.projectName)
+      } else {
+        hasNone = true
+      }
+    })
+    return [
+      { value: 'all', label: 'All projects' },
+      ...[...seen.entries()]
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([value, label]) => ({ value, label })),
+      ...(hasNone ? [{ value: '__none__', label: 'No project' }] : []),
+    ]
+  }, [teamTasks])
+
+  const assigneeFilterOptions = useMemo(() => {
+    const seen = new Map()
+    let hasUnassigned = false
+    teamTasks.forEach((t) => {
+      if (t.isUnassigned) {
+        hasUnassigned = true
+      } else {
+        t.assignees.forEach((emp) => {
+          if (emp?.id && !seen.has(emp.id)) {
+            seen.set(emp.id, {
+              value: emp.id,
+              label: me?.id && emp.id === me.id ? `${emp.name} (You)` : emp.name,
+              avatar: emp.photoURL || '',
+              avatarName: emp.name,
+            })
+          }
+        })
+      }
+    })
+    return [
+      { value: 'all', label: 'All assignees' },
+      ...(hasUnassigned ? [{ value: '__unassigned__', label: 'Unassigned' }] : []),
+      ...[...seen.values()].sort((a, b) => a.label.localeCompare(b.label)),
+    ]
+  }, [teamTasks, me?.id])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return teamTasks.filter((t) => {
       if (taskScope === 'mine' && !t.isMine) return false
       if (taskScope === 'unassigned' && !t.isUnassigned) return false
+      if (projectFilter === '__none__' && t.projectName) return false
+      if (
+        projectFilter !== 'all' &&
+        projectFilter !== '__none__' &&
+        (t.projectId || t.projectName) !== projectFilter
+      ) {
+        return false
+      }
+      if (assigneeFilter === '__unassigned__' && !t.isUnassigned) return false
+      if (
+        assigneeFilter !== 'all' &&
+        assigneeFilter !== '__unassigned__' &&
+        !t.assignees.some((emp) => emp.id === assigneeFilter)
+      ) {
+        return false
+      }
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false
       if (statusFilter !== 'all' && t.status !== statusFilter) return false
       if (!q) return true
       return [t.title, t.projectName, t.assigneeName, t.notes, t.dropNote].some((v) =>
         String(v || '').toLowerCase().includes(q),
       )
     })
-  }, [teamTasks, taskScope, statusFilter, query])
+  }, [
+    teamTasks,
+    taskScope,
+    projectFilter,
+    assigneeFilter,
+    priorityFilter,
+    statusFilter,
+    query,
+  ])
+
+  const hasFilters =
+    projectFilter !== 'all' ||
+    assigneeFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    statusFilter !== 'all'
+
+  const clearFilters = () => {
+    setProjectFilter('all')
+    setAssigneeFilter('all')
+    setPriorityFilter('all')
+    setStatusFilter('all')
+  }
 
   const handleToggleDone = async (task) => {
     if (!task.isMine || task.status === 'dropped') return
@@ -330,8 +437,37 @@ function EmployeeTasksListPage() {
     }
   }
 
+  const handleDeleteTask = async () => {
+    if (!confirmDeleteTask) return
+    try {
+      await deleteTask(confirmDeleteTask.id)
+      if (detailTaskId === confirmDeleteTask.id) setDetailTaskId('')
+      setToast(`Deleted task "${confirmDeleteTask.title}".`)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
   const openCreateModal = () => {
+    setEditingTaskId('')
     setForm(emptyTaskForm(today))
+    setFormError('')
+    setCreateOpen(true)
+  }
+
+  const openEditModal = (task) => {
+    if (!task?.createdByMe) return
+    setEditingTaskId(task.id)
+    setForm({
+      title: task.title || '',
+      projectId: task.projectId || '',
+      status: task.status || (task.done ? 'done' : 'todo'),
+      priority: task.priority || 'Medium',
+      dueDate: task.date || '',
+      dueTime: task.time || '',
+      notes: task.notes || '',
+      dropNote: task.dropNote || '',
+    })
     setFormError('')
     setCreateOpen(true)
   }
@@ -356,31 +492,51 @@ function EmployeeTasksListPage() {
     }
     const project = form.projectId ? projectById[form.projectId] : null
     const myName = me?.name || user?.name || ''
-    const payload = {
-      kind: 'task',
-      title: cleanTitle,
-      projectId: form.projectId || '',
-      projectName: project?.name || '',
-      assigneeIds: me?.id ? [me.id] : [],
-      assigneeNames: myName ? [myName] : [],
-      assigneeId: me?.id || '',
-      assigneeName: myName,
-      createdByName: myName,
-      createdByRole: 'employee',
-      status: form.status,
-      done: form.status === 'done',
-      priority: form.priority,
-      dueDate: form.dueDate || '',
-      dueTime: form.dueTime || '',
-      notes: form.notes.trim(),
-      dropNote: form.status === 'dropped' ? cleanDropNote : '',
-    }
 
     setSaving(true)
     try {
-      await createTask(payload)
-      setCreateOpen(false)
-      setToast(`Created task "${cleanTitle}".`)
+      if (editingTaskId) {
+        await updateTask(editingTaskId, {
+          title: cleanTitle,
+          projectId: form.projectId || '',
+          projectName: project?.name || '',
+          status: form.status,
+          done: form.status === 'done',
+          priority: form.priority,
+          dueDate: form.dueDate || '',
+          date: form.dueDate || '',
+          dueTime: form.dueTime || '',
+          notes: form.notes.trim(),
+          dropNote: form.status === 'dropped' ? cleanDropNote : '',
+        })
+        setCreateOpen(false)
+        setEditingTaskId('')
+        setToast(`Updated task "${cleanTitle}".`)
+      } else {
+        const payload = {
+          kind: 'task',
+          title: cleanTitle,
+          projectId: form.projectId || '',
+          projectName: project?.name || '',
+          assigneeIds: me?.id ? [me.id] : [],
+          assigneeNames: myName ? [myName] : [],
+          assigneeId: me?.id || '',
+          assigneeName: myName,
+          createdByName: myName,
+          createdByRole: 'employee',
+          createdByEmployeeId: me?.id || '',
+          status: form.status,
+          done: form.status === 'done',
+          priority: form.priority,
+          dueDate: form.dueDate || '',
+          dueTime: form.dueTime || '',
+          notes: form.notes.trim(),
+          dropNote: form.status === 'dropped' ? cleanDropNote : '',
+        }
+        await createTask(payload)
+        setCreateOpen(false)
+        setToast(`Created task "${cleanTitle}".`)
+      }
     } catch (err) {
       setFormError(dbErrorMessage(err))
     } finally {
@@ -447,34 +603,28 @@ function EmployeeTasksListPage() {
           </div>
 
           <div className={styles.toolbarRight}>
+            {hasFilters && (
+              <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
+                Clear filters
+              </button>
+            )}
             {myTeamLabel && (
               <span className={styles.teamTag}>
                 <Users size={12} />
                 {myTeamLabel}
               </span>
             )}
-            <SelectInput
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              options={STATUS_FILTER_OPTIONS}
-              className={styles.filterSelect}
-            />
           </div>
         </div>
 
         {loading || error ? (
           <DataStatus loading={loading} error={error} rows={5} label="Loading tasks" />
-        ) : filtered.length === 0 ? (
+        ) : teamTasks.length === 0 ? (
           <div className={styles.empty}>
             <EmptyState
               icon={CheckSquare}
-              title={teamTasks.length ? 'No matching tasks' : 'No tasks yet'}
-              description={
-                teamTasks.length
-                  ? 'Try switching tabs or clearing your filter.'
-                  : 'Create a task or check back when tasks are assigned to your team.'
-              }
+              title="No tasks yet"
+              description="Create a task or check back when tasks are assigned to your team."
             />
           </div>
         ) : (
@@ -483,17 +633,73 @@ function EmployeeTasksListPage() {
               <thead>
                 <tr>
                   <th>Task</th>
-                  <th>Project</th>
-                  <th>Assignee</th>
-                  <th>Priority</th>
-                  <th>Status</th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by project"
+                      value={projectFilter}
+                      onChange={(e) => setProjectFilter(e.target.value)}
+                      options={projectFilterOptions}
+                      triggerLabel={projectFilter === 'all' ? 'Project' : undefined}
+                      searchable
+                      searchPlaceholder="Search project…"
+                      className={`${styles.thFilterSelect} ${projectFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by assignee"
+                      value={assigneeFilter}
+                      onChange={(e) => setAssigneeFilter(e.target.value)}
+                      options={assigneeFilterOptions}
+                      triggerLabel={assigneeFilter === 'all' ? 'Assignee' : undefined}
+                      hideTriggerAvatar
+                      searchable
+                      searchPlaceholder="Search assignee…"
+                      className={`${styles.thFilterSelect} ${assigneeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by priority"
+                      value={priorityFilter}
+                      onChange={(e) => setPriorityFilter(e.target.value)}
+                      options={PRIORITY_FILTER_OPTIONS}
+                      triggerLabel={priorityFilter === 'all' ? 'Priority' : undefined}
+                      className={`${styles.thFilterSelect} ${priorityFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by status"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      options={STATUS_FILTER_OPTIONS}
+                      triggerLabel={statusFilter === 'all' ? 'Status' : undefined}
+                      className={`${styles.thFilterSelect} ${statusFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
                   <th>Due date</th>
                   <th className={styles.actionsCol} />
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((t) => {
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={CheckSquare}
+                        title="No matching tasks"
+                        description="Try switching tabs or clearing your column filters."
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((t) => {
                   const isClosed = t.done || t.status === 'dropped'
+                  const isDone = t.done || t.status === 'done'
+                  const completedDate = isDone
+                    ? timestampToISODate(t.completedAt || t.updatedAt)
+                    : ''
                   const isOverdue = Boolean(t.date && t.date < today && !isClosed)
                   const canClaim = t.isUnassigned && me?.id && !isClosed
 
@@ -575,40 +781,76 @@ function EmployeeTasksListPage() {
                         )}
                       </td>
                       <td>
-                        {t.date ? (
-                          <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
-                            <CalendarDays size={12} />
-                            {formatDate(t.date)}
-                          </span>
-                        ) : (
-                          <span className={styles.muted}>—</span>
-                        )}
+                        <div className={styles.dateStack}>
+                          {t.date ? (
+                            <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
+                              <CalendarDays size={12} />
+                              {formatDate(t.date)}
+                            </span>
+                          ) : !completedDate ? (
+                            <span className={styles.muted}>—</span>
+                          ) : null}
+                          {completedDate && (
+                            <span
+                              className={styles.completedDate}
+                              title={`Completed on ${formatDate(completedDate)}`}
+                            >
+                              <CheckCircle2 size={11} />
+                              {formatDate(completedDate)}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className={styles.actionsCol} onClick={(e) => e.stopPropagation()}>
-                        {t.isMine && !isClosed && (
-                          <button
-                            type="button"
-                            className={styles.unassignBtn}
-                            onClick={() => handleUnassignTask(t)}
-                            disabled={unassigningId === t.id}
-                          >
-                            {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
-                          </button>
-                        )}
-                        {canClaim && (
-                          <button
-                            type="button"
-                            className={styles.claimBtn}
-                            onClick={() => handleStartTask(t)}
-                            disabled={startingId === t.id}
-                          >
-                            {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
-                          </button>
-                        )}
+                        <div className={styles.rowActions}>
+                          {t.createdByMe && (
+                            <>
+                              <button
+                                type="button"
+                                className={styles.iconBtn}
+                                onClick={() => openEditModal(t)}
+                                aria-label={`Edit ${t.title}`}
+                                title="Edit task"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                onClick={() => setConfirmDeleteTask(t)}
+                                aria-label={`Delete ${t.title}`}
+                                title="Delete task"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
+                          {t.isMine && !isClosed && (
+                            <button
+                              type="button"
+                              className={styles.unassignBtn}
+                              onClick={() => handleUnassignTask(t)}
+                              disabled={unassigningId === t.id}
+                            >
+                              {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
+                            </button>
+                          )}
+                          {canClaim && (
+                            <button
+                              type="button"
+                              className={styles.claimBtn}
+                              onClick={() => handleStartTask(t)}
+                              disabled={startingId === t.id}
+                            >
+                              {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )
-                })}
+                })
+                )}
               </tbody>
             </table>
           </div>
@@ -618,7 +860,7 @@ function EmployeeTasksListPage() {
       <Modal
         open={createOpen}
         onClose={() => !saving && setCreateOpen(false)}
-        title="New task"
+        title={editingTaskId ? 'Edit task' : 'New task'}
         width={460}
         footer={
           <>
@@ -631,7 +873,7 @@ function EmployeeTasksListPage() {
               Cancel
             </Button>
             <Button type="submit" size="sm" form="emp-list-task-form" disabled={saving}>
-              {saving ? 'Saving…' : 'Create task'}
+              {saving ? 'Saving…' : editingTaskId ? 'Save changes' : 'Create task'}
             </Button>
           </>
         }
@@ -789,6 +1031,7 @@ function EmployeeTasksListPage() {
         assigneeNames={detailTask?.assigneeNames || []}
         currentEmployeeId={me?.id || ''}
         today={today}
+        canEdit={Boolean(detailTask?.createdByMe)}
         canToggleDone={Boolean(detailTask?.isMine)}
         canClaim={Boolean(
           detailTask && detailTask.isUnassigned && me?.id && !detailTask.done && detailTask.status !== 'dropped',
@@ -796,12 +1039,25 @@ function EmployeeTasksListPage() {
         canUnassign={Boolean(
           detailTask && detailTask.isMine && !detailTask.done && detailTask.status !== 'dropped',
         )}
+        onEdit={openEditModal}
+        onDelete={(t) => setConfirmDeleteTask(t)}
         onToggleDone={handleToggleDone}
         onClaim={handleStartTask}
         onUnassign={handleUnassignTask}
         busy={Boolean(
           detailTask && (startingId === detailTask.id || unassigningId === detailTask.id),
         )}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTask)}
+        onClose={() => setConfirmDeleteTask(null)}
+        onConfirm={handleDeleteTask}
+        title="Delete task"
+        message={`Delete "${confirmDeleteTask?.title}"?`}
+        confirmLabel="Delete"
+        variant="danger"
+        icon={Trash2}
       />
 
       <Toast message={toast} onClose={clearToast} />

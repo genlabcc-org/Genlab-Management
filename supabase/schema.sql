@@ -61,13 +61,31 @@ create table if not exists public.organizations (
   updated_at timestamptz not null default now()
 );
 
--- 6c. Activity logs
+-- 6c. Activity logs (7-day rolling retention)
 create table if not exists public.activity_logs (
   id text primary key,
   data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+create index if not exists activity_logs_created_at_idx on public.activity_logs (created_at);
+
+create or replace function public.prune_old_activity_logs()
+returns trigger
+language plpgsql
+as $$
+begin
+  delete from public.activity_logs
+  where created_at < now() - interval '7 days';
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_prune_old_activity_logs on public.activity_logs;
+create trigger trg_prune_old_activity_logs
+  after insert on public.activity_logs
+  for each statement
+  execute function public.prune_old_activity_logs();
 
 -- 7. Services / Product Catalog Items
 create table if not exists public.catalog_items (

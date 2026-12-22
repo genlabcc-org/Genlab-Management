@@ -68,14 +68,20 @@
   color: var(--color-text-muted);
 }
 
-.filterSelect {
-  width: 148px;
+.clearFiltersBtn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--transition), background var(--transition);
 }
 
-.filterSelect > button {
-  height: 34px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
+.clearFiltersBtn:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
 }
 
 .empty {
@@ -94,23 +100,23 @@
 }
 
 .table th:nth-child(1) {
-  width: 26%;
+  width: 24%;
 }
 
 .table th:nth-child(2) {
-  width: 18%;
+  width: 16%;
 }
 
 .table th:nth-child(3) {
-  width: 18%;
+  width: 17%;
 }
 
 .table th:nth-child(4) {
-  width: 82px;
+  width: 108px;
 }
 
 .table th:nth-child(5) {
-  width: 116px;
+  width: 128px;
 }
 
 .table th:nth-child(6) {
@@ -118,7 +124,35 @@
 }
 
 .table th:nth-child(7) {
-  width: 112px;
+  width: 158px;
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.iconBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.iconBtn:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.iconBtnDanger:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
 .table th {
@@ -131,6 +165,53 @@
   color: var(--color-text-subtle);
   border-bottom: 1px solid rgba(20, 20, 20, 0.06);
   white-space: nowrap;
+}
+
+.table th.filterTh {
+  padding: 6px 4px;
+}
+
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+  box-shadow: none;
+}
+
+.thFilterSelect > button:hover,
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.thFilterActive > button {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.table td.emptyCell {
+  padding: var(--space-8) var(--space-4);
+  border-bottom: none;
 }
 
 .table td {
@@ -338,6 +419,12 @@
   color: var(--color-danger);
 }
 
+.dateStack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
 .dueDate {
   display: inline-flex;
   align-items: center;
@@ -345,6 +432,17 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.completedDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-success);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

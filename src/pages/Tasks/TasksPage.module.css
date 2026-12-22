@@ -99,23 +99,23 @@
 }
 
 .table th:nth-child(1) {
-  width: 28%;
+  width: 26%;
 }
 
 .table th:nth-child(2) {
-  width: 18%;
+  width: 17%;
 }
 
 .table th:nth-child(3) {
-  width: 18%;
+  width: 17%;
 }
 
 .table th:nth-child(4) {
-  width: 96px;
+  width: 108px;
 }
 
 .table th:nth-child(5) {
-  width: 120px;
+  width: 128px;
 }
 
 .table th:nth-child(6) {
@@ -384,6 +384,12 @@
   color: var(--color-danger);
 }
 
+.dateStack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
 .dueDate {
   display: inline-flex;
   align-items: center;
@@ -391,6 +397,17 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.completedDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-success);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

@@ -1,5 +1,5 @@
-import { CalendarDays, Check, Clock, FolderKanban } from 'lucide-react'
-import { formatDate, formatTime12h } from '../../../utils/date.js'
+import { CalendarDays, Check, CheckCircle2, Clock, FolderKanban } from 'lucide-react'
+import { formatDate, formatTime12h, timestampToISODate } from '../../../utils/date.js'
 import Avatar from '../Avatar/Avatar.jsx'
 import Badge from '../Badge/Badge.jsx'
 import Button from '../Button/Button.jsx'
@@ -59,7 +59,8 @@ function TaskDetailModal({
   const isOverdue = Boolean(dueDate && today && dueDate < today && !isClosed)
   const priority = task.priority || 'Medium'
   const notes = task.notes || task.description || ''
-  const createdDate = task.createdAt ? new Date(task.createdAt).toISOString().slice(0, 10) : ''
+  const createdDate = timestampToISODate(task.createdAt)
+  const completedDate = isDone ? timestampToISODate(task.completedAt || task.updatedAt) : ''
   const assignedBy = task.assignedByName || ''
   const addedBy = task.createdByName || ''
 
@@ -111,7 +112,7 @@ function TaskDetailModal({
                 Delete
               </button>
             )}
-            {!canEdit && canUnassign && onUnassign && (
+            {canUnassign && onUnassign && (
               <button
                 type="button"
                 className={`${styles.textBtn} ${styles.textBtnDanger}`}
@@ -203,6 +204,16 @@ function TaskDetailModal({
               <span className={styles.muted}>—</span>
             )}
           </div>
+
+          {isDone && completedDate && (
+            <div className={styles.metaItem}>
+              <span className={styles.metaLabel}>Completed on</span>
+              <span className={`${styles.metaValue} ${styles.completedValue}`}>
+                <CheckCircle2 size={12} className={styles.metaIcon} />
+                <span>{formatDate(completedDate)}</span>
+              </span>
+            </div>
+          )}
 
           <div className={`${styles.metaItem} ${styles.metaFull}`}>
             <span className={styles.metaLabel}>

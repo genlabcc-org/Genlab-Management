@@ -255,6 +255,53 @@
   white-space: nowrap;
 }
 
+.table th.filterTh {
+  padding: 6px 5px;
+}
+
+.thFilterSelect {
+  width: auto;
+  max-width: 100%;
+  display: inline-block;
+}
+
+.thFilterSelect > button {
+  height: 28px;
+  padding: 0 7px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+  box-shadow: none;
+}
+
+.thFilterSelect > button:hover,
+.thFilterSelect > button:focus,
+.thFilterSelect > button:focus-visible {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+.thFilterSelect > button > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.thFilterActive > button {
+  background: var(--color-surface-alt);
+  color: var(--color-ink);
+}
+
+.table td.emptyCell {
+  padding: var(--space-8) var(--space-4);
+  border-bottom: none;
+}
+
 .table td {
   padding: 12px;
   border-bottom: 1px solid rgba(20, 20, 20, 0.05);

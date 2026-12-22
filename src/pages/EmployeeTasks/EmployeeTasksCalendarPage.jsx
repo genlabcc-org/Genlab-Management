@@ -1,24 +1,29 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   CalendarDays,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Pencil,
   Plus,
+  Trash2,
   Users,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
-import { claimTask, createTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
-import { formatTime12h, toISODate } from '../../utils/date.js'
+import { claimTask, createTask, deleteTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
+import { formatDate, formatTime12h, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   isTaskAssignedToAny,
   isTaskAssignedToEmployee,
+  isTaskCreatedByEmployee,
   resolveTaskAssignees,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
 import Button from '../../components/common/Button/Button.jsx'
+import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import {
   FormField,
@@ -50,9 +55,9 @@ const STATUS_LABEL = {
 }
 
 const PRIORITY_OPTIONS = [
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
+  { value: 'High', label: 'High', tone: 'danger' },
+  { value: 'Medium', label: 'Medium', tone: 'warning' },
+  { value: 'Low', label: 'Low', tone: 'info' },
 ]
 
 const emptyTaskForm = (dueDate = '') => ({
@@ -128,10 +133,12 @@ function EmployeeTasksCalendarPage() {
   const [startingId, setStartingId] = useState('')
   const [unassigningId, setUnassigningId] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingTaskId, setEditingTaskId] = useState('')
   const [form, setForm] = useState(() => emptyTaskForm(today))
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [dropPrompt, setDropPrompt] = useState(null) // { task, note, error, saving }
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState(null)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
 
@@ -187,13 +194,17 @@ function EmployeeTasksCalendarPage() {
     })
   }, [projects, me?.id, me?.name])
 
-  const projectOptions = useMemo(
-    () => [
+  const projectOptions = useMemo(() => {
+    const base = [
       { value: '', label: 'No project' },
       ...assignedProjects.map((p) => ({ value: p.id, label: p.name })),
-    ],
-    [assignedProjects],
-  )
+    ]
+    if (form.projectId && !base.some((o) => o.value === form.projectId)) {
+      const currentProj = projectById[form.projectId]
+      if (currentProj) base.push({ value: currentProj.id, label: currentProj.name })
+    }
+    return base
+  }, [assignedProjects, form.projectId, projectById])
 
   const teamTasks = useMemo(() => {
     const myNameKey = String(me?.name || '').trim().toLowerCase()
@@ -224,6 +235,7 @@ function EmployeeTasksCalendarPage() {
           status,
           done: Boolean(item.done || status === 'done'),
           priority: item.priority || 'Medium',
+          projectId: item.projectId || '',
           projectName:
             (item.projectId && projectById[item.projectId]?.name) || item.projectName || '',
           assignees: resolved.members,
@@ -234,6 +246,9 @@ function EmployeeTasksCalendarPage() {
           seenByAssignees: item.seenByAssignees || {},
           isMine,
           isUnassigned: resolved.isUnassigned,
+          createdByMe: isTaskCreatedByEmployee(item, user, me),
+          completedAt: item.completedAt || null,
+          updatedAt: item.updatedAt || null,
           notes: item.notes || '',
           dropNote: item.dropNote || '',
         }
@@ -242,6 +257,7 @@ function EmployeeTasksCalendarPage() {
     allItems,
     employees,
     me,
+    user,
     myTeamKey,
     projectById,
     teamMemberIds,
@@ -384,8 +400,36 @@ function EmployeeTasksCalendarPage() {
     }
   }
 
+  const handleDeleteTask = async () => {
+    if (!confirmDeleteTask) return
+    try {
+      await deleteTask(confirmDeleteTask.id)
+      setToast(`Deleted task "${confirmDeleteTask.title}".`)
+    } catch (err) {
+      setToast(errorToast(dbErrorMessage(err)))
+    }
+  }
+
   const openCreateModal = () => {
+    setEditingTaskId('')
     setForm(emptyTaskForm(selectedDate))
+    setFormError('')
+    setCreateOpen(true)
+  }
+
+  const openEditModal = (task) => {
+    if (!task?.createdByMe) return
+    setEditingTaskId(task.id)
+    setForm({
+      title: task.title || '',
+      projectId: task.projectId || '',
+      status: task.status || (task.done ? 'done' : 'todo'),
+      priority: task.priority || 'Medium',
+      dueDate: task.date || '',
+      dueTime: task.time || '',
+      notes: task.notes || '',
+      dropNote: task.dropNote || '',
+    })
     setFormError('')
     setCreateOpen(true)
   }
@@ -410,36 +454,61 @@ function EmployeeTasksCalendarPage() {
     }
     const project = form.projectId ? projectById[form.projectId] : null
     const myName = me?.name || user?.name || ''
-    const payload = {
-      kind: 'task',
-      title: cleanTitle,
-      projectId: form.projectId || '',
-      projectName: project?.name || '',
-      assigneeIds: me?.id ? [me.id] : [],
-      assigneeNames: myName ? [myName] : [],
-      assigneeId: me?.id || '',
-      assigneeName: myName,
-      createdByName: myName,
-      createdByRole: 'employee',
-      status: form.status,
-      done: form.status === 'done',
-      priority: form.priority,
-      dueDate: form.dueDate || '',
-      dueTime: form.dueTime || '',
-      notes: form.notes.trim(),
-      dropNote: form.status === 'dropped' ? cleanDropNote : '',
-    }
 
     setSaving(true)
     try {
-      await createTask(payload)
-      if (form.dueDate) {
-        const d = parseIso(form.dueDate)
-        setSelectedDate(form.dueDate)
-        setCursor({ year: d.getFullYear(), month: d.getMonth() })
+      if (editingTaskId) {
+        await updateTask(editingTaskId, {
+          title: cleanTitle,
+          projectId: form.projectId || '',
+          projectName: project?.name || '',
+          status: form.status,
+          done: form.status === 'done',
+          priority: form.priority,
+          dueDate: form.dueDate || '',
+          date: form.dueDate || '',
+          dueTime: form.dueTime || '',
+          notes: form.notes.trim(),
+          dropNote: form.status === 'dropped' ? cleanDropNote : '',
+        })
+        if (form.dueDate) {
+          const d = parseIso(form.dueDate)
+          setSelectedDate(form.dueDate)
+          setCursor({ year: d.getFullYear(), month: d.getMonth() })
+        }
+        setCreateOpen(false)
+        setEditingTaskId('')
+        setToast(`Updated task "${cleanTitle}".`)
+      } else {
+        const payload = {
+          kind: 'task',
+          title: cleanTitle,
+          projectId: form.projectId || '',
+          projectName: project?.name || '',
+          assigneeIds: me?.id ? [me.id] : [],
+          assigneeNames: myName ? [myName] : [],
+          assigneeId: me?.id || '',
+          assigneeName: myName,
+          createdByName: myName,
+          createdByRole: 'employee',
+          createdByEmployeeId: me?.id || '',
+          status: form.status,
+          done: form.status === 'done',
+          priority: form.priority,
+          dueDate: form.dueDate || '',
+          dueTime: form.dueTime || '',
+          notes: form.notes.trim(),
+          dropNote: form.status === 'dropped' ? cleanDropNote : '',
+        }
+        await createTask(payload)
+        if (form.dueDate) {
+          const d = parseIso(form.dueDate)
+          setSelectedDate(form.dueDate)
+          setCursor({ year: d.getFullYear(), month: d.getMonth() })
+        }
+        setCreateOpen(false)
+        setToast(`Created task "${cleanTitle}".`)
       }
-      setCreateOpen(false)
-      setToast(`Created task "${cleanTitle}".`)
     } catch (err) {
       setFormError(dbErrorMessage(err))
     } finally {
@@ -479,7 +548,9 @@ function EmployeeTasksCalendarPage() {
   }
 
   const renderTaskRow = (t) => {
-    const isClosed = t.done || t.status === 'dropped'
+    const isDone = t.done || t.status === 'done'
+    const isClosed = isDone || t.status === 'dropped'
+    const completedDate = isDone ? timestampToISODate(t.completedAt || t.updatedAt) : ''
     const ownerLabel = t.assigneeDisplay || 'Unassigned'
     const canClaim = t.isUnassigned && me?.id && !isClosed
 
@@ -529,27 +600,63 @@ function EmployeeTasksCalendarPage() {
             </span>
           )}
 
-          {t.isMine && !isClosed && (
-            <button
-              type="button"
-              className={styles.unassignBtn}
-              onClick={() => handleUnassignTask(t)}
-              disabled={unassigningId === t.id}
+          {completedDate && (
+            <span
+              className={styles.completedDate}
+              title={`Completed on ${formatDate(completedDate)}`}
             >
-              {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
-            </button>
+              <CheckCircle2 size={11} />
+              <span>{formatDate(completedDate)}</span>
+            </span>
           )}
 
-          {canClaim && (
-            <button
-              type="button"
-              className={styles.startBtn}
-              onClick={() => handleStartTask(t)}
-              disabled={startingId === t.id}
-            >
-              {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
-            </button>
-          )}
+          <div className={styles.agendaActions}>
+            {t.createdByMe && (
+              <>
+                <button
+                  type="button"
+                  className={styles.editBtn}
+                  onClick={() => openEditModal(t)}
+                  aria-label={`Edit ${t.title}`}
+                  title="Edit task"
+                >
+                  <Pencil size={12} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.deleteBtn}
+                  onClick={() => setConfirmDeleteTask(t)}
+                  aria-label={`Delete ${t.title}`}
+                  title="Delete task"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </>
+            )}
+
+            {t.isMine && !isClosed && (
+              <button
+                type="button"
+                className={styles.unassignBtn}
+                onClick={() => handleUnassignTask(t)}
+                disabled={unassigningId === t.id}
+              >
+                {unassigningId === t.id ? 'Unassigning…' : 'Unassign'}
+              </button>
+            )}
+
+            {canClaim && (
+              <button
+                type="button"
+                className={styles.startBtn}
+                onClick={() => handleStartTask(t)}
+                disabled={startingId === t.id}
+              >
+                {startingId === t.id ? 'Assigning…' : 'Assign to myself'}
+              </button>
+            )}
+          </div>
         </div>
 
         {t.status === 'dropped' && t.dropNote && (
@@ -810,7 +917,7 @@ function EmployeeTasksCalendarPage() {
       <Modal
         open={createOpen}
         onClose={() => !saving && setCreateOpen(false)}
-        title="New task"
+        title={editingTaskId ? 'Edit task' : 'New task'}
         width={460}
         footer={
           <>
@@ -823,7 +930,7 @@ function EmployeeTasksCalendarPage() {
               Cancel
             </Button>
             <Button type="submit" size="sm" form="emp-task-form" disabled={saving}>
-              {saving ? 'Saving…' : 'Create task'}
+              {saving ? 'Saving…' : editingTaskId ? 'Save changes' : 'Create task'}
             </Button>
           </>
         }
@@ -971,6 +1078,17 @@ function EmployeeTasksCalendarPage() {
           {dropPrompt?.error && <p className={styles.formError}>{dropPrompt.error}</p>}
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTask)}
+        onClose={() => setConfirmDeleteTask(null)}
+        onConfirm={handleDeleteTask}
+        title="Delete task"
+        message={`Delete "${confirmDeleteTask?.title}"?`}
+        confirmLabel="Delete"
+        variant="danger"
+        icon={Trash2}
+      />
 
       <Toast message={toast} onClose={clearToast} />
     </div>

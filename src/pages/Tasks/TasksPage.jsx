@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   CalendarDays,
+  CheckCircle2,
   CheckSquare,
   FolderKanban,
   Pencil,
@@ -12,7 +13,7 @@ import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
-import { formatDate, toISODate } from '../../utils/date.js'
+import { formatDate, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   buildTaskAssigneePayload,
@@ -59,9 +60,9 @@ const statusClassKey = (status) => {
 }
 
 const PRIORITY_OPTIONS = [
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
+  { value: 'High', label: 'High', tone: 'danger' },
+  { value: 'Medium', label: 'Medium', tone: 'warning' },
+  { value: 'Low', label: 'Low', tone: 'info' },
 ]
 
 const PRIORITY_FILTER = [{ value: 'all', label: 'All priorities' }, ...PRIORITY_OPTIONS]
@@ -626,6 +627,9 @@ function TasksPage() {
                   const status = resolveStatus(task)
                   const isDone = status === 'done'
                   const isClosed = isDone || status === 'dropped'
+                  const completedDate = isDone
+                    ? timestampToISODate(task.completedAt || task.updatedAt)
+                    : ''
                   const project = task.projectId ? projectById[task.projectId] : null
                   const resolvedAssignees = resolveTaskAssignees(task, employees)
                   const assigneeDisplayName = resolvedAssignees.names.join(', ')
@@ -718,14 +722,25 @@ function TasksPage() {
                         />
                       </td>
                       <td>
-                        {dueDate ? (
-                          <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
-                            <CalendarDays size={12} />
-                            {formatDate(dueDate)}
-                          </span>
-                        ) : (
-                          <span className={styles.muted}>—</span>
-                        )}
+                        <div className={styles.dateStack}>
+                          {dueDate ? (
+                            <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
+                              <CalendarDays size={12} />
+                              {formatDate(dueDate)}
+                            </span>
+                          ) : !completedDate ? (
+                            <span className={styles.muted}>—</span>
+                          ) : null}
+                          {completedDate && (
+                            <span
+                              className={styles.completedDate}
+                              title={`Completed on ${formatDate(completedDate)}`}
+                            >
+                              <CheckCircle2 size={11} />
+                              {formatDate(completedDate)}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className={styles.actionsCol} onClick={(e) => e.stopPropagation()}>
                         <div className={styles.rowActions}>

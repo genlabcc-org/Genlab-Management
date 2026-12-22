@@ -585,13 +585,6 @@ function MovementRegisterPage() {
                 className={styles.filterSelect}
               />
             )}
-            <SelectInput
-              aria-label="Filter by purpose"
-              value={purposeFilter}
-              onChange={(e) => setPurposeFilter(e.target.value)}
-              options={PURPOSE_FILTER_OPTIONS}
-              className={styles.filterSelect}
-            />
             {!isEmployeeRole && organizations.length > 1 && (
               <SelectInput
                 aria-label="Filter by organization"
@@ -604,20 +597,9 @@ function MovementRegisterPage() {
                 className={styles.filterSelect}
               />
             )}
-            {!isEmployeeRole && (
-              <SelectInput
-                aria-label="Filter by employee"
-                value={employeeFilter}
-                onChange={(e) => setEmployeeFilter(e.target.value)}
-                options={employeeFilterOptions}
-                searchable
-                searchPlaceholder="Search employee…"
-                className={styles.filterSelect}
-              />
-            )}
             {hasExtraFilters && (
               <button type="button" className={styles.clearBtn} onClick={clearFilters}>
-                Clear
+                Clear filters
               </button>
             )}
           </div>
@@ -625,17 +607,11 @@ function MovementRegisterPage() {
 
         {loading || error ? (
           <DataStatus loading={loading} error={error} rows={5} label="Loading movement register" />
-        ) : filtered.length === 0 ? (
+        ) : enriched.length === 0 ? (
           <div className={styles.empty}>
             <EmptyState
               icon={ArrowLeftRight}
-              title={
-                scope === 'out'
-                  ? 'Nobody is currently out'
-                  : scope === 'today'
-                    ? 'No movements logged today'
-                    : 'No matching movement entries'
-              }
+              title="No movement entries yet"
               description={
                 isEmployeeRole
                   ? 'Going out for work, client visit, or a break? Log your movement so your team knows.'
@@ -653,9 +629,32 @@ function MovementRegisterPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  {!isEmployeeRole && <th>Employee</th>}
+                  {!isEmployeeRole && (
+                    <th className={styles.filterTh}>
+                      <SelectInput
+                        aria-label="Filter by employee"
+                        value={employeeFilter}
+                        onChange={(e) => setEmployeeFilter(e.target.value)}
+                        options={employeeFilterOptions}
+                        triggerLabel={employeeFilter === 'all' ? 'Employee' : undefined}
+                        hideTriggerAvatar
+                        searchable
+                        searchPlaceholder="Search employee…"
+                        className={`${styles.thFilterSelect} ${employeeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      />
+                    </th>
+                  )}
                   <th>Date</th>
-                  <th>Purpose</th>
+                  <th className={styles.filterTh}>
+                    <SelectInput
+                      aria-label="Filter by purpose"
+                      value={purposeFilter}
+                      onChange={(e) => setPurposeFilter(e.target.value)}
+                      options={PURPOSE_FILTER_OPTIONS}
+                      triggerLabel={purposeFilter === 'all' ? 'Purpose' : undefined}
+                      className={`${styles.thFilterSelect} ${purposeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                    />
+                  </th>
                   <th>Destination &amp; Reason</th>
                   <th>Out</th>
                   <th>Return</th>
@@ -665,7 +664,24 @@ function MovementRegisterPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((m) => (
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={isEmployeeRole ? 8 : 9} className={styles.emptyCell}>
+                      <EmptyState
+                        icon={ArrowLeftRight}
+                        title={
+                          scope === 'out'
+                            ? 'Nobody is currently out'
+                            : scope === 'today'
+                              ? 'No movements logged today'
+                              : 'No matching movement entries'
+                        }
+                        description="Try switching tabs or clearing your filters."
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((m) => (
                   <tr
                     key={m.id}
                     className={`${styles.rowClickable} ${m.status === 'out' ? styles.rowOut : ''}`}
@@ -767,7 +783,8 @@ function MovementRegisterPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                ))
+                )}
               </tbody>
             </table>
           </div>

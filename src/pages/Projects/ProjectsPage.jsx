@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarDays,
   Check,
+  CheckCircle2,
   CheckSquare,
   ChevronDown,
   ChevronRight,
@@ -24,12 +25,13 @@ import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createProject, deleteProject, updateProject } from '../../services/db/projectsService.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
-import { formatDate, toISODate } from '../../utils/date.js'
+import { formatDate, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   buildTaskAssigneePayload,
   buildTaskAssignmentNotificationPatch,
   isTaskAssignedToEmployee,
+  isTaskCreatedByEmployee,
   resolveTaskAssignees,
 } from '../../utils/taskAssignees.js'
 import { errorToast } from '../../utils/toast.js'
@@ -67,7 +69,7 @@ const STATUS_FILTER_OPTIONS = [
 const PRIORITY_OPTIONS = [
   { value: 'High', label: 'High', tone: 'danger' },
   { value: 'Medium', label: 'Medium', tone: 'warning' },
-  { value: 'Low', label: 'Low' },
+  { value: 'Low', label: 'Low', tone: 'info' },
 ]
 const PRIORITY_FILTER_OPTIONS = [
   { value: 'all', label: 'All priorities' },
@@ -1188,7 +1190,7 @@ function ProjectsPage() {
       ...assigneePayload,
       ...notificationPatch,
       ...(isEmployeeRole && !editingTaskId
-        ? { createdByName: myName, createdByRole: 'employee' }
+        ? { createdByName: myName, createdByRole: 'employee', createdByEmployeeId: me?.id || '' }
         : {}),
       status: taskForm.status,
       done: taskForm.status === 'done',
@@ -1550,7 +1552,10 @@ function ProjectsPage() {
                       <th>Priority</th>
                       <th>Status</th>
                       <th>Due date</th>
-                      {!isEmployeeRole && <th className={styles.actionsCol} />}
+                      {(!isEmployeeRole ||
+                        selectedProjectTasks.some((t) => isTaskCreatedByEmployee(t, user, me))) && (
+                        <th className={styles.actionsCol} />
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -1558,7 +1563,14 @@ function ProjectsPage() {
                       const status = resolveTaskStatus(task)
                       const isDone = status === 'done'
                       const isClosed = isDone || status === 'dropped'
+                      const completedDate = isDone
+                        ? timestampToISODate(task.completedAt || task.updatedAt)
+                        : ''
                       const canEditTask = !isEmployeeRole || isTaskAssignedToEmployee(task, me, employees)
+                      const canModifyTask = !isEmployeeRole || isTaskCreatedByEmployee(task, user, me)
+                      const showActionsCol =
+                        !isEmployeeRole ||
+                        selectedProjectTasks.some((t) => isTaskCreatedByEmployee(t, user, me))
                       const resolvedAssignees = resolveTaskAssignees(task, employees)
                       const assigneeDisplayName = resolvedAssignees.names.join(', ')
                       const dueDate = task.dueDate || task.date || ''
@@ -1656,37 +1668,50 @@ function ProjectsPage() {
                             )}
                           </td>
                           <td>
-                            {dueDate ? (
-                              <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
-                                <CalendarDays size={12} />
-                                {formatDate(dueDate)}
-                              </span>
-                            ) : (
-                              <span className={styles.muted}>—</span>
-                            )}
+                            <div className={styles.dateStack}>
+                              {dueDate ? (
+                                <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
+                                  <CalendarDays size={12} />
+                                  {formatDate(dueDate)}
+                                </span>
+                              ) : !completedDate ? (
+                                <span className={styles.muted}>—</span>
+                              ) : null}
+                              {completedDate && (
+                                <span
+                                  className={styles.completedDate}
+                                  title={`Completed on ${formatDate(completedDate)}`}
+                                >
+                                  <CheckCircle2 size={11} />
+                                  {formatDate(completedDate)}
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          {!isEmployeeRole && (
+                          {showActionsCol && (
                             <td className={styles.actionsCol} onClick={(e) => e.stopPropagation()}>
-                              <div className={styles.rowActions}>
-                                <button
-                                  type="button"
-                                  className={styles.iconBtn}
-                                  onClick={() => openEditTask(task)}
-                                  aria-label={`Edit ${task.title}`}
-                                  title="Edit task"
-                                >
-                                  <Pencil size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-                                  onClick={() => setConfirmDeleteTask(task)}
-                                  aria-label={`Delete ${task.title}`}
-                                  title="Delete task"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
+                              {canModifyTask && (
+                                <div className={styles.rowActions}>
+                                  <button
+                                    type="button"
+                                    className={styles.iconBtn}
+                                    onClick={() => openEditTask(task)}
+                                    aria-label={`Edit ${task.title}`}
+                                    title="Edit task"
+                                  >
+                                    <Pencil size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
+                                    onClick={() => setConfirmDeleteTask(task)}
+                                    aria-label={`Delete ${task.title}`}
+                                    title="Delete task"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              )}
                             </td>
                           )}
                         </tr>
@@ -2762,7 +2787,7 @@ function ProjectsPage() {
         assigneeNames={detailTaskAssignees?.names || []}
         currentEmployeeId={me?.id || ''}
         today={today}
-        canEdit={!isEmployeeRole}
+        canEdit={!isEmployeeRole || isTaskCreatedByEmployee(detailTask, user, me)}
         canToggleDone={Boolean(
           detailTask && (!isEmployeeRole || isTaskAssignedToEmployee(detailTask, me, employees)),
         )}

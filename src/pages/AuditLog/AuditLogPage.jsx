@@ -132,7 +132,7 @@ function AuditLogPage() {
             })}
           </div>
           <span className={styles.countMeta}>
-            {filtered.length} {filtered.length === 1 ? 'event' : 'events'}
+            Last 7 days · {filtered.length} {filtered.length === 1 ? 'event' : 'events'}
           </span>
         </div>
 

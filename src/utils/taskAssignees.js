@@ -118,6 +118,22 @@ export function isTaskAssignedToAny(task, idSet, nameSet, employees = []) {
   return false
 }
 
+export function isTaskCreatedByEmployee(task, user, employee) {
+  if (!task || task.createdByRole !== 'employee') return false
+  const uid = String(user?.id || user?.uid || '').trim()
+  const taskUid = String(task.ownerUid || task.createdBy || '').trim()
+  if (uid && taskUid && uid === taskUid) return true
+  if (employee?.id && task.createdByEmployeeId && employee.id === task.createdByEmployeeId) {
+    return true
+  }
+  const creatorName = String(task.createdByName || '').trim().toLowerCase()
+  if (!creatorName) return false
+  const myNames = [employee?.name, user?.name]
+    .map((n) => String(n || '').trim().toLowerCase())
+    .filter(Boolean)
+  return myNames.includes(creatorName)
+}
+
 export function buildTaskAssignmentNotificationPatch(
   existingTask,
   nextAssigneeIds = [],

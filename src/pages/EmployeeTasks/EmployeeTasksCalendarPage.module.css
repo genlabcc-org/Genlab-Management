@@ -636,8 +636,59 @@
   padding-left: 24px;
 }
 
-.unassignBtn {
+.agendaActions {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.completedDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-success);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.editBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  transition: color var(--transition), background var(--transition);
+}
+
+.editBtn:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-alt);
+}
+
+.deleteBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  transition: color var(--transition), background var(--transition);
+}
+
+.deleteBtn:hover {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.unassignBtn {
   padding: 2px 6px;
   border-radius: var(--radius-sm);
   background: transparent;

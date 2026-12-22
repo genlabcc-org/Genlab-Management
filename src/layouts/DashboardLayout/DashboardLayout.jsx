@@ -10,6 +10,8 @@ import Topbar from '../../components/layout/Topbar/Topbar.jsx'
 import { TopbarSlotContext } from '../../components/layout/Topbar/TopbarActions.jsx'
 import styles from './DashboardLayout.module.css'
 
+const SHOW_FLOATING_BOT = false
+
 function DashboardLayout() {
   const { isEmployeeRole } = useAuth()
   const {
@@ -69,7 +71,7 @@ function DashboardLayout() {
         </div>
       </div>
       {isEmployeeRole && <MobileBottomNav />}
-      {isEmployeeRole && <FloatingBot raised />}
+      {SHOW_FLOATING_BOT && isEmployeeRole && <FloatingBot raised />}
       {manualAnnouncement ? (
         <AnnouncementModal
           announcement={manualAnnouncement}

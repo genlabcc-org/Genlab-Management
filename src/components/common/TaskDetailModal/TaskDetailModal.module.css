@@ -120,6 +120,14 @@
   color: var(--color-danger);
 }
 
+.completedValue {
+  color: var(--color-success);
+}
+
+.completedValue .metaIcon {
+  color: var(--color-success);
+}
+
 .muted {
   font-size: var(--font-size-xs);
   color: var(--color-text-subtle);
