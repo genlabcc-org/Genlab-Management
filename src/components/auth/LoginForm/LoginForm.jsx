@@ -21,7 +21,7 @@ function validate({ email, password }) {
 }
 
 function LoginForm() {
-  const { login, loginGoogle, resetPassword } = useAuth()
+  const { login, loginGoogle, resetPassword, redirectError, clearRedirectError } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -50,6 +50,7 @@ function LoginForm() {
     setRoleTab(nextTab)
     setErrors({})
     setFormError('')
+    clearRedirectError()
     setNotice('')
   }
 
@@ -79,11 +80,12 @@ function LoginForm() {
 
   const handleGoogle = async () => {
     setFormError('')
+    clearRedirectError()
     setNotice('')
     setPending('google')
     try {
-      await loginGoogle(values.remember, roleTab)
-      goToApp()
+      const signedInUser = await loginGoogle(values.remember, roleTab)
+      if (signedInUser) goToApp()
     } catch (error) {
       if (!error.silent) setFormError(error.message)
       setPending(null)
@@ -204,7 +206,9 @@ function LoginForm() {
         </button>
       </div>
 
-      {formError && <p className={styles.formError}>{formError}</p>}
+      {(formError || redirectError) && (
+        <p className={styles.formError}>{formError || redirectError}</p>
+      )}
       {notice && <p className={styles.notice}>{notice}</p>}
 
       <button type="submit" className={styles.submit} disabled={busy}>

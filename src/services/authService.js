@@ -5,11 +5,13 @@
 import {
   browserLocalPersistence,
   browserSessionPersistence,
+  getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from 'firebase/auth'
 import { auth, googleProvider } from './firebase.js'
@@ -82,11 +84,54 @@ export function loginWithEmail(email, password, remember = true) {
   })
 }
 
-export function loginWithGoogle(remember = true) {
+const REDIRECT_PORTAL_KEY = 'genlab.auth.redirectPortal'
+
+export function consumeRedirectPortal() {
+  try {
+    const val = localStorage.getItem(REDIRECT_PORTAL_KEY)
+    localStorage.removeItem(REDIRECT_PORTAL_KEY)
+    return val === 'admin' || val === 'employee' ? val : null
+  } catch {
+    return null
+  }
+}
+
+export function loginWithGoogle(remember = true, portal = 'employee') {
   return run(async () => {
-    await setPersistence(auth, persistenceFor(remember))
-    const { user } = await signInWithPopup(auth, googleProvider)
-    return toAppUser(user)
+    const targetPortal = portal === 'admin' ? 'admin' : 'employee'
+    // Keep signInWithPopup synchronous with the user tap when remember=true
+    // (browserLocalPersistence is Firebase Web Auth's default). Awaiting
+    // setPersistence before signInWithPopup breaks transient user activation
+    // on mobile Safari & Home Screen PWAs and causes popups to be blocked.
+    if (!remember) {
+      await setPersistence(auth, browserSessionPersistence)
+    }
+    try {
+      const { user } = await signInWithPopup(auth, googleProvider)
+      return { user: toAppUser(user), redirected: false }
+    } catch (error) {
+      if (
+        error?.code === 'auth/popup-blocked' ||
+        error?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          localStorage.setItem('genlab.auth.role', targetPortal)
+          localStorage.setItem(REDIRECT_PORTAL_KEY, targetPortal)
+        } catch {
+          /* ignore storage errors */
+        }
+        await signInWithRedirect(auth, googleProvider)
+        return { user: null, redirected: true }
+      }
+      throw error
+    }
+  })
+}
+
+export function consumeGoogleRedirectResult() {
+  return run(async () => {
+    const result = await getRedirectResult(auth)
+    return result?.user ? toAppUser(result.user) : null
   })
 }
 

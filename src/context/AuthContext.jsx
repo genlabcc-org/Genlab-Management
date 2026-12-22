@@ -1,6 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  consumeGoogleRedirectResult,
+  consumeRedirectPortal,
   loginWithEmail,
   loginWithGoogle,
   logoutUser,
@@ -36,6 +38,7 @@ export function AuthProvider({ children }) {
   const [permissions, setPermissions] = useState(null)
   const [canAccessAdmin, setCanAccessAdmin] = useState(false)
   const [canAccessEmployee, setCanAccessEmployee] = useState(false)
+  const [redirectError, setRedirectError] = useState('')
   // True until Firebase Auth + Supabase portal access verification complete.
   const [initializing, setInitializing] = useState(true)
   // Prevents subscribeToAuth from racing while login() / loginGoogle() is verifying access.
@@ -43,42 +46,81 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true
-    const unsub = subscribeToAuth(async (nextUser) => {
-      if (!active) return
-      if (authenticatingRef.current) return
+    let unsub = () => {}
 
-      if (!nextUser) {
-        setUser(null)
-        setCanAccessAdmin(false)
-        setCanAccessEmployee(false)
-        setInitializing(false)
-        return
+    const init = async () => {
+      try {
+        const redirectUser = await consumeGoogleRedirectResult()
+        if (!active) return
+        if (redirectUser) {
+          const pendingPortal = consumeRedirectPortal() || readStoredPortal()
+          const check = await verifyPortalAccess(redirectUser, pendingPortal)
+          if (!active) return
+          if (!check.allowed) {
+            await logoutUser().catch(() => {})
+            setUser(null)
+            setCanAccessAdmin(false)
+            setCanAccessEmployee(false)
+            setRedirectError(check.error || 'Access denied.')
+            setInitializing(false)
+          } else {
+            writeStoredPortal(check.portal)
+            setRole(check.portal)
+            setCanAccessAdmin(Boolean(check.canAccessAdmin))
+            setCanAccessEmployee(Boolean(check.canAccessEmployee))
+            setPermissions(check.permissions)
+            setUser(redirectUser)
+            setInitializing(false)
+          }
+        }
+      } catch (err) {
+        if (!active) return
+        consumeRedirectPortal()
+        if (!err?.silent) {
+          setRedirectError(err?.message || 'Google sign-in failed. Please try again.')
+        }
       }
 
-      const storedPortal = readStoredPortal()
-      try {
-        const check = await verifyPortalAccess(nextUser, storedPortal)
+      if (!active) return
+      unsub = subscribeToAuth(async (nextUser) => {
         if (!active) return
-        if (!check.allowed) {
-          await logoutUser().catch(() => {})
+        if (authenticatingRef.current) return
+
+        if (!nextUser) {
           setUser(null)
           setCanAccessAdmin(false)
           setCanAccessEmployee(false)
           setInitializing(false)
           return
         }
-        writeStoredPortal(check.portal)
-        setRole(check.portal)
-        setCanAccessAdmin(Boolean(check.canAccessAdmin))
-        setCanAccessEmployee(Boolean(check.canAccessEmployee))
-        setPermissions(check.permissions)
-        setUser(nextUser)
-      } catch {
-        if (!active) return
-        setUser(null)
-      }
-      if (active) setInitializing(false)
-    })
+
+        const storedPortal = readStoredPortal()
+        try {
+          const check = await verifyPortalAccess(nextUser, storedPortal)
+          if (!active) return
+          if (!check.allowed) {
+            await logoutUser().catch(() => {})
+            setUser(null)
+            setCanAccessAdmin(false)
+            setCanAccessEmployee(false)
+            setInitializing(false)
+            return
+          }
+          writeStoredPortal(check.portal)
+          setRole(check.portal)
+          setCanAccessAdmin(Boolean(check.canAccessAdmin))
+          setCanAccessEmployee(Boolean(check.canAccessEmployee))
+          setPermissions(check.permissions)
+          setUser(nextUser)
+        } catch {
+          if (!active) return
+          setUser(null)
+        }
+        if (active) setInitializing(false)
+      })
+    }
+
+    init()
     return () => {
       active = false
       unsub()
@@ -101,9 +143,15 @@ export function AuthProvider({ children }) {
 
   const completeSignIn = useCallback(async (authFn, portal) => {
     const targetPortal = portal === 'admin' ? 'admin' : 'employee'
+    setRedirectError('')
     authenticatingRef.current = true
     try {
-      const signedInUser = await authFn()
+      const outcome = await authFn()
+      if (outcome && typeof outcome === 'object' && outcome.redirected) {
+        return null
+      }
+      const signedInUser =
+        outcome && typeof outcome === 'object' && 'user' in outcome ? outcome.user : outcome
       const check = await verifyPortalAccess(signedInUser, targetPortal)
       if (!check.allowed) {
         await logoutUser().catch(() => {})
@@ -149,9 +197,11 @@ export function AuthProvider({ children }) {
 
   const loginGoogle = useCallback(
     (remember, portal = 'employee') =>
-      completeSignIn(() => loginWithGoogle(remember), portal),
+      completeSignIn(() => loginWithGoogle(remember, portal), portal),
     [completeSignIn],
   )
+
+  const clearRedirectError = useCallback(() => setRedirectError(''), [])
 
   const logout = useCallback(() => logoutUser(), [])
 
@@ -166,6 +216,8 @@ export function AuthProvider({ children }) {
       canAccessEmployee,
       initializing,
       isAuthenticated: Boolean(user),
+      redirectError,
+      clearRedirectError,
       login,
       loginGoogle,
       logout,
@@ -179,6 +231,8 @@ export function AuthProvider({ children }) {
       canAccessAdmin,
       canAccessEmployee,
       initializing,
+      redirectError,
+      clearRedirectError,
       login,
       loginGoogle,
       logout,

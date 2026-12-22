@@ -5,9 +5,10 @@
     }
   },
   "rewrites": [
+    { "source": "/__/auth/:path*", "destination": "https://genlab-management-1e31a.firebaseapp.com/__/auth/:path*" },
     { "source": "/api/hikvision/webhook", "destination": "/api/hikvision/webhook" },
     { "source": "/api/hikvision/bridge", "destination": "/api/hikvision/bridge" },
     { "source": "/api/hikvision/:action", "destination": "/api/hikvision/bridge?action=:action" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|__/auth/).*)", "destination": "/index.html" }
   ]
 }
