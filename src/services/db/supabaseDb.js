@@ -133,102 +133,272 @@ export async function patchRow(table, id, patch, options = {}) {
     (current) => ({ ...current, ...patch, ...updatedStamp() }),
     options,
   )
-  notifyTable(table)
+  notifyTable(table, { id, data: result.data })
   return result.data
 }
 
-// Local pub/sub so mutations in the current tab immediately refresh all active subscribers
-// without waiting for Realtime round-trips.
-const tableListeners = new Map()
-
-export function notifyTable(table) {
-  const listeners = tableListeners.get(table)
-  if (!listeners) return
-  listeners.forEach((fn) => fn())
-}
+// Shared table subscription stores keyed by table + equality filter.
+// Multiple components listening to the same table share ONE Realtime channel,
+// ONE cached array, and ONE fetch (cutting duplicate egress & re-fetches on navigation).
+const tableStores = new Map()
+const STORE_IDLE_TTL_MS = 60_000
+const VISIBILITY_REFRESH_COOLDOWN_MS = 5 * 60 * 1000
+const TINY_FEED_POLL_MS = 60_000
 
 let channelSeq = 0
 
-/**
- * Live listener for a Supabase table (with optional equality filter).
- * Combines initial fetch + Supabase Realtime postgres_changes + instant local mutation refresh.
- */
-export function subscribeTable(table, { filter, onData, onError } = {}) {
-  let active = true
-  let inFlight = false
-  let pendingRefetch = false
+function storeKey(table, filter) {
+  if (filter?.column && filter.value !== undefined) {
+    return `${table}::${filter.column}=${String(filter.value)}`
+  }
+  return `${table}::all`
+}
 
-  const fetchRows = async () => {
-    if (!active) return
-    if (inFlight) {
-      pendingRefetch = true
+function rowMatchesFilter(rawRow, filter) {
+  if (!filter?.column || filter.value === undefined) return true
+  if (!rawRow) return false
+  return String(rawRow[filter.column] ?? '') === String(filter.value)
+}
+
+function shouldPollFallback(table, filter) {
+  // Only tiny notification feeds need a slow fallback poll; Realtime handles everything else.
+  if (table === TABLES.leaveRequests) return true
+  if (table === TABLES.tasks && filter?.column === 'owner_uid' && filter.value === '__announcement__') {
+    return true
+  }
+  return false
+}
+
+function getOrCreateStore(table, filter) {
+  const key = storeKey(table, filter)
+  const existing = tableStores.get(key)
+  if (existing) {
+    if (existing.cleanupTimer !== null) {
+      window.clearTimeout(existing.cleanupTimer)
+      existing.cleanupTimer = null
+    }
+    return existing
+  }
+
+  const store = {
+    key,
+    table,
+    filter: filter?.column && filter.value !== undefined ? { ...filter } : null,
+    subscribers: new Set(),
+    rows: null,
+    hasLoaded: false,
+    inFlight: false,
+    pendingRefetch: false,
+    lastFetchedAt: 0,
+    cleanupTimer: null,
+    notifyTimer: null,
+    pollTimer: null,
+    channel: null,
+    onVisibility: null,
+  }
+
+  const emitData = () => {
+    const snapshot = store.rows || []
+    store.subscribers.forEach((sub) => {
+      try {
+        sub.onData(snapshot)
+      } catch {
+        /* isolate subscriber errors */
+      }
+    })
+  }
+
+  const emitError = (err) => {
+    store.subscribers.forEach((sub) => {
+      try {
+        sub.onError?.(err)
+      } catch {
+        /* isolate subscriber errors */
+      }
+    })
+  }
+
+  store.fetchRows = async () => {
+    if (store.subscribers.size === 0 && store.cleanupTimer !== null) return
+    if (store.inFlight) {
+      store.pendingRefetch = true
       return
     }
-    inFlight = true
+    store.inFlight = true
     try {
       let query = supabase.from(table).select('*')
-      if (filter?.column && filter.value !== undefined) {
-        query = query.eq(filter.column, filter.value)
+      if (store.filter) {
+        query = query.eq(store.filter.column, store.filter.value)
       }
       const { data, error } = await query
-      if (!active) return
       if (error) {
-        onError?.(error)
+        emitError(error)
       } else {
-        onData((data || []).map(fromRow))
+        store.rows = (data || []).map(fromRow)
+        store.hasLoaded = true
+        store.lastFetchedAt = Date.now()
+        emitData()
       }
     } catch (err) {
-      if (active) onError?.(err)
+      emitError(err)
     } finally {
-      inFlight = false
-      if (pendingRefetch && active) {
-        pendingRefetch = false
-        fetchRows()
+      store.inFlight = false
+      if (store.pendingRefetch && store.subscribers.size > 0) {
+        store.pendingRefetch = false
+        store.fetchRows()
       }
     }
   }
 
-  // Register local mutation listener
-  if (!tableListeners.has(table)) tableListeners.set(table, new Set())
-  tableListeners.get(table).add(fetchRows)
-
-  // Initial load
-  fetchRows()
-
-  // Refresh when returning to the tab (ensures fresh data even if Realtime is disabled)
-  const onFocus = () => fetchRows()
-  const onVisibility = () => {
-    if (document.visibilityState === 'visible') fetchRows()
+  store.scheduleRefetch = () => {
+    if (store.notifyTimer !== null) return
+    store.notifyTimer = window.setTimeout(() => {
+      store.notifyTimer = null
+      if (store.subscribers.size > 0) store.fetchRows()
+    }, 120)
   }
-  window.addEventListener('focus', onFocus)
-  document.addEventListener('visibilitychange', onVisibility)
 
-  // Periodic background refresh for tasks & leave requests so notifications arrive even without Realtime
-  const pollTimer =
-    table === TABLES.tasks || table === TABLES.leaveRequests
-      ? window.setInterval(() => {
-          if (document.visibilityState === 'visible') fetchRows()
-        }, 10_000)
-      : null
+  store.applyLocalPatch = (id, nextData) => {
+    if (!store.hasLoaded || !Array.isArray(store.rows)) return false
+    const idx = store.rows.findIndex((r) => r.id === id)
+    if (idx === -1) return false
+    const updated = { ...store.rows[idx], ...nextData, id }
+    store.rows = [...store.rows.slice(0, idx), updated, ...store.rows.slice(idx + 1)]
+    emitData()
+    return true
+  }
 
-  // Live Realtime updates from other devices / tabs (unfiltered so DELETE & JSONB updates always fire)
+  store.applyRealtimeEvent = (payload) => {
+    if (!store.hasLoaded || !Array.isArray(store.rows)) {
+      store.scheduleRefetch()
+      return
+    }
+    const eventType = payload?.eventType
+    if (eventType === 'DELETE') {
+      const oldId = payload?.old?.id
+      if (!oldId) {
+        store.scheduleRefetch()
+        return
+      }
+      const next = store.rows.filter((r) => r.id !== oldId)
+      if (next.length !== store.rows.length) {
+        store.rows = next
+        emitData()
+      }
+      return
+    }
+
+    if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new?.id) {
+      const matches = rowMatchesFilter(payload.new, store.filter)
+      const mapped = fromRow(payload.new)
+      const idx = store.rows.findIndex((r) => r.id === mapped.id)
+
+      if (!matches) {
+        if (idx !== -1) {
+          store.rows = [...store.rows.slice(0, idx), ...store.rows.slice(idx + 1)]
+          emitData()
+        }
+        return
+      }
+
+      if (idx === -1) {
+        store.rows = [mapped, ...store.rows]
+      } else {
+        store.rows = [...store.rows.slice(0, idx), mapped, ...store.rows.slice(idx + 1)]
+      }
+      emitData()
+      return
+    }
+
+    store.scheduleRefetch()
+  }
+
+  // Refresh when returning to a tab only if data is stale (> 5 min old).
+  store.onVisibility = () => {
+    if (
+      document.visibilityState === 'visible' &&
+      store.subscribers.size > 0 &&
+      Date.now() - store.lastFetchedAt >= VISIBILITY_REFRESH_COOLDOWN_MS
+    ) {
+      store.fetchRows()
+    }
+  }
+  document.addEventListener('visibilitychange', store.onVisibility)
+
+  if (shouldPollFallback(table, store.filter)) {
+    store.pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && store.subscribers.size > 0) {
+        store.fetchRows()
+      }
+    }, TINY_FEED_POLL_MS)
+  }
+
+  // Single Realtime channel per (table, filter) using incremental row deltas.
   channelSeq += 1
-  const channelName = `realtime:${table}:${filter?.column || 'all'}:${filter?.value || 'all'}:${channelSeq}`
+  const channelName = `realtime:${table}:${store.filter?.column || 'all'}:${store.filter?.value || 'all'}:${channelSeq}`
   const pgFilter = { event: '*', schema: 'public', table }
 
-  const channel = supabase
+  store.channel = supabase
     .channel(channelName)
-    .on('postgres_changes', pgFilter, () => {
-      fetchRows()
+    .on('postgres_changes', pgFilter, (payload) => {
+      store.applyRealtimeEvent(payload)
     })
     .subscribe()
 
+  tableStores.set(key, store)
+  return store
+}
+
+function teardownStore(store) {
+  if (store.cleanupTimer !== null) window.clearTimeout(store.cleanupTimer)
+  if (store.notifyTimer !== null) window.clearTimeout(store.notifyTimer)
+  if (store.pollTimer !== null) window.clearInterval(store.pollTimer)
+  if (store.onVisibility) document.removeEventListener('visibilitychange', store.onVisibility)
+  if (store.channel) supabase.removeChannel(store.channel)
+  tableStores.delete(store.key)
+}
+
+export function notifyTable(table, patchedRow = null) {
+  tableStores.forEach((store) => {
+    if (store.table !== table) return
+    if (patchedRow?.id && patchedRow?.data && store.applyLocalPatch(patchedRow.id, patchedRow.data)) {
+      return
+    }
+    if (store.subscribers.size > 0) {
+      store.scheduleRefetch()
+    } else {
+      // Invalidate idle cache so next subscriber fetches fresh rows.
+      store.hasLoaded = false
+      store.rows = null
+    }
+  })
+}
+
+/**
+ * Live listener for a Supabase table (with optional equality filter).
+ * Deduplicates concurrent subscribers, caches across short route transitions,
+ * and patches Realtime events incrementally to minimize Supabase egress.
+ */
+export function subscribeTable(table, { filter, onData, onError } = {}) {
+  const store = getOrCreateStore(table, filter)
+  const sub = { onData, onError }
+  store.subscribers.add(sub)
+
+  if (store.hasLoaded && Array.isArray(store.rows)) {
+    onData(store.rows)
+    if (Date.now() - store.lastFetchedAt >= VISIBILITY_REFRESH_COOLDOWN_MS) {
+      store.fetchRows()
+    }
+  } else {
+    store.fetchRows()
+  }
+
   return () => {
-    active = false
-    if (pollTimer !== null) window.clearInterval(pollTimer)
-    window.removeEventListener('focus', onFocus)
-    document.removeEventListener('visibilitychange', onVisibility)
-    tableListeners.get(table)?.delete(fetchRows)
-    supabase.removeChannel(channel)
+    store.subscribers.delete(sub)
+    if (store.subscribers.size === 0) {
+      store.cleanupTimer = window.setTimeout(() => {
+        if (store.subscribers.size === 0) teardownStore(store)
+      }, STORE_IDLE_TTL_MS)
+    }
   }
 }

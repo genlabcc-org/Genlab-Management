@@ -67,16 +67,18 @@ export async function writePunchToSupabase(punch) {
   }
 
   try {
-    const empRes = await fetch(`${url}/rest/v1/employees?select=id,code,email,device_person_id,data`, {
-      headers,
-    })
+    const empRes = await fetch(
+      `${url}/rest/v1/employees?select=id,code,email,device_person_id,name:data->>name`,
+      { headers },
+    )
     if (!empRes.ok) return failure(`Supabase employees read returned ${empRes.status}`, true)
     const empRows = await empRes.json()
     const employees = (Array.isArray(empRows) ? empRows : []).map((r) => ({
-      ...(r.data || {}),
       id: r.id,
-      code: r.code || r.data?.code || '',
-      devicePersonId: r.device_person_id || r.data?.devicePersonId || '',
+      code: r.code || '',
+      email: r.email || '',
+      name: r.name || '',
+      devicePersonId: r.device_person_id || '',
     }))
 
     const { groups } = groupPunches([punch], (p) => matchPunchToEmployee(p, employees))

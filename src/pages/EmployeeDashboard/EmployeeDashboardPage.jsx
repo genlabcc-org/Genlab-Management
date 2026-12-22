@@ -110,7 +110,9 @@ function EmployeeDashboardPage() {
     if (!showLeaves) return undefined
 
     const initialRefresh = setTimeout(() => refreshLeaveRequests(true), 0)
-    const interval = setInterval(() => refreshLeaveRequests(false), 15000)
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') refreshLeaveRequests(false)
+    }, 60_000)
     const onFocus = () => refreshLeaveRequests(false)
     window.addEventListener('focus', onFocus)
     return () => {
