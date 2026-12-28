@@ -1,14 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { useRoles } from '../../hooks/useRoles.js'
 import { useUsers } from '../../hooks/useCollections.js'
 import { createRole, deleteRole, updateRole } from '../../services/db/rolesService.js'
 import { updateUserPermissions } from '../../services/db/usersService.js'
 import {
-  ACCESS_PRESETS,
   ALL_PERMISSION_IDS,
   MODULE_GROUPS,
   resolvePermissionIds,
@@ -23,6 +22,7 @@ import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import phone from '../../styles/phoneList.module.css'
@@ -42,18 +42,27 @@ function RolesPage() {
   const { users, loading: usersLoading } = useUsers()
 
   const [query, setQuery] = useState('')
-  // The open role is in the address, so the phone's Back button returns to the list.
-  const [openedRole, setOpenedRole] = useOpenedId('edit')
+  // The role being viewed (?view=) or edited (?edit=) is in the address, so the phone's Back button
+  // closes it.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const viewedId = searchParams.get('view') || ''
+  const viewed = viewedId ? roles.find((r) => r.id === viewedId) || null : null
+  const viewRole = (role) => setSearchParams({ view: role.id })
+  const closeView = () => setSearchParams({}, { replace: true })
   const [editorReady, setEditorReady] = useState(false)
-  const editorOpen = editorReady && Boolean(openedRole)
+  const editorOpen = editorReady && searchParams.has('edit')
   const openEditor = (id) => {
     setEditorReady(true)
-    setOpenedRole(id)
+    setOpenModules([])
+    setSearchParams({ edit: id })
   }
   const hideEditor = () => {
     setEditorReady(false)
-    setOpenedRole('')
+    closeView()
   }
+  const [openModules, setOpenModules] = useState([]) // phones: modules unfolded in the editor
+  const toggleModule = (id) =>
+    setOpenModules((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]))
   const [editingId, setEditingId] = useState('')
   const [draft, setDraft] = useState(emptyDraft)
   const [formError, setFormError] = useState('')
@@ -72,6 +81,14 @@ function RolesPage() {
     () => Object.fromEntries(organizations.map((o) => [o.id, o])),
     [organizations],
   )
+
+  const orgLabel = (role) =>
+    role.organizationScope === 'selected'
+      ? (role.organizationIds || [])
+          .map((id) => orgById[id]?.name)
+          .filter(Boolean)
+          .join(', ') || 'No organization selected'
+      : 'All organizations'
 
   const filteredRoles = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -347,48 +364,22 @@ function RolesPage() {
                           onClick={() => toggleOrganization(org.id)}
                           disabled={saving}
                         >
-                          {selected && <Check size={12} aria-hidden="true" />}
+                          {selected && (
+                            <Check size={12} aria-hidden="true" className={styles.orgCheck} />
+                          )}
                           <span>{org.name}</span>
+                          <span
+                            className={`${styles.switch} ${styles.switchSm} ${styles.orgSwitch} ${selected ? styles.switchOn : ''}`}
+                            aria-hidden="true"
+                          >
+                            <span className={styles.switchThumb} />
+                          </span>
                         </button>
                       )
                     })
                   )}
                 </div>
               )}
-            </div>
-
-            <div className={styles.presetRow} role="group" aria-label="Quick permission presets">
-              {ACCESS_PRESETS.map((preset) => {
-                const presetIds = preset.ids()
-                const isActive =
-                  presetIds.length === draft.permissions.length &&
-                  presetIds.every((id) => draftSet.has(id))
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className={`${styles.presetBtn} ${isActive ? styles.presetBtnActive : ''}`}
-                    onClick={() => {
-                      setDraft((prev) => ({ ...prev, permissions: presetIds }))
-                      if (formError) setFormError('')
-                    }}
-                    disabled={saving}
-                  >
-                    {preset.label}
-                  </button>
-                )
-              })}
-              <button
-                type="button"
-                className={`${styles.presetBtn} ${draft.permissions.length === 0 ? styles.presetBtnActive : ''}`}
-                onClick={() => setDraft((prev) => ({ ...prev, permissions: [] }))}
-                disabled={saving}
-              >
-                None
-              </button>
-              <span className={styles.selectedCount}>
-                {draft.permissions.length}/{ALL_PERMISSION_IDS.length} pages selected
-              </span>
             </div>
 
             {formError && <p className={styles.formError}>{formError}</p>}
@@ -400,17 +391,27 @@ function RolesPage() {
               const groupIds = group.items.map((i) => i.id)
               const selectedCount = groupIds.filter((id) => draftSet.has(id)).length
               const allSelected = groupIds.length > 0 && selectedCount === groupIds.length
+              const isOpen = openModules.includes(group.id)
 
               return (
-                <section key={group.id} className={styles.moduleCard}>
+                <section
+                  key={group.id}
+                  className={`${styles.moduleCard} ${isOpen ? styles.moduleOpen : ''}`}
+                >
                   <div className={styles.moduleHead}>
-                    <div className={styles.moduleHeadLeft}>
+                    <button
+                      type="button"
+                      className={styles.moduleHeadLeft}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleModule(group.id)}
+                    >
                       <Icon size={16} className={styles.moduleIcon} />
                       <h3 className={styles.moduleTitle}>{group.label}</h3>
                       <span className={styles.moduleCount}>
                         {selectedCount}/{groupIds.length}
                       </span>
-                    </div>
+                      <ChevronDown size={16} aria-hidden="true" className={styles.moduleChevron} />
+                    </button>
                     <button
                       type="button"
                       role="switch"
@@ -571,7 +572,7 @@ function RolesPage() {
                     <tr
                       key={role.id}
                       className={styles.rowClickable}
-                      onClick={() => openEdit(role)}
+                      onClick={() => viewRole(role)}
                     >
                       <td>
                         <span className={styles.roleName}>{role.name}</span>
@@ -649,15 +650,12 @@ function RolesPage() {
               {filteredRoles.map((role) => {
                 const permSet = new Set(role.permissions)
                 const modules = MODULE_GROUPS.filter((g) => g.items.some((i) => permSet.has(i.id)))
-                const orgNames = (role.organizationIds || [])
-                  .map((id) => orgById[id]?.name)
-                  .filter(Boolean)
                 return (
                   <button
                     key={role.id}
                     type="button"
                     className={phone.row}
-                    onClick={() => openEdit(role)}
+                    onClick={() => viewRole(role)}
                   >
                     <span className={styles.phoneIcon}>
                       <ShieldCheck size={17} />
@@ -665,10 +663,7 @@ function RolesPage() {
                     <span className={phone.main}>
                       <span className={phone.name}>{role.name}</span>
                       <span className={phone.sub}>
-                        {role.organizationScope === 'selected'
-                          ? orgNames.join(', ') || 'No organization selected'
-                          : 'All organizations'}{' '}
-                        · {role.permissions.length}/{ALL_PERMISSION_IDS.length} pages
+                        {orgLabel(role)} · {role.permissions.length}/{ALL_PERMISSION_IDS.length} pages
                       </span>
                       <span className={phone.sub}>
                         {modules.map((g) => g.label).join(', ') || 'No modules'}
@@ -682,6 +677,95 @@ function RolesPage() {
           </div>
         )}
       </section>
+
+      <Modal
+        open={Boolean(viewed)}
+        onClose={closeView}
+        title="Role details"
+        width={460}
+        mobilePage
+        footer={
+          <div className={phone.footer}>
+            <button
+              type="button"
+              className={`${phone.button} ${phone.danger}`}
+              onClick={() => {
+                closeView()
+                setConfirmDelete(viewed)
+              }}
+            >
+              <Trash2 size={15} />
+              Delete
+            </button>
+            <button
+              type="button"
+              className={`${phone.button} ${phone.primary}`}
+              onClick={() => openEdit(viewed)}
+            >
+              <Pencil size={15} />
+              Edit role
+            </button>
+          </div>
+        }
+      >
+        {viewed && (
+          <div className={phone.body}>
+            <div className={`${phone.card} ${phone.top}`}>
+              <span className={`${styles.phoneIcon} ${styles.viewIcon}`}>
+                <ShieldCheck size={18} />
+              </span>
+              <h3 className={phone.title}>{viewed.name}</h3>
+            </div>
+            <dl className={`${phone.card} ${phone.facts}`}>
+              <div>
+                <dt>Organizations</dt>
+                <dd>{orgLabel(viewed)}</dd>
+              </div>
+              <div>
+                <dt>Pages</dt>
+                <dd>
+                  {viewed.permissions.length} of {ALL_PERMISSION_IDS.length}
+                </dd>
+              </div>
+              <div>
+                <dt>People with this role</dt>
+                <dd>
+                  {users
+                    .filter((u) => u.role === 'admin' && u.customRoleId === viewed.id)
+                    .map((u) => u.name || u.email)
+                    .join(', ') || 'No one yet'}
+                </dd>
+              </div>
+            </dl>
+            <div className={`${phone.card} ${styles.viewModules}`}>
+              {viewed.permissions.length === 0 && (
+                <span className={styles.muted}>This role cannot open any page.</span>
+              )}
+              {MODULE_GROUPS.map((group) => {
+                const pages = group.items.filter((page) => viewed.permissions.includes(page.id))
+                if (pages.length === 0) return null
+                return (
+                  <div key={group.id}>
+                    <span className={styles.viewModuleTitle}>
+                      {group.label}
+                      <span className={styles.moduleCount}>
+                        {pages.length}/{group.items.length}
+                      </span>
+                    </span>
+                    <div className={styles.moduleChips}>
+                      {pages.map((page) => (
+                        <span key={page.id} className={styles.moduleChip}>
+                          {page.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

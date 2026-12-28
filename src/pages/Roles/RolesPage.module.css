@@ -231,47 +231,14 @@
   color: var(--color-white);
 }
 
-.presetRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding-top: var(--space-1);
-}
-
-.presetBtn {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-muted);
-  transition: background var(--transition), color var(--transition);
-}
-
-.presetBtn:hover:not(:disabled) {
-  background: var(--color-surface-hover);
-  color: var(--color-ink);
-}
-
-.presetBtnActive,
-.presetBtnActive:hover:not(:disabled) {
-  background: var(--color-ink);
-  color: var(--color-white);
-}
-
-.selectedCount {
-  margin-left: auto;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .formError {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--color-danger);
+}
+
+.orgSwitch.orgSwitch {
+  display: none;
 }
 
 .moduleGrid {
@@ -302,6 +269,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  background: transparent;
+  text-align: left;
+  pointer-events: none;
+}
+
+.moduleChevron {
+  display: none;
 }
 
 .moduleIcon {
@@ -400,11 +374,6 @@
   .moduleGrid {
     grid-template-columns: 1fr;
   }
-
-  .selectedCount {
-    margin-left: 0;
-    width: 100%;
-  }
 }
 
 .phoneIcon {
@@ -416,6 +385,35 @@
   background: var(--color-surface-alt);
   color: var(--color-ink);
   flex-shrink: 0;
+}
+
+.viewIcon {
+  background: var(--color-ink);
+  color: var(--color-white);
+}
+
+.viewModules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.viewModules .moduleChip {
+  background: var(--color-surface);
+}
+
+.viewModuleTitle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: 8px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.viewModuleTitle .moduleCount {
+  font-weight: var(--font-weight-regular);
 }
 
 .phoneBar {
@@ -432,9 +430,67 @@
     padding: var(--space-4);
   }
 
+  .nameFieldWrap {
+    max-width: none;
+  }
+
+  .orgAccessSection {
+    padding-top: var(--space-4);
+  }
+
+  .orgAccessHead {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .orgAccessLabel {
+    font-size: var(--font-size-sm);
+  }
+
   .scopeTabs {
     display: flex;
     width: 100%;
+  }
+
+  /* One organization per line with a switch, like the pages below. */
+  .orgChips {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .orgChip,
+  .orgChip:hover:not(:disabled),
+  .orgChipActive,
+  .orgChipActive:hover:not(:disabled) {
+    justify-content: space-between;
+    gap: var(--space-3);
+    height: auto;
+    min-height: 48px;
+    padding: var(--space-2) 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    text-align: left;
+  }
+
+  .orgChipActive,
+  .orgChipActive:hover:not(:disabled) {
+    color: var(--color-ink);
+  }
+
+  .orgChip + .orgChip {
+    border-top: 1px solid rgba(20, 20, 20, 0.06);
+  }
+
+  .orgCheck {
+    display: none;
+  }
+
+  .orgSwitch.orgSwitch {
+    display: inline-flex;
   }
 
   .scopeTab {
@@ -442,8 +498,48 @@
     height: 34px;
   }
 
-  .moduleItems {
+  /* Modules are folded; tapping a heading shows its pages. */
+  .editorStack,
+  .moduleGrid {
+    gap: var(--space-3);
+  }
+
+  .moduleCard {
     gap: 0;
+    padding-block: var(--space-2);
+  }
+
+  .moduleHead {
+    padding: 0;
+    border: 0;
+  }
+
+  .moduleHeadLeft {
+    flex: 1;
+    min-height: 44px;
+    pointer-events: auto;
+  }
+
+  .moduleChevron {
+    display: block;
+    margin-left: auto;
+    color: var(--color-text-subtle);
+    transition: transform var(--transition);
+  }
+
+  .moduleOpen .moduleChevron {
+    transform: rotate(180deg);
+  }
+
+  .moduleItems {
+    display: none;
+    gap: 0;
+    margin-top: var(--space-1);
+    border-top: 1px solid rgba(20, 20, 20, 0.06);
+  }
+
+  .moduleOpen .moduleItems {
+    display: flex;
   }
 
   .pageRow {

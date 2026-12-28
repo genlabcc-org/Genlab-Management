@@ -17,34 +17,6 @@ export function getGroupItemIds(groupId) {
   return MODULE_GROUPS.find((g) => g.id === groupId)?.items.map((i) => i.id) || []
 }
 
-export const ACCESS_PRESETS = [
-  {
-    id: 'full',
-    label: 'Full access',
-    ids: () => [...ALL_PERMISSION_IDS],
-  },
-  {
-    id: 'people',
-    label: 'People (HRM) only',
-    ids: () => ['home-dashboard', ...getGroupItemIds('people')],
-  },
-  {
-    id: 'finance',
-    label: 'Finance only',
-    ids: () => ['home-dashboard', ...getGroupItemIds('finance')],
-  },
-  {
-    id: 'sales',
-    label: 'Sales & Clients only',
-    ids: () => ['home-dashboard', ...getGroupItemIds('sales-clients')],
-  },
-  {
-    id: 'projects',
-    label: 'Projects only',
-    ids: () => ['home-dashboard', ...getGroupItemIds('projects-work')],
-  },
-]
-
 export const PERMISSIONS_VERSION = 2
 
 /** Filters out permission IDs for removed routes while keeping active permissions intact. */
