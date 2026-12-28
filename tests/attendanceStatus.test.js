@@ -2,9 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   attendanceDayPill,
+  attendanceMonthRange,
   buildLeaveRequestIndex,
   buildMovementIndex,
+  clampMonth,
   resolveAttendanceCell,
+  shiftMonthKey,
 } from '../src/utils/attendanceStatus.js'
 
 const emp = { id: 'emp-1', status: 'Active', joinDate: '2026-12-01' }
@@ -106,4 +109,32 @@ test('leave rows without an employee id are only indexed once the id is attached
   assert.equal(buildLeaveRequestIndex(rows).size, 0)
   const index = buildLeaveRequestIndex(rows.map((row) => ({ ...row, employeeId: emp.id })))
   assert.deepEqual([...index.keys()], ['emp-1_2026-12-21', 'emp-1_2026-12-22'])
+})
+
+test('future days show planned leave and permission without counting them yet', () => {
+  const future = (iso, options) => resolveAttendanceCell(emp, iso, { today, ...options })
+  const approved = future('2027-01-05', { leaveRequest: { status: 'approved', leaveType: 'Sick' } })
+  assert.deepEqual(attendanceDayPill(approved, '2027-01-05'), { label: 'On leave', tone: 'purple' })
+  assert.equal(approved.summaryStatus, null)
+  assert.equal(future('2027-01-05', { leaveRequest: { status: 'pending' } }).label, 'LR')
+  assert.equal(future('2027-01-05', { movement: { purpose: 'Work' } }).label, 'PM')
+  assert.equal(future('2027-01-03', { leaveRequest: { status: 'approved' } }).label, '') // Sunday
+  assert.equal(future('2027-01-05').label, '')
+})
+
+test('calendar months run from joining to now, or to the last planned day', () => {
+  assert.deepEqual(attendanceMonthRange({ joinDate: '2026-09-14' }, today), { min: '2026-09', max: '2026-12' })
+  assert.deepEqual(attendanceMonthRange({ joinDate: '2026-09-14' }, today, ['2027-02-03', '2026-10-01']), {
+    min: '2026-09',
+    max: '2027-02',
+  })
+  assert.deepEqual(attendanceMonthRange({ joinDate: '2027-01-10' }, today), { min: '2027-01', max: '2027-01' })
+  assert.deepEqual(attendanceMonthRange({}, today), { min: '', max: '2026-12' })
+
+  const range = { min: '2026-09', max: '2027-02' }
+  assert.equal(clampMonth('2026-06', range), '2026-09')
+  assert.equal(clampMonth('2027-05', range), '2027-02')
+  assert.equal(clampMonth('2026-12', range), '2026-12')
+  assert.equal(shiftMonthKey('2026-12', 1), '2027-01')
+  assert.equal(shiftMonthKey('2027-01', -1), '2026-12')
 })

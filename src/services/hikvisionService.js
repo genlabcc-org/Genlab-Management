@@ -4,7 +4,7 @@ import { auth } from './firebase.js'
 const DEVICE_CONFIG_KEY = 'genlab.hikvision.config'
 
 /** Days of scans an admin's browser syncs when the app is opened or refreshed. */
-export const RECENT_SYNC_DAYS = 14
+export const RECENT_SYNC_DAYS = 7
 
 const DEFAULT_DEVICE_CONFIG = {
   cloudDomain: '',

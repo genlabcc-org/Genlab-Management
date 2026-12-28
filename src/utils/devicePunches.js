@@ -2,13 +2,15 @@
  * Device scans → attendance records. Pure functions with no browser or Firebase
  * imports, so the web app and the cloud webhook apply exactly the same rules.
  */
-import { ATTENDED, LATE_AFTER } from '../constants/attendance.js'
+import { ATTENDED } from '../constants/attendance.js'
+import { checkInStatus } from './shift.js'
 
 export const DEVICE_SOURCE = 'DS-K1T320EFWX'
 
 /**
  * Groups scans into one entry per employee per day.
  * `findEmployee(punch)` returns the matching employee or null.
+ * Attendance starts on the joining date: earlier scans are ignored.
  */
 export function groupPunches(punches, findEmployee) {
   const groups = new Map()
@@ -19,6 +21,7 @@ export function groupPunches(punches, findEmployee) {
     if (!punch?.date || !punch?.time) return
     const employee = findEmployee(punch)
     if (!employee) return
+    if (employee.joinDate && punch.date < employee.joinDate) return
     matchedPunches += 1
 
     const verifyMode = punch.verifyMode || 'Face'
@@ -41,6 +44,7 @@ export function groupPunches(punches, findEmployee) {
       groups.set(key, {
         date: punch.date,
         employeeId: employee.id,
+        shiftTiming: employee.shiftTiming || '',
         times: [],
         verifyMode,
       })
@@ -69,6 +73,11 @@ export function mergeDevicePunches(existing, group) {
 
   if (record.status && record.source !== DEVICE_SOURCE) {
     if (!ATTENDED.includes(record.status)) return null
+    if (record.checkOutSource === 'shift') {
+      // The saved check-out was still ahead when it was entered: a scan after that is the real one.
+      const real = last(group.times.filter((time) => time > (record.checkOutSetAt || '')))
+      return real > (record.checkIn || '') ? { checkOut: real, checkOutSource: 'device' } : null
+    }
     const deviceOwnsCheckOut =
       record.checkOutSource === 'device' || (!record.checkOut && record.checkOutSource !== 'manual')
     if (!deviceOwnsCheckOut) return null
@@ -83,7 +92,7 @@ export function mergeDevicePunches(existing, group) {
   if (checkOut <= checkIn) checkOut = ''
 
   const status =
-    record.status === 'half-day' ? 'half-day' : checkIn > LATE_AFTER ? 'late' : 'present'
+    record.status === 'half-day' ? 'half-day' : checkInStatus(checkIn, group.shiftTiming)
 
   const unchanged =
     record.status === status &&

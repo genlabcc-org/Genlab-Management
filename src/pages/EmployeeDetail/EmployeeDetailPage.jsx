@@ -34,10 +34,13 @@ import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useEmployeeMovements, useLeaveRequests } from '../../hooks/useCollections.js'
 import {
   attendanceDayPill,
+  attendanceMonthRange,
   buildLeaveRequestIndex,
   buildMovementIndex,
+  clampMonth,
   isSundayISO,
   resolveAttendanceCell,
+  shiftMonthKey,
 } from '../../utils/attendanceStatus.js'
 import {
   deleteEmployeeFromHikvision,
@@ -46,13 +49,14 @@ import {
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { EMPLOYMENT_TYPES, statusTone } from '../../constants/employees.js'
-import { ATTENDANCE_STATUSES, ATTENDED, LATE_AFTER, statusMeta } from '../../constants/attendance.js'
+import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
 import {
   buildEmploymentTransition,
   getEmploymentHistory,
   suggestedNextEmploymentType,
 } from '../../utils/employmentHistory.js'
 import {
+  currentTime,
   formatDate,
   formatDuration,
   formatTime12h,
@@ -60,6 +64,7 @@ import {
   minutesBetween,
   toISODate,
 } from '../../utils/date.js'
+import { manualAttendance, manualTimes } from '../../utils/manualAttendance.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
@@ -158,10 +163,7 @@ function EmployeeDetailPage() {
   const [confirmState, setConfirmState] = useState(null)
   const [syncingTerminal, setSyncingTerminal] = useState(false)
   const [activeTab, setActiveTab] = useState('attendance')
-  const [calendarMonth, setCalendarMonth] = useState(() => {
-    const now = new Date()
-    return { year: now.getFullYear(), month: now.getMonth() }
-  })
+  const [pickedMonth, setPickedMonth] = useState(() => toISODate().slice(0, 7))
   const [selectedCalDate, setSelectedCalDate] = useState(() => toISODate())
   const [manualModal, setManualModal] = useState(null)
   const [manualError, setManualError] = useState('')
@@ -234,8 +236,22 @@ function EmployeeDetailPage() {
     [employee, historyByDate, leaveByEmpDate, movementByEmpDate, today],
   )
 
+  const monthRange = useMemo(() => {
+    const leaveKey = `${employee?.id}_`
+    const leaveDates = [...leaveByEmpDate.keys()]
+      .filter((key) => key.startsWith(leaveKey))
+      .map((key) => key.slice(leaveKey.length))
+    return attendanceMonthRange(employee, today, [
+      ...leaveDates,
+      ...movements.map((mov) => mov.date),
+      ...historyByDate.keys(),
+    ])
+  }, [employee, leaveByEmpDate, movements, historyByDate, today])
+  const calendarMonth = clampMonth(pickedMonth, monthRange)
+
   const calendarCells = useMemo(() => {
-    const { year, month } = calendarMonth
+    const [year, monthNumber] = calendarMonth.split('-').map(Number)
+    const month = monthNumber - 1
     const firstDay = new Date(year, month, 1).getDay()
     const daysInMonth = new Date(year, month + 1, 0).getDate()
     const cells = []
@@ -250,25 +266,14 @@ function EmployeeDetailPage() {
 
   const calendarTitle = useMemo(
     () =>
-      new Date(calendarMonth.year, calendarMonth.month, 1).toLocaleDateString('en-US', {
+      new Date(`${calendarMonth}-01T00:00:00`).toLocaleDateString('en-US', {
         month: 'long',
         year: 'numeric',
       }),
     [calendarMonth],
   )
 
-  const shiftMonth = (delta) => {
-    setCalendarMonth((prev) => {
-      const d = new Date(prev.year, prev.month + delta, 1)
-      return { year: d.getFullYear(), month: d.getMonth() }
-    })
-  }
-
-  const jumpToToday = () => {
-    const now = new Date()
-    setCalendarMonth({ year: now.getFullYear(), month: now.getMonth() })
-    setSelectedCalDate(today)
-  }
+  const shiftMonth = (delta) => setPickedMonth(shiftMonthKey(calendarMonth, delta))
 
   const selectedCalRecord = historyByDate.get(selectedCalDate) || null
   const selectedCalResolved = useMemo(
@@ -283,8 +288,7 @@ function EmployeeDetailPage() {
     setManualError('')
     setManualModal({
       date: targetDate,
-      checkIn: existing?.checkIn || '',
-      checkOut: existing?.checkOut || '',
+      ...manualTimes(existing, employee.shiftTiming),
     })
   }
 
@@ -295,29 +299,26 @@ function EmployeeDetailPage() {
     const targetDate = manualModal.date
     const checkIn = String(manualModal.checkIn || '').trim()
     const checkOut = String(manualModal.checkOut || '').trim()
-
-    if (!checkIn) {
-      setManualError('Please select a check-in time.')
+    const { error, patch } = manualAttendance({
+      date: targetDate,
+      checkIn,
+      checkOut,
+      record: historyByDate.get(targetDate),
+      shiftTiming: employee.shiftTiming,
+      today,
+      now: currentTime(),
+    })
+    if (error) {
+      setManualError(error)
       return
     }
-
-    const status = checkIn > LATE_AFTER ? 'late' : 'present'
-    const existing = historyByDate.get(targetDate)
 
     setSavingManual(true)
     setManualError('')
     try {
-      await saveAttendance(targetDate, employee.id, {
-        status,
-        checkIn,
-        checkOut,
-        ...(checkOut !== (existing?.checkOut || '') ? { checkOutSource: 'manual' } : {}),
-        source: 'manual',
-      })
+      await saveAttendance(targetDate, employee.id, patch)
       setToast(
-        `Saved ${employee.name} on ${formatDate(targetDate)} (${formatTime12h(checkIn)}${
-          checkOut ? ` – ${formatTime12h(checkOut)}` : ''
-        }).`,
+        `Saved ${employee.name} on ${formatDate(targetDate)} (${formatTime12h(checkIn)} – ${formatTime12h(checkOut)}).`,
       )
       setManualModal(null)
     } catch (err) {
@@ -347,9 +348,13 @@ function EmployeeDetailPage() {
     const attendedCount = monthDays.filter((c) => ATTENDED.includes(c.resolved?.summaryStatus)).length
     const presentCount = monthDays.filter((c) => c.resolved?.summaryStatus === 'present').length
     const leaveOrAbsent = monthDays.filter(
-      (c) => c.resolved?.summaryStatus === 'leave' || c.resolved?.summaryStatus === 'absent',
+      (c) =>
+        c.resolved?.summaryStatus === 'leave' ||
+        c.resolved?.summaryStatus === 'absent' ||
+        c.resolved?.label === 'LV',
     ).length
-    const total = attendedCount + leaveOrAbsent
+    // Leave planned for later days is listed, but does not lower the rate yet.
+    const total = monthDays.filter((c) => c.iso <= today && c.resolved?.summaryStatus).length
     const rate = total ? Math.round((attendedCount / total) * 100) : 0
 
     const durations = monthDays.map((c) => c.record?.minutes).filter((m) => m != null)
@@ -363,7 +368,7 @@ function EmployeeDetailPage() {
       leaveOrAbsent,
       totalDuration: formatDuration(totalMinutes),
     }
-  }, [calendarCells])
+  }, [calendarCells, today])
 
   if (employeesLoading || employeesError) {
     return (
@@ -923,6 +928,7 @@ function EmployeeDetailPage() {
                     type="button"
                     className={styles.calNavBtn}
                     onClick={() => shiftMonth(-1)}
+                    disabled={calendarMonth <= monthRange.min}
                     aria-label="Previous month"
                   >
                     <ChevronLeft size={16} />
@@ -932,12 +938,10 @@ function EmployeeDetailPage() {
                     type="button"
                     className={styles.calNavBtn}
                     onClick={() => shiftMonth(1)}
+                    disabled={calendarMonth >= monthRange.max}
                     aria-label="Next month"
                   >
                     <ChevronRight size={16} />
-                  </button>
-                  <button type="button" className={styles.calTodayBtn} onClick={jumpToToday}>
-                    Today
                   </button>
                 </div>
 
@@ -1042,7 +1046,7 @@ function EmployeeDetailPage() {
                       No attendance, leave request, or permission recorded.
                     </span>
                   </div>
-                ) : selectedCalResolved?.summaryStatus === 'leave' ? (
+                ) : selectedCalResolved?.summaryStatus === 'leave' || selectedCalResolved?.label === 'LV' ? (
                   <div className={styles.calSelectedDetails}>
                     <Badge tone="purple">On leave</Badge>
                     <span className={styles.calSelectedEmpty}>{selectedCalResolved.title}</span>
@@ -1273,7 +1277,7 @@ function EmployeeDetailPage() {
           open={Boolean(manualModal)}
           onClose={() => !savingManual && setManualModal(null)}
           title={employee.name}
-          subtitle={formatDate(manualModal.date)}
+          subtitle={[formatDate(manualModal.date), employee.shiftTiming].filter(Boolean).join(' · ')}
           width={380}
           footer={
             <div className={styles.manualFooter}>
@@ -1311,7 +1315,7 @@ function EmployeeDetailPage() {
             className={styles.manualForm}
           >
             <div className={styles.manualRow}>
-              <FormField label="Check in" htmlFor="detail-manual-checkin">
+              <FormField label="Check in" htmlFor="detail-manual-checkin" required>
                 <TextInput
                   id="detail-manual-checkin"
                   type="time"
@@ -1324,15 +1328,15 @@ function EmployeeDetailPage() {
                 />
               </FormField>
 
-              <FormField label="Check out" htmlFor="detail-manual-checkout">
+              <FormField label="Check out" htmlFor="detail-manual-checkout" required>
                 <TextInput
                   id="detail-manual-checkout"
                   type="time"
                   value={manualModal.checkOut}
-                  placeholder="Optional"
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setManualModal((prev) => ({ ...prev, checkOut: e.target.value }))
-                  }
+                    if (manualError) setManualError('')
+                  }}
                   disabled={savingManual}
                 />
               </FormField>

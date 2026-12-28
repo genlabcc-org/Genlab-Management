@@ -110,7 +110,7 @@ export async function savePunches(punches, savedBy) {
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
 
   const rows = await readJson(
-    await fetch(`${url}/rest/v1/employees?select=id,code,device_person_id,name:data->>name`, { headers }),
+    await fetch(`${url}/rest/v1/employees?select=id,code,device_person_id,name:data->>name,joinDate:data->>joinDate,shiftTiming:data->>shiftTiming`, { headers }),
     'employees read',
   )
   const employees = rows.map((row) => ({
@@ -118,6 +118,8 @@ export async function savePunches(punches, savedBy) {
     code: row.code || '',
     name: row.name || '',
     devicePersonId: row.device_person_id || '',
+    joinDate: row.joinDate || '',
+    shiftTiming: row.shiftTiming || '',
   }))
   const { groups } = groupPunches(punches, (punch) => matchPunchToEmployee(punch, employees))
   const days = []
@@ -141,7 +143,7 @@ export async function writePunchToSupabase(punch) {
   if (isOldScan(punch.date)) return { syncedToSupabase: true, skipped: true }
   try {
     const [day] = await savePunches([punch], 'hikvision-webhook')
-    if (!day) return failure('No matching employee found in Supabase', false)
+    if (!day) return failure('No matching employee, or the scan is from before they joined', false)
     return {
       syncedToSupabase: true,
       employeeId: day.employee.id,

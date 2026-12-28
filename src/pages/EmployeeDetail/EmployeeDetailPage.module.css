@@ -635,7 +635,12 @@
   transition: background var(--transition);
 }
 
-.calNavBtn:hover {
+.calNavBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.calNavBtn:hover:not(:disabled) {
   background: var(--color-surface-hover);
 }
 
@@ -645,21 +650,6 @@
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
   color: var(--color-ink);
-}
-
-.calTodayBtn {
-  height: 34px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-  transition: background var(--transition);
-}
-
-.calTodayBtn:hover {
-  background: var(--color-surface-hover);
 }
 
 .calLegend {

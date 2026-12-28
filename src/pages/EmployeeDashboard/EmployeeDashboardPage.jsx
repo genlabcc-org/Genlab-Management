@@ -36,9 +36,12 @@ import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeave
 import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
 import {
   attendanceDayPill,
+  attendanceMonthRange,
   buildLeaveRequestIndex,
   buildMovementIndex,
+  clampMonth,
   resolveAttendanceCell,
+  shiftMonthKey,
 } from '../../utils/attendanceStatus.js'
 import { formatDate, formatDuration, formatTime12h, minutesBetween, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -90,10 +93,7 @@ function EmployeeDashboardPage() {
   const [withdrawingId, setWithdrawingId] = useState('')
   const [confirmWithdraw, setConfirmWithdraw] = useState(null)
   const [selectedDate, setSelectedDate] = useState(toISODate)
-  const [visibleMonth, setVisibleMonth] = useState(() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), 1)
-  })
+  const [pickedMonth, setPickedMonth] = useState(() => toISODate().slice(0, 7))
   const clearToast = useCallback(() => setToast(''), [])
   const showCalendar = pathname === '/employee-dashboard/attendance'
   const showLeaves = pathname === '/employee-dashboard/leaves'
@@ -187,32 +187,42 @@ function EmployeeDashboardPage() {
   const selectedResolved = resolveDay(selectedDate)
   const selectedPill = attendanceDayPill(selectedResolved, selectedDate)
 
-  const calendarDays = useMemo(() => {
-    const firstOfMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1)
-    const daysInMonth = new Date(
-      visibleMonth.getFullYear(),
-      visibleMonth.getMonth() + 1,
-      0,
-    ).getDate()
-    return [
-      ...Array.from({ length: firstOfMonth.getDay() }, () => null),
-      ...Array.from({ length: daysInMonth }, (_, index) =>
-        toISODate(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), index + 1)),
-      ),
-    ]
-  }, [visibleMonth])
+  const monthRange = attendanceMonthRange(employee, todayIso, [
+    ...[...leaveByEmpDate.keys()].map((key) => key.slice(`${employee?.id}_`.length)),
+    ...movements.map((mov) => mov.date),
+    ...attendanceByDate.keys(),
+  ])
+  const calendarMonth = clampMonth(pickedMonth, monthRange)
+  const calendarTitle = new Date(`${calendarMonth}-01T00:00:00`).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  })
+
+  const [calendarYear, calendarMonthNumber] = calendarMonth.split('-').map(Number)
+  const calendarDays = [
+    ...Array.from({ length: new Date(calendarYear, calendarMonthNumber - 1, 1).getDay() }, () => null),
+    ...Array.from({ length: new Date(calendarYear, calendarMonthNumber, 0).getDate() }, (_, index) =>
+      toISODate(new Date(calendarYear, calendarMonthNumber - 1, index + 1)),
+    ),
+  ]
 
   // Totals for the month on screen, counted from the same day statuses the calendar shows.
   const monthCounts = { present: 0, late: 0, 'half-day': 0, leave: 0, absent: 0 }
   let workedMinutes = null
+  // Leave planned for later days is counted as leave, but does not lower the rate yet.
+  let attendedDays = 0
+  let countedDays = 0
   calendarDays.filter(Boolean).forEach((iso) => {
-    const status = resolveDay(iso).summaryStatus
+    const resolved = resolveDay(iso)
+    const status = resolved.summaryStatus || (resolved.label === 'LV' ? 'leave' : null)
     if (status) monthCounts[status] += 1
+    if (status && iso <= todayIso) {
+      countedDays += 1
+      if (ATTENDED.includes(status)) attendedDays += 1
+    }
     const minutes = attendanceByDate.get(iso)?.minutes
     if (minutes != null) workedMinutes = (workedMinutes || 0) + minutes
   })
-  const attendedDays = ATTENDED.reduce((sum, status) => sum + monthCounts[status], 0)
-  const countedDays = attendedDays + monthCounts.leave + monthCounts.absent
   const monthStats = [
     {
       label: 'Attendance rate',
@@ -227,15 +237,12 @@ function EmployeeDashboardPage() {
     { label: 'Absent', value: absencesUnknown ? '—' : monthCounts.absent, tone: 'danger' },
   ]
 
-  const moveMonth = (amount) => {
-    setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + amount, 1))
-  }
+  const moveMonth = (amount) => setPickedMonth(shiftMonthKey(calendarMonth, amount))
 
   const openAttendanceCalendar = () => {
     const today = toISODate()
-    const now = new Date()
     setSelectedDate(today)
-    setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+    setPickedMonth(today.slice(0, 7))
     navigate('/employee-dashboard/attendance')
   }
 
@@ -324,7 +331,7 @@ function EmployeeDashboardPage() {
             <>
               <dl
                 className={styles.monthStats}
-                aria-label={`Attendance totals for ${visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`}
+                aria-label={`Attendance totals for ${calendarTitle}`}
               >
                 {monthStats.map((stat) => (
                   <div key={stat.label} className={styles.monthStat}>
@@ -347,17 +354,19 @@ function EmployeeDashboardPage() {
                     type="button"
                     className={styles.calNavBtn}
                     onClick={() => moveMonth(-1)}
+                    disabled={calendarMonth <= monthRange.min}
                     aria-label="Previous month"
                   >
                     <ChevronLeft size={16} />
                   </button>
                   <h3 className={styles.calMonthTitle}>
-                    {visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                    {calendarTitle}
                   </h3>
                   <button
                     type="button"
                     className={styles.calNavBtn}
                     onClick={() => moveMonth(1)}
+                    disabled={calendarMonth >= monthRange.max}
                     aria-label="Next month"
                   >
                     <ChevronRight size={16} />

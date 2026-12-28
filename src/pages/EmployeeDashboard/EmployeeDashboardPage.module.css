@@ -844,7 +844,12 @@
   transition: background var(--transition);
 }
 
-.calNavBtn:hover {
+.calNavBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.calNavBtn:hover:not(:disabled) {
   background: var(--color-surface-hover);
 }
 

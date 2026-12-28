@@ -31,3 +31,15 @@ test('times typed by a person are never replaced', () => {
   assert.equal(mergeDevicePunches({ status: 'leave', source: 'leave-request' }, scans('09:00')), null)
   assert.notEqual(manual.source, DEVICE_SOURCE)
 })
+
+test('attendance starts on the joining date', () => {
+  const joined = { ...employee, joinDate: '2026-12-10' }
+  const punch = (date) => ({ employeeNo: '1', date, time: '09:00' })
+  const { groups, matchedPunches } = groupPunches(
+    [punch('2026-06-23'), punch('2026-12-09'), punch('2026-12-10'), punch('2026-12-11')],
+    () => joined,
+  )
+  assert.deepEqual(groups.map((group) => group.date), ['2026-12-10', '2026-12-11'])
+  assert.equal(matchedPunches, 2)
+  assert.equal(groupPunches([punch('2026-06-23')], () => ({ ...employee, joinDate: '' })).groups.length, 1)
+})

@@ -9,6 +9,4 @@ export const ATTENDANCE_STATUSES = [
 /** Statuses that count as "in attendance" for the attendance rate. */
 export const ATTENDED = ['present', 'late', 'half-day']
 
-export const LATE_AFTER = '09:15'
-
 export const statusMeta = (id) => ATTENDANCE_STATUSES.find((s) => s.id === id)

@@ -4,14 +4,15 @@ import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
 import { useAllMovements, useLeaveRequests } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
-import { ATTENDED, LATE_AFTER } from '../../constants/attendance.js'
+import { ATTENDED } from '../../constants/attendance.js'
 import {
   buildLeaveRequestIndex,
   buildMovementIndex,
   isSundayISO,
   resolveAttendanceCell,
 } from '../../utils/attendanceStatus.js'
-import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
+import { currentTime, formatDate, formatTime12h, toISODate } from '../../utils/date.js'
+import { manualAttendance, manualTimes } from '../../utils/manualAttendance.js'
 import { downloadCsv } from '../../utils/csv.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
@@ -217,9 +218,9 @@ function AttendancePage() {
     setManualModal({
       employeeId: emp.id,
       employeeName: emp.name,
+      shiftTiming: emp.shiftTiming || '',
       date: targetDate,
-      checkIn: rec?.checkIn || '',
-      checkOut: rec?.checkOut || '',
+      ...manualTimes(rec, emp.shiftTiming),
     })
   }
 
@@ -227,32 +228,29 @@ function AttendancePage() {
     e.preventDefault()
     if (!manualModal) return
 
-    const { employeeId, employeeName, date: targetDate } = manualModal
+    const { employeeId, employeeName, shiftTiming, date: targetDate } = manualModal
     const checkIn = String(manualModal.checkIn || '').trim()
     const checkOut = String(manualModal.checkOut || '').trim()
-
-    if (!checkIn) {
-      setManualError('Please select a check-in time.')
+    const { error, patch } = manualAttendance({
+      date: targetDate,
+      checkIn,
+      checkOut,
+      record: recordByEmpDate.get(`${employeeId}_${targetDate}`),
+      shiftTiming: shiftTiming,
+      today,
+      now: currentTime(),
+    })
+    if (error) {
+      setManualError(error)
       return
     }
-
-    const status = checkIn > LATE_AFTER ? 'late' : 'present'
-    const existing = recordByEmpDate.get(`${employeeId}_${targetDate}`)
 
     setSavingManual(true)
     setManualError('')
     try {
-      await saveAttendance(targetDate, employeeId, {
-        status,
-        checkIn,
-        checkOut,
-        ...(checkOut !== (existing?.checkOut || '') ? { checkOutSource: 'manual' } : {}),
-        source: 'manual',
-      })
+      await saveAttendance(targetDate, employeeId, patch)
       setToast(
-        `Saved ${employeeName} on ${formatDate(targetDate)} (${formatTime12h(checkIn)}${
-          checkOut ? ` – ${formatTime12h(checkOut)}` : ''
-        }).`,
+        `Saved ${employeeName} on ${formatDate(targetDate)} (${formatTime12h(checkIn)} – ${formatTime12h(checkOut)}).`,
       )
       setManualModal(null)
     } catch (err) {
@@ -433,7 +431,7 @@ function AttendancePage() {
           open={Boolean(manualModal)}
           onClose={() => !savingManual && setManualModal(null)}
           title={manualModal.employeeName}
-          subtitle={formatDate(manualModal.date)}
+          subtitle={[formatDate(manualModal.date), manualModal.shiftTiming].filter(Boolean).join(' · ')}
           width={380}
           footer={
             <div className={styles.manualFooter}>
@@ -466,7 +464,7 @@ function AttendancePage() {
             className={styles.timeForm}
           >
             <div className={styles.manualRow}>
-              <FormField label="Check in" htmlFor="manual-checkin">
+              <FormField label="Check in" htmlFor="manual-checkin" required>
                 <TextInput
                   id="manual-checkin"
                   type="time"
@@ -479,15 +477,15 @@ function AttendancePage() {
                 />
               </FormField>
 
-              <FormField label="Check out" htmlFor="manual-checkout">
+              <FormField label="Check out" htmlFor="manual-checkout" required>
                 <TextInput
                   id="manual-checkout"
                   type="time"
                   value={manualModal.checkOut}
-                  placeholder="Optional"
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setManualModal((prev) => ({ ...prev, checkOut: e.target.value }))
-                  }
+                    if (manualError) setManualError('')
+                  }}
                   disabled={savingManual}
                 />
               </FormField>
