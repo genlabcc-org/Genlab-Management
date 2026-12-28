@@ -97,7 +97,7 @@ export async function authenticateRequest(req, env) {
     )
   }
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-  return { db, user, claims }
+  return { db, user: { ...user, tokenRole: claims?.role || '' }, claims }
 }
 
 export async function handleAuthenticatedRequest(req, res, env, handler) {

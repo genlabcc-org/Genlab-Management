@@ -1,4 +1,5 @@
 import { handleAuthenticatedRequest } from './authenticatedRequest.js'
+import { ensureDatabaseRole } from './databaseRole.js'
 import { check, FinanceError } from './financeRules.js'
 import { ALL_PERMISSION_IDS, PERMISSIONS_VERSION } from '../src/constants/permissions.js'
 import { isValidEmail } from '../src/utils/validators.js'
@@ -179,5 +180,13 @@ export async function usersRequest(db, user, body, verifiedGmail = false) {
 }
 
 export function handleUsers(req, res, env = process.env) {
-  return handleAuthenticatedRequest(req, res, env, usersRequest)
+  return handleAuthenticatedRequest(req, res, env, async (db, user, body, verifiedGmail) => {
+    const result = await usersRequest(db, user, body, verifiedGmail)
+    if (body?.action !== 'login' || !result?.allowed) return result
+    const refreshToken = await ensureDatabaseRole(user, env).catch((error) => {
+      console.error('[users] database role not set:', error.message)
+      return false
+    })
+    return { ...result, refreshToken }
+  })
 }

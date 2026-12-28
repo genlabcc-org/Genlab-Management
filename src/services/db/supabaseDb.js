@@ -147,7 +147,8 @@ const TINY_FEED_POLL_MS = 60_000
 
 let channelSeq = 0
 
-function storeKey(table, filter) {
+function storeKey(table, filter, source = table) {
+  if (source !== table) return `${source}::all`
   if (filter?.column && filter.value !== undefined) {
     return `${table}::${filter.column}=${String(filter.value)}`
   }
@@ -169,8 +170,8 @@ function shouldPollFallback(table, filter) {
   return false
 }
 
-function getOrCreateStore(table, filter) {
-  const key = storeKey(table, filter)
+function getOrCreateStore(table, filter, source = table) {
+  const key = storeKey(table, filter, source)
   const existing = tableStores.get(key)
   if (existing) {
     if (existing.cleanupTimer !== null) {
@@ -226,7 +227,7 @@ function getOrCreateStore(table, filter) {
     }
     store.inFlight = true
     try {
-      let query = supabase.from(table).select('*')
+      let query = supabase.from(source).select('*')
       if (store.filter) {
         query = query.eq(store.filter.column, store.filter.value)
       }
@@ -378,9 +379,10 @@ export function notifyTable(table, patchedRow = null) {
  * Live listener for a Supabase table (with optional equality filter).
  * Deduplicates concurrent subscribers, caches across short route transitions,
  * and patches Realtime events incrementally to minimize Supabase egress.
+ * `source` reads the rows from a view of the table; live changes still come from the table.
  */
-export function subscribeTable(table, { filter, onData, onError } = {}) {
-  const store = getOrCreateStore(table, filter)
+export function subscribeTable(table, { filter, source, onData, onError } = {}) {
+  const store = getOrCreateStore(table, filter, source)
   const sub = { onData, onError }
   store.subscribers.add(sub)
 

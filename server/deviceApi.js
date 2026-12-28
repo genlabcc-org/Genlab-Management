@@ -14,6 +14,7 @@ import {
   LATEST_DAYS,
   visiblePunches,
 } from './deviceAccess.js'
+import { savePunches } from './hikvisionCloudSync.js'
 
 function sendJson(res, status, payload) {
   res.statusCode = status
@@ -118,11 +119,9 @@ export async function handleDevice(req, res, env = process.env) {
         endDate,
         tzOffset,
       })
-      return sendJson(res, 200, {
-        ok: true,
-        mode: 'hik-cloud',
-        punches: visiblePunches(access, punches),
-      })
+      // Saved here, not in the browser, so employees never need write access to attendance.
+      const days = await savePunches(visiblePunches(access, punches), 'refresh-sync')
+      return sendJson(res, 200, { ok: true, saved: days.filter((day) => day.changed).length })
     }
 
     if (action === 'events') {

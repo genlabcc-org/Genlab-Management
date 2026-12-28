@@ -1,4 +1,5 @@
 import { authenticatedPost } from '../authenticatedPost.js'
+import { auth } from '../firebase.js'
 import { logActivity } from './activityLogsService.js'
 import { clearUserRoleAssignment, saveUserRoleAssignment } from './rolesService.js'
 import { TABLES, notifyTable, subscribeTable } from './supabaseDb.js'
@@ -27,7 +28,10 @@ async function accountRequest(body) {
 export async function verifyPortalAccess(user, portal = 'employee') {
   if (!user?.id) return { allowed: false, error: 'Sign in again.' }
   try {
-    return await accountRequest({ action: 'login', portal })
+    const { refreshToken, ...access } = await accountRequest({ action: 'login', portal })
+    // The first sign-in adds a database role to the account; a new token is needed to carry it.
+    if (refreshToken) await auth.currentUser?.getIdToken(true)
+    return access
   } catch (error) {
     return { allowed: false, error: error.message }
   }

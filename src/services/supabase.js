@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { onIdTokenChanged } from 'firebase/auth'
+import { auth } from './firebase.js'
 
 const supabaseUrl =
   import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -14,11 +16,15 @@ if (!supabaseUrl || !supabaseKey) {
   )
 }
 
+/**
+ * Firebase Auth handles sign-in; Supabase is only the data store. Every request carries the
+ * person's Firebase token, and the database rules decide what that person may see or change.
+ */
 export const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: {
-    // Firebase Auth handles user sessions; Supabase is used purely as the data store.
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
+  accessToken: async () => (await auth.currentUser?.getIdToken()) ?? null,
+})
+
+// Live updates use a separate connection, so give it the new token on sign-in and refresh.
+onIdTokenChanged(auth, () => {
+  supabase.realtime.setAuth().catch(() => {})
 })

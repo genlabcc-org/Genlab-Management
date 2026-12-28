@@ -59,10 +59,7 @@ function getConfig() {
       ''
     ).replace(/\/+$/, ''),
     serviceRoleKey:
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-      '',
+      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
   }
 }
 
@@ -76,7 +73,7 @@ export async function handleLeaveRequests(req, res) {
   const missingConfig = [
     !firebaseApiKey && 'VITE_FIREBASE_API_KEY',
     !supabaseUrl && 'VITE_SUPABASE_URL',
-    !serviceRoleKey && 'SUPABASE_SERVICE_ROLE_KEY',
+    !serviceRoleKey && 'SUPABASE_SECRET_KEY',
   ].filter(Boolean)
   if (missingConfig.length) {
     return sendJson(res, 500, {

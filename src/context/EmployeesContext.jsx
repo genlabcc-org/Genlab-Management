@@ -18,9 +18,11 @@ import {
   deleteEmployee,
   findEmployeeByPersonId,
   listEmployeesOnce,
+  subscribeEmployeeDirectory,
   subscribeEmployees,
   updateEmployee,
 } from '../services/db/employeesService.js'
+import { TABLES, notifyTable } from '../services/db/supabaseDb.js'
 import {
   clearAttendance,
   saveAttendance,
@@ -29,10 +31,10 @@ import {
 } from '../services/db/attendanceService.js'
 import {
   matchPunchToEmployee,
-  fetchMyRecentPunches,
   pullAllHikvisionData,
   pushSingleEmployeeToHikvision,
   RECENT_SYNC_DAYS,
+  syncMyRecentPunches,
 } from '../services/hikvisionService.js'
 
 /**
@@ -66,8 +68,9 @@ const ACTIONS = {
 
 export function EmployeesProvider({ children }) {
   const { user, isAuthenticated, canAccessAdmin } = useAuth()
-  // Only listen while someone is signed in — Firestore rules reject anonymous reads.
-  const { data, loading, error } = useSubscription(isAuthenticated ? subscribeEmployees : null)
+  // Only listen while someone is signed in. Employees get colleagues without private details.
+  const subscribe = canAccessAdmin ? subscribeEmployees : subscribeEmployeeDirectory
+  const { data, loading, error } = useSubscription(isAuthenticated ? subscribe : null)
   const syncedForRef = useRef('')
 
   const employees = useMemo(() => [...data].sort(byCode), [data])
@@ -290,13 +293,13 @@ export function EmployeesProvider({ children }) {
         const startDate = addDays(toISODate(), -RECENT_SYNC_DAYS)
         await importAllDeviceData(await pullAllHikvisionData({ startDate }))
       } else {
-        await ingestDevicePunches(await fetchMyRecentPunches())
+        if ((await syncMyRecentPunches()) > 0) notifyTable(TABLES.attendance)
       }
     }
     sync().catch(() => {
       /* device unreachable: saved attendance is still shown, and the next refresh tries again */
     })
-  }, [user?.id, canAccessAdmin, loading, importAllDeviceData, ingestDevicePunches])
+  }, [user?.id, canAccessAdmin, loading, importAllDeviceData])
 
   const value = useMemo(
     () => ({

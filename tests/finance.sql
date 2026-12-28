@@ -1,4 +1,4 @@
--- Run on a migrated test database. No persistent test records.
+-- Run on a disposable database after supabase/schema.sql. No persistent test records.
 begin;
 do $$
 declare

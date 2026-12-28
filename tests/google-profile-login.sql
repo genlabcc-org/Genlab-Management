@@ -1,4 +1,4 @@
--- Run after the three Finance migrations on a disposable database.
+-- Run on a disposable database after supabase/schema.sql. No persistent test records.
 begin;
 insert into public.organizations(id,data) values ('studio','{"name":"Studio"}');
 insert into public.employees(id,email,data) values

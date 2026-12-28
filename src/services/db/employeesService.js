@@ -33,8 +33,14 @@ export function nextEmployeeCodeFromList(employees = [], organizationName = '') 
   return formatCode(maxNum + 1, prefix)
 }
 
+/** Every employee with all details. The database only returns this to admins. */
 export function subscribeEmployees(onData, onError) {
   return subscribeTable(TABLES.employees, { onData, onError })
+}
+
+/** For employees: their own full record, and only work details (name, photo, role…) of others. */
+export function subscribeEmployeeDirectory(onData, onError) {
+  return subscribeTable(TABLES.employees, { source: 'employee_directory', onData, onError })
 }
 
 export async function listEmployeesOnce() {

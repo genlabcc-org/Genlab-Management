@@ -41,106 +41,105 @@ function getSupabaseConfig() {
     ''
   ).replace(/\/+$/, '')
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    ''
+    process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || ''
   return { url, key }
 }
 
 const failure = (reason, retryable) => ({ syncedToSupabase: false, reason, retryable })
+const SAVE_ATTEMPTS = 5
+
+async function readJson(response, what) {
+  if (!response.ok) throw new Error(`Supabase ${what} returned ${response.status}`)
+  return response.json()
+}
 
 /**
- * Matches an incoming Hikvision webhook punch to an employee and writes the attendance
- * record directly to Supabase using the same merge rules as the web app.
+ * Merges one person's scans for one day into their attendance record. The write only lands if
+ * the record has not changed since it was read; otherwise it is read and merged again, so a
+ * manual edit or another scan at the same moment is never lost.
  */
-export async function writePunchToSupabase(punch) {
-  if (!punch || !punch.date || !punch.time) return failure('Invalid punch payload', false)
+async function saveDay(url, headers, group, savedBy) {
+  const id = `${group.date}_${group.employeeId}`
+  const rowUrl = `${url}/rest/v1/attendance?id=eq.${encodeURIComponent(id)}`
 
-  const { url, key } = getSupabaseConfig()
-  if (!url || !key) return failure('Supabase URL or key not configured on server.', true)
-
-  const headers = {
-    apikey: key,
-    Authorization: `Bearer ${key}`,
-    'Content-Type': 'application/json',
-  }
-
-  try {
-    const empRes = await fetch(
-      `${url}/rest/v1/employees?select=id,code,email,device_person_id,name:data->>name`,
-      { headers },
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
+    const [row] = await readJson(
+      await fetch(`${rowUrl}&select=data,updated_at`, { headers }),
+      'attendance read',
     )
-    if (!empRes.ok) return failure(`Supabase employees read returned ${empRes.status}`, true)
-    const empRows = await empRes.json()
-    const employees = (Array.isArray(empRows) ? empRows : []).map((r) => ({
-      id: r.id,
-      code: r.code || '',
-      email: r.email || '',
-      name: r.name || '',
-      devicePersonId: r.device_person_id || '',
-    }))
+    const patch = mergeDevicePunches(row?.data || null, group)
+    if (!patch) return { changed: false, data: row?.data || {} }
 
-    const { groups } = groupPunches([punch], (p) => matchPunchToEmployee(p, employees))
-    const group = groups[0]
-    if (!group) return failure('No matching employee found in Supabase', false)
-
-    const docId = `${group.date}_${group.employeeId}`
-    const existingRes = await fetch(
-      `${url}/rest/v1/attendance?id=eq.${encodeURIComponent(docId)}&select=id,data`,
-      { headers },
-    )
-    if (!existingRes.ok) {
-      return failure(`Supabase attendance read returned ${existingRes.status}`, true)
-    }
-    const existingRows = await existingRes.json()
-    const existingRow = Array.isArray(existingRows) ? existingRows[0] : null
-    const existing = existingRow ? { id: existingRow.id, ...(existingRow.data || {}) } : null
-
-    const patch = mergeDevicePunches(existing, group)
-    if (!patch) {
-      return {
-        syncedToSupabase: true,
-        employeeId: group.employeeId,
-        employeeName: group.employeeName,
-        skipped: true,
-      }
-    }
-
-    const mergedData = {
-      ...(existingRow?.data || {}),
+    const data = {
+      ...(row?.data || {}),
       ...patch,
       date: group.date,
       employeeId: group.employeeId,
       updatedAt: Date.now(),
-      updatedBy: 'hikvision-webhook',
+      updatedBy: savedBy,
     }
-
-    const saveRes = await fetch(`${url}/rest/v1/attendance`, {
-      method: 'POST',
-      headers: {
-        ...headers,
-        Prefer: 'resolution=merge-duplicates',
-      },
-      body: JSON.stringify({
-        id: docId,
-        date: group.date,
-        employee_id: group.employeeId,
-        data: mergedData,
-        updated_at: new Date().toISOString(),
-      }),
-    })
-    if (!saveRes.ok) {
-      return failure(`Supabase attendance write returned ${saveRes.status}`, true)
+    const updated_at = new Date().toISOString()
+    if (row) {
+      const changed = await readJson(
+        await fetch(`${rowUrl}&updated_at=eq.${encodeURIComponent(row.updated_at)}`, {
+          method: 'PATCH',
+          headers: { ...headers, Prefer: 'return=representation' },
+          body: JSON.stringify({ data, updated_at }),
+        }),
+        'attendance write',
+      )
+      if (changed.length) return { changed: true, data }
+    } else {
+      const created = await fetch(`${url}/rest/v1/attendance`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id, date: group.date, employee_id: group.employeeId, data, updated_at }),
+      })
+      if (created.ok) return { changed: true, data }
+      // 409: another scan created the record a moment ago, so merge into that one.
+      if (created.status !== 409) throw new Error(`Supabase attendance write returned ${created.status}`)
     }
+  }
+  throw new Error('The attendance record kept changing while saving.')
+}
 
+/** Matches scans to employees and saves them. Throws when the database cannot be used. */
+export async function savePunches(punches, savedBy) {
+  const { url, key } = getSupabaseConfig()
+  if (!url || !key) throw new Error('Supabase URL or private key not configured on server.')
+  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
+
+  const rows = await readJson(
+    await fetch(`${url}/rest/v1/employees?select=id,code,device_person_id,name:data->>name`, { headers }),
+    'employees read',
+  )
+  const employees = rows.map((row) => ({
+    id: row.id,
+    code: row.code || '',
+    name: row.name || '',
+    devicePersonId: row.device_person_id || '',
+  }))
+  const { groups } = groupPunches(punches, (punch) => matchPunchToEmployee(punch, employees))
+  const days = []
+  for (const group of groups) {
+    days.push({ ...(await saveDay(url, headers, group, savedBy)), employee: employees.find((e) => e.id === group.employeeId) })
+  }
+  return days
+}
+
+/** Saves one scan sent by the terminal's webhook. */
+export async function writePunchToSupabase(punch) {
+  if (!punch || !punch.date || !punch.time) return failure('Invalid punch payload', false)
+  try {
+    const [day] = await savePunches([punch], 'hikvision-webhook')
+    if (!day) return failure('No matching employee found in Supabase', false)
     return {
       syncedToSupabase: true,
-      employeeId: group.employeeId,
-      employeeName: group.employeeName,
-      status: patch.status,
-      checkIn: patch.checkIn ?? existing?.checkIn ?? '',
-      checkOut: patch.checkOut ?? existing?.checkOut ?? '',
+      employeeId: day.employee.id,
+      employeeName: day.employee.name,
+      ...(day.changed
+        ? { status: day.data.status, checkIn: day.data.checkIn || '', checkOut: day.data.checkOut || '' }
+        : { skipped: true }),
     }
   } catch (err) {
     return failure(err?.message || 'Supabase write failed', true)

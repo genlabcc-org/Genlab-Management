@@ -175,10 +175,10 @@ export async function deleteEmployeeFromHikvision(employee) {
   return callDevice('delete-user', { employeeNo })
 }
 
-/** The signed-in employee's own scans from the last few days (the server filters them). */
-export async function fetchMyRecentPunches() {
+/** Asks the server to save the signed-in employee's own scans from the last few days. */
+export async function syncMyRecentPunches() {
   const data = await callDevice('latest-punches', { tzOffset: getLocalTzOffset() })
-  return data.punches || []
+  return data.saved || 0
 }
 
 /**

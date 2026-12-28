@@ -10,7 +10,7 @@
     bottom: max(var(--space-3), env(safe-area-inset-bottom));
     z-index: var(--z-drawer);
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
     gap: 2px;
     padding: 6px;
@@ -25,7 +25,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 6px 4px;
+    padding: 6px 0;
     border-radius: var(--radius-lg);
     color: var(--color-text-muted);
     transition: background var(--transition), color var(--transition);

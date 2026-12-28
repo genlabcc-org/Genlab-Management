@@ -1,12 +1,9 @@
-import crypto from 'node:crypto'
 import { handleAuthenticatedRequest } from './authenticatedRequest.js'
 import { check, FinanceError } from './financeRules.js'
+import { getGoogleAccessToken } from './googleAccessToken.js'
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
-const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const PUSH_TABLE = 'push_tokens'
-
-let oauthCache = { key: '', token: '', expiresAt: 0 }
 
 function stripWrappingQuotes(value) {
   const s = String(value || '').trim()
@@ -40,65 +37,6 @@ export function resolveFcmCredentials(env = process.env) {
     clientEmail,
     privateKey,
   }
-}
-
-function base64Url(input) {
-  return Buffer.from(input)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '')
-}
-
-async function getFcmAccessToken(creds) {
-  const cacheKey = `${creds.projectId}:${creds.clientEmail}`
-  if (oauthCache.key === cacheKey && oauthCache.token && Date.now() < oauthCache.expiresAt - 60_000) {
-    return oauthCache.token
-  }
-
-  const now = Math.floor(Date.now() / 1000)
-  const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
-  const claim = base64Url(
-    JSON.stringify({
-      iss: creds.clientEmail,
-      scope: FCM_SCOPE,
-      aud: GOOGLE_TOKEN_URL,
-      iat: now,
-      exp: now + 3600,
-    }),
-  )
-  const unsigned = `${header}.${claim}`
-  const signer = crypto.createSign('RSA-SHA256')
-  signer.update(unsigned)
-  signer.end()
-  const signature = signer
-    .sign(creds.privateKey, 'base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/g, '')
-
-  const response = await fetch(GOOGLE_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: `${unsigned}.${signature}`,
-    }),
-  })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok || !data.access_token) {
-    throw new FinanceError(
-      data.error_description || data.error || 'Could not authenticate with Firebase Cloud Messaging.',
-      502,
-    )
-  }
-
-  oauthCache = {
-    key: cacheKey,
-    token: data.access_token,
-    expiresAt: Date.now() + Number(data.expires_in || 3600) * 1000,
-  }
-  return oauthCache.token
 }
 
 function isUnregisteredFcmError(status, payload) {
@@ -257,7 +195,7 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
       throw new FinanceError('No registered devices found for your account. Tap Enable first.', 400)
     }
 
-    const accessToken = await getFcmAccessToken(creds)
+    const accessToken = await getGoogleAccessToken(creds, FCM_SCOPE)
     const staleTokens = []
     const errors = []
     let sent = 0
@@ -309,7 +247,7 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
 
     const title = 'New Leave Request'
     const messageBody = `${employeeName} applied for ${leaveType} · ${dateLabel}${periodNote}`
-    const accessToken = await getFcmAccessToken(creds)
+    const accessToken = await getGoogleAccessToken(creds, FCM_SCOPE)
 
     const staleTokens = []
     const errors = []
