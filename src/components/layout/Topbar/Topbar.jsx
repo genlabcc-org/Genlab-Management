@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Bell, CalendarDays, ChevronRight, Menu } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, ChevronRight, Menu, X } from 'lucide-react'
 import { useAuth } from '../../../context/AuthContext.jsx'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useProjects } from '../../../hooks/useCollections.js'
@@ -277,22 +278,18 @@ function Topbar({
   const push = usePushNotifications({ onNavigate: navigate })
   const now = useNow()
   const [notifOpen, setNotifOpen] = useState(false)
-  const notifRef = useRef(null)
+  const closeNotif = () => setNotifOpen(false)
 
   useEffect(() => {
     if (!notifOpen) return undefined
-    const onDown = (e) => {
-      if (notifRef.current && !notifRef.current.contains(e.target)) {
-        setNotifOpen(false)
-      }
-    }
     const onKey = (e) => {
       if (e.key === 'Escape') setNotifOpen(false)
     }
-    document.addEventListener('mousedown', onDown)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKey)
     }
   }, [notifOpen])
@@ -391,7 +388,7 @@ function Topbar({
         {date}
       </span>
       <span className={`${styles.pill} ${styles.time}`}>{time}</span>
-      <div ref={notifRef} className={styles.notifWrap}>
+      <div className={styles.notifWrap}>
         <button
           type="button"
           className={styles.bellBtn}
@@ -407,131 +404,191 @@ function Topbar({
           )}
         </button>
 
-        {notifOpen && (
-          <div className={styles.notifPopover} role="dialog" aria-label="Notifications">
-            <div className={styles.notifHead}>
-              <span className={styles.notifTitle}>Notifications</span>
-              {totalUnreadCount > 0 && (
-                <button
-                  type="button"
-                  className={styles.notifClear}
-                  onClick={() => {
-                    markAllSeen()
-                    markAllLeavesSeen()
-                    markMovementsSeen(unreadMovements.map((entry) => entry.id))
-                    onMarkAllAnnouncementsSeen?.()
-                    setNotifOpen(false)
-                  }}
-                >
-                  Mark all read
-                </button>
-              )}
-            </div>
-
-            {totalUnreadCount === 0 ? (
-              <p className={styles.notifEmpty}>You’re all caught up.</p>
-            ) : (
-              <ul className={styles.notifList}>
-                {notifications.slice(0, 10).map((item) => (
-                  <li key={item.id} className={styles.notifRow}>
+        {notifOpen &&
+          createPortal(
+            <>
+              <div className={styles.notifBackdrop} onClick={closeNotif} aria-hidden="true" />
+              <div
+                className={styles.notifPanel}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Notifications"
+              >
+                <div className={styles.notifHead}>
+                  <span className={styles.notifTitle}>Notifications</span>
+                  {totalUnreadCount > 0 && (
                     <button
                       type="button"
-                      className={styles.notifItem}
+                      className={styles.notifClear}
                       onClick={() => {
+                        markAllSeen()
+                        markAllLeavesSeen()
+                        markMovementsSeen(unreadMovements.map((entry) => entry.id))
+                        onMarkAllAnnouncementsSeen?.()
                         setNotifOpen(false)
-                        if (item.kind === 'announcement') {
-                          onOpenAnnouncement?.(item.raw)
-                          return
-                        }
-                        if (item.kind === 'leave') {
-                          markLeaveSeen(item.rawId)
-                          navigate('/leaves')
-                          return
-                        }
-                        if (item.kind === 'movement') {
-                          markMovementsSeen([item.rawId])
-                          navigate(`/movement?entry=${item.rawId}`)
-                          return
-                        }
-                        markTaskSeen(item.rawId)
-                        if (isEmployeeRole) {
-                          navigate('/employee-dashboard/tasks/list')
-                        } else if (item.raw.projectId) {
-                          navigate(`/projects/${item.raw.projectId}`)
-                        } else {
-                          navigate('/tasks')
-                        }
                       }}
                     >
-                      <span
-                        className={`${styles.notifDot} ${
-                          item.kind === 'leave' || item.kind === 'movement'
-                            ? styles.notifDotLeave
-                            : item.kind === 'announcement'
-                              ? styles.notifDotAnnouncement
-                              : ''
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className={styles.notifText}>
-                        <strong>{item.title}</strong>
-                        {item.meta && <small>{item.meta}</small>}
-                      </span>
+                      Mark all read
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {push.supported && (
-              <div className={styles.pushFooter}>
-                {push.needsIosInstall ? (
-                  <p className={styles.pushHint}>
-                    On iPhone/iPad, tap Share → Add to Home Screen to enable push alerts.
-                  </p>
-                ) : push.permission === 'denied' ? (
-                  <p className={styles.pushHint}>
-                    Push alerts are blocked in your browser settings.
-                  </p>
-                ) : !push.vapidConfigured ? (
-                  !isEmployeeRole ? (
-                    <p className={styles.pushHint}>
-                      Add VITE_FIREBASE_VAPID_KEY to enable push alerts.
-                    </p>
-                  ) : null
+                  )}
+                  <button
+                    type="button"
+                    className={styles.notifClose}
+                    onClick={closeNotif}
+                    aria-label="Close notifications"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                {totalUnreadCount === 0 ? (
+                  <div className={styles.notifEmptyWrap}>
+                    <p className={styles.notifEmpty}>You’re all caught up.</p>
+                    {push.supported &&
+                      !push.needsIosInstall &&
+                      push.permission !== 'denied' &&
+                      push.vapidConfigured &&
+                      !push.enabled && (
+                        <div className={styles.pushCenterBox}>
+                          <p className={styles.pushCenterTitle}>Push notifications</p>
+                          <p className={styles.pushCenterSub}>
+                            Get instant alerts on this device even when the app is closed.
+                          </p>
+                          <button
+                            type="button"
+                            className={styles.pushBtn}
+                            disabled={push.busy || push.testing}
+                            onClick={() => push.enable()}
+                          >
+                            {push.busy ? 'Saving…' : 'Enable'}
+                          </button>
+                          {push.error && <p className={styles.pushError}>{push.error}</p>}
+                        </div>
+                      )}
+                  </div>
                 ) : (
-                  <div className={styles.pushRow}>
-                    <span className={styles.pushLabel}>
-                      {push.enabled && <span className={styles.pushDotOn} aria-hidden="true" />}
-                      {push.enabled ? 'Push alerts on' : 'Push notifications'}
-                    </span>
-                    <div className={styles.pushBtns}>
-                      {push.enabled && !isEmployeeRole && (
+                  <ul className={styles.notifList}>
+                    {notifications.slice(0, 50).map((item) => (
+                      <li key={item.id} className={styles.notifRow}>
                         <button
                           type="button"
-                          className={`${styles.pushBtn} ${styles.pushBtnOff}`}
-                          disabled={push.busy || push.testing}
-                          onClick={() => push.sendTest()}
+                          className={styles.notifItem}
+                          onClick={() => {
+                            setNotifOpen(false)
+                            if (item.kind === 'announcement') {
+                              onOpenAnnouncement?.(item.raw)
+                              return
+                            }
+                            if (item.kind === 'leave') {
+                              markLeaveSeen(item.rawId)
+                              navigate('/leaves')
+                              return
+                            }
+                            if (item.kind === 'movement') {
+                              markMovementsSeen([item.rawId])
+                              navigate(`/movement?entry=${item.rawId}`)
+                              return
+                            }
+                            markTaskSeen(item.rawId)
+                            if (isEmployeeRole) {
+                              navigate('/employee-dashboard/tasks/list')
+                            } else if (item.raw.projectId) {
+                              navigate(`/projects/${item.raw.projectId}`)
+                            } else {
+                              navigate('/tasks')
+                            }
+                          }}
                         >
-                          {push.testing ? 'Sending…' : 'Test'}
+                          <span
+                            className={`${styles.notifDot} ${
+                              item.kind === 'leave' || item.kind === 'movement'
+                                ? styles.notifDotLeave
+                                : item.kind === 'announcement'
+                                  ? styles.notifDotAnnouncement
+                                  : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className={styles.notifText}>
+                            <strong>{item.title}</strong>
+                            {item.meta && <small>{item.meta}</small>}
+                          </span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`${styles.pushBtn} ${push.enabled ? styles.pushBtnOff : ''}`}
-                        disabled={push.busy || push.testing}
-                        onClick={() => (push.enabled ? push.disable() : push.enable())}
-                      >
-                        {push.busy ? 'Saving…' : push.enabled ? 'Turn off' : 'Enable'}
-                      </button>
-                    </div>
-                  </div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                {push.statusMessage && <p className={styles.pushHint}>{push.statusMessage}</p>}
-                {push.error && <p className={styles.pushError}>{push.error}</p>}
+                {push.supported &&
+                  !(
+                    totalUnreadCount === 0 &&
+                    !push.needsIosInstall &&
+                    push.permission !== 'denied' &&
+                    push.vapidConfigured &&
+                    !push.enabled
+                  ) && (
+                    <div className={styles.pushFooter}>
+                      {push.needsIosInstall ? (
+                        <p className={styles.pushHint}>
+                          On iPhone/iPad, tap Share → Add to Home Screen to enable push alerts.
+                        </p>
+                      ) : push.permission === 'denied' ? (
+                        <p className={styles.pushHint}>
+                          Push alerts are blocked in your browser settings.
+                        </p>
+                      ) : !push.vapidConfigured ? (
+                        !isEmployeeRole ? (
+                          <p className={styles.pushHint}>
+                            Add VITE_FIREBASE_VAPID_KEY to enable push alerts.
+                          </p>
+                        ) : null
+                      ) : push.enabled ? (
+                        <div className={styles.pushRow}>
+                          <span className={styles.pushLabel}>
+                            <span className={styles.pushDotOn} aria-hidden="true" />
+                            Push alerts on
+                          </span>
+                          <div className={styles.pushBtns}>
+                            {!isEmployeeRole && (
+                              <button
+                                type="button"
+                                className={`${styles.pushBtn} ${styles.pushBtnOff}`}
+                                disabled={push.busy || push.testing}
+                                onClick={() => push.sendTest()}
+                              >
+                                {push.testing ? 'Sending…' : 'Test'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={`${styles.pushBtn} ${styles.pushBtnOff}`}
+                              disabled={push.busy || push.testing}
+                              onClick={() => push.disable()}
+                            >
+                              {push.busy ? 'Saving…' : 'Turn off'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={styles.pushRowCentered}>
+                          <span className={styles.pushLabel}>Push notifications</span>
+                          <button
+                            type="button"
+                            className={styles.pushBtn}
+                            disabled={push.busy || push.testing}
+                            onClick={() => push.enable()}
+                          >
+                            {push.busy ? 'Saving…' : 'Enable'}
+                          </button>
+                        </div>
+                      )}
+                      {push.statusMessage && <p className={styles.pushHint}>{push.statusMessage}</p>}
+                      {push.error && <p className={styles.pushError}>{push.error}</p>}
+                    </div>
+                  )}
               </div>
-            )}
-          </div>
-        )}
+            </>,
+            document.body,
+          )}
       </div>
     </header>
   )

@@ -123,6 +123,49 @@
   gap: 4px;
 }
 
+.sheetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1199;
+  background: rgba(15, 15, 15, 0.36);
+  touch-action: none;
+}
+
+.selectSheet {
+  gap: 8px;
+  padding: var(--space-3);
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  padding-left: var(--space-1);
+}
+
+.sheetTitle {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheetDone {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-ink);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-white);
+}
+
 .selectSearchWrap {
   display: flex;
   align-items: center;
@@ -159,6 +202,23 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.selectSheet .selectSearchWrap {
+  height: 44px;
+}
+
+.selectSheet .selectSearchInput {
+  height: 100%;
+  font-size: 16px;
+}
+
+/* Takes the height that is left and scrolls inside, never the page behind. */
+.selectSheet .selectList {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
 }
 
 .selectEmpty {

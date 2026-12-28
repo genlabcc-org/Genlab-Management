@@ -96,6 +96,109 @@ function computePopoverStyle(rect, estimatedHeight, popoverWidth, matchWidth = f
   return style
 }
 
+/** Phones: a list with a search box opens as a panel at the top, clear of the keyboard. */
+const isPhone = () => window.matchMedia('(max-width: 640px)').matches
+
+function sheetStyle() {
+  const view = window.visualViewport
+  const top = Math.round((view?.offsetTop || 0) + 12)
+  const height = Math.round((view?.height || window.innerHeight) - 24)
+  return { position: 'fixed', top: `${top}px`, left: '12px', right: '12px', maxHeight: `${height}px`, zIndex: 1200 }
+}
+
+/**
+ * Open state and position of a dropdown. While open it follows its field: phones resize and scroll
+ * the page whenever the keyboard opens or closes, so those must not close it.
+ * `size`: { height, width, matchWidth }. `sheet`: use the panel on phones.
+ */
+function usePopover({ size, sheet = false }) {
+  const [open, setOpen] = useState(false)
+  const [popoverStyle, setPopoverStyle] = useState(null)
+  const [asSheet, setAsSheet] = useState(false)
+  const wrapRef = useRef(null)
+  const menuRef = useRef(null)
+  const { height, width, matchWidth } = size
+
+  const openMenu = () => {
+    const rect = wrapRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const useSheet = sheet && isPhone()
+    setAsSheet(useSheet)
+    setPopoverStyle(useSheet ? sheetStyle() : computePopoverStyle(rect, height, width, matchWidth))
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onDown = (e) => {
+      if (wrapRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const follow = (e) => {
+      if (e.type === 'scroll' && menuRef.current?.contains(e.target)) return
+      if (asSheet) {
+        setPopoverStyle(sheetStyle())
+        return
+      }
+      const rect = wrapRef.current?.getBoundingClientRect()
+      const outOfView = !rect || rect.bottom < 0 || rect.top > window.innerHeight
+      if (outOfView) setOpen(false)
+      else setPopoverStyle(computePopoverStyle(rect, height, width, matchWidth))
+    }
+    const view = window.visualViewport
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', follow)
+    window.addEventListener('scroll', follow, true)
+    view?.addEventListener('resize', follow)
+    view?.addEventListener('scroll', follow)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', follow)
+      window.removeEventListener('scroll', follow, true)
+      view?.removeEventListener('resize', follow)
+      view?.removeEventListener('scroll', follow)
+    }
+  }, [open, asSheet, height, width, matchWidth])
+
+  return { open, setOpen, openMenu, popoverStyle, asSheet, wrapRef, menuRef }
+}
+
+/** The floating list of a select, or on phones the panel with a title and a Done button. */
+function SelectPopover({ popover, title, children }) {
+  const { open, setOpen, popoverStyle, asSheet, menuRef } = popover
+  if (!open || !popoverStyle) return null
+  return createPortal(
+    <>
+      {asSheet && <div className={styles.sheetBackdrop} aria-hidden="true" />}
+      <div
+        ref={menuRef}
+        className={`${styles.selectMenu} ${asSheet ? styles.selectSheet : ''}`}
+        style={popoverStyle}
+      >
+        {asSheet && (
+          <div className={styles.sheetHead}>
+            <span className={styles.sheetTitle}>{title}</span>
+            <button type="button" className={styles.sheetDone} onClick={() => setOpen(false)}>
+              Done
+            </button>
+          </div>
+        )}
+        {children}
+      </div>
+    </>,
+    document.body,
+  )
+}
+
+/** "Employee *" → "Employee", from the field's label. */
+const labelTextFor = (id) =>
+  (id && document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent.replace('*', '').trim()) || ''
+
 export function FormField({ label, htmlFor, error, required, hint, children, className = '' }) {
   return (
     <div className={`${styles.field} ${className}`}>
@@ -126,16 +229,15 @@ function DatePickerInput({
   placeholder = 'Select date',
   className = '',
 }) {
-  const [open, setOpen] = useState(false)
-  const [popoverStyle, setPopoverStyle] = useState(null)
+  const { open, setOpen, openMenu, popoverStyle, wrapRef, menuRef } = usePopover({
+    size: { height: 330, width: 280 },
+  })
   const [view, setView] = useState(() => {
     const parsed = parseISODate(value)
     if (parsed) return { year: parsed.year, month: parsed.month }
     const now = new Date()
     return { year: now.getFullYear(), month: now.getMonth() }
   })
-  const wrapRef = useRef(null)
-  const menuRef = useRef(null)
 
   const todayIso = useMemo(() => {
     const now = new Date()
@@ -149,38 +251,9 @@ function DatePickerInput({
     return list
   }, [])
 
-  useEffect(() => {
-    if (!open) return undefined
-    const onDown = (e) => {
-      if (
-        wrapRef.current &&
-        !wrapRef.current.contains(e.target) &&
-        (!menuRef.current || !menuRef.current.contains(e.target))
-      ) {
-        setOpen(false)
-      }
-    }
-    const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    const onResize = () => setOpen(false)
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('resize', onResize)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
-
   const toggleOpen = () => {
     if (disabled) return
     if (!open) {
-      const rect = wrapRef.current?.getBoundingClientRect()
-      if (rect) {
-        setPopoverStyle(computePopoverStyle(rect, 330, 280, false))
-      }
       const parsed = parseISODate(value)
       if (parsed) {
         setView({ year: parsed.year, month: parsed.month })
@@ -189,7 +262,8 @@ function DatePickerInput({
         setView({ year: now.getFullYear(), month: now.getMonth() })
       }
     }
-    setOpen((prev) => !prev)
+    if (open) setOpen(false)
+    else openMenu()
   }
 
   const pickDate = (iso) => {
@@ -358,39 +432,13 @@ function TimePickerInput({
   placeholder = 'Select time',
   className = '',
 }) {
-  const [open, setOpen] = useState(false)
-  const [popoverStyle, setPopoverStyle] = useState(null)
-  const wrapRef = useRef(null)
-  const menuRef = useRef(null)
+  const { open, setOpen, openMenu, popoverStyle, wrapRef, menuRef } = usePopover({
+    size: { height: 316, width: 248 },
+  })
   const hourListRef = useRef(null)
   const minListRef = useRef(null)
 
   const parsed = useMemo(() => parseTime24(value) || { hour12: 9, minute: 0, period: 'AM' }, [value])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onDown = (e) => {
-      if (
-        wrapRef.current &&
-        !wrapRef.current.contains(e.target) &&
-        (!menuRef.current || !menuRef.current.contains(e.target))
-      ) {
-        setOpen(false)
-      }
-    }
-    const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    const onResize = () => setOpen(false)
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('resize', onResize)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -412,13 +460,8 @@ function TimePickerInput({
 
   const toggleOpen = () => {
     if (disabled) return
-    if (!open) {
-      const rect = wrapRef.current?.getBoundingClientRect()
-      if (rect) {
-        setPopoverStyle(computePopoverStyle(rect, 316, 248, false))
-      }
-    }
-    setOpen((prev) => !prev)
+    if (open) setOpen(false)
+    else openMenu()
   }
 
   const pickNow = () => {
@@ -614,11 +657,13 @@ export function SelectInput({
   className = '',
   ...rest
 }) {
-  const [open, setOpen] = useState(false)
+  const popover = usePopover({ size: {
+      height: searchable ? 286 : 250,
+      width: searchable ? 220 : 168,
+      matchWidth: true,
+    }, sheet: searchable })
+  const { open, setOpen, openMenu, asSheet, wrapRef } = popover
   const [searchQuery, setSearchQuery] = useState('')
-  const [popoverStyle, setPopoverStyle] = useState(null)
-  const wrapRef = useRef(null)
-  const menuRef = useRef(null)
 
   const normalized = options.map((opt) =>
     typeof opt === 'string' ? { value: opt, label: opt } : opt,
@@ -631,37 +676,6 @@ export function SelectInput({
       [opt.label, opt.sublabel].some((v) => String(v || '').toLowerCase().includes(q)),
     )
   }, [normalized, searchable, searchQuery])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const handlePointerDown = (e) => {
-      if (
-        wrapRef.current &&
-        !wrapRef.current.contains(e.target) &&
-        (!menuRef.current || !menuRef.current.contains(e.target))
-      ) {
-        setOpen(false)
-      }
-    }
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    const handleResize = () => setOpen(false)
-    const handleScroll = (e) => {
-      if (menuRef.current && menuRef.current.contains(e.target)) return
-      setOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    window.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('resize', handleResize)
-    window.addEventListener('scroll', handleScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      window.removeEventListener('keydown', handleKeyDown)
-      window.removeEventListener('resize', handleResize)
-      window.removeEventListener('scroll', handleScroll, true)
-    }
-  }, [open])
 
   const handleSelect = (nextValue) => {
     setOpen(false)
@@ -682,14 +696,12 @@ export function SelectInput({
         aria-invalid={invalid || undefined}
         onClick={() => {
           if (disabled) return
-          if (!open) {
-            setSearchQuery('')
-            const rect = wrapRef.current?.getBoundingClientRect()
-            if (rect) {
-              setPopoverStyle(computePopoverStyle(rect, searchable ? 286 : 250, searchable ? 220 : 168, true))
-            }
+          if (open) {
+            setOpen(false)
+            return
           }
-          setOpen((prev) => !prev)
+          setSearchQuery('')
+          openMenu()
         }}
         className={`${styles.control} ${styles.selectTrigger} ${open ? styles.selectOpen : ''} ${!selected ? styles.selectPlaceholder : ''
           } ${invalid ? styles.invalid : ''}`}
@@ -716,69 +728,67 @@ export function SelectInput({
         />
       </button>
 
-      {open &&
-        popoverStyle &&
-        createPortal(
-          <div ref={menuRef} className={styles.selectMenu} style={popoverStyle}>
-            {searchable && (
-              <div className={styles.selectSearchWrap}>
-                <Search size={13} className={styles.selectSearchIcon} />
-                <input
-                  type="text"
-                  className={styles.selectSearchInput}
-                  placeholder={searchPlaceholder}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  autoFocus
-                />
-              </div>
-            )}
-            <ul className={styles.selectList} role="listbox" aria-labelledby={id}>
-              {visibleOptions.length === 0 ? (
-                <li className={styles.selectEmpty}>No matches</li>
-              ) : (
-                visibleOptions.map((opt) => {
-                  const isActive = String(opt.value) === String(value)
-                  const hasAvatar = opt.avatar !== undefined || opt.avatarName
-                  const toneClass = opt.tone ? styles[`selectOptionTone_${opt.tone}`] : ''
-                  return (
-                    <li key={opt.value} role="option" aria-selected={isActive}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelect(opt.value)}
-                        className={`${styles.selectOption} ${toneClass} ${isActive ? styles.selectOptionActive : ''}`}
-                      >
-                        <span className={styles.selectOptionLead}>
-                          {opt.tone && (
-                            <span
-                              className={`${styles.selectOptionDot} ${styles[`selectOptionDot_${opt.tone}`]}`}
-                              aria-hidden="true"
-                            />
-                          )}
-                          {hasAvatar && (
-                            <Avatar
-                              name={opt.avatarName || opt.label}
-                              src={opt.avatar}
-                              size="sm"
-                              viewable={false}
-                              className={styles.selectAvatar}
-                            />
-                          )}
-                          <span className={styles.selectOptionText}>
-                            <span>{opt.label}</span>
-                            {opt.sublabel && <span className={styles.selectOptionSub}>{opt.sublabel}</span>}
-                          </span>
-                        </span>
-                        {isActive && <Check size={15} className={styles.selectCheck} />}
-                      </button>
-                    </li>
-                  )
-                })
-              )}
-            </ul>
-          </div>,
-          document.body,
+      <SelectPopover
+        popover={popover}
+        title={(open && asSheet && (rest['aria-label'] || labelTextFor(id))) || placeholder}
+      >
+        {searchable && (
+          <div className={styles.selectSearchWrap}>
+            <Search size={13} className={styles.selectSearchIcon} />
+            <input
+              type="text"
+              className={styles.selectSearchInput}
+              placeholder={searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              autoFocus={!asSheet}
+            />
+          </div>
         )}
+        <ul className={styles.selectList} role="listbox" aria-labelledby={id}>
+          {visibleOptions.length === 0 ? (
+            <li className={styles.selectEmpty}>No matches</li>
+          ) : (
+            visibleOptions.map((opt) => {
+              const isActive = String(opt.value) === String(value)
+              const hasAvatar = opt.avatar !== undefined || opt.avatarName
+              const toneClass = opt.tone ? styles[`selectOptionTone_${opt.tone}`] : ''
+              return (
+                <li key={opt.value} role="option" aria-selected={isActive}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelect(opt.value)}
+                    className={`${styles.selectOption} ${toneClass} ${isActive ? styles.selectOptionActive : ''}`}
+                  >
+                    <span className={styles.selectOptionLead}>
+                      {opt.tone && (
+                        <span
+                          className={`${styles.selectOptionDot} ${styles[`selectOptionDot_${opt.tone}`]}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      {hasAvatar && (
+                        <Avatar
+                          name={opt.avatarName || opt.label}
+                          src={opt.avatar}
+                          size="sm"
+                          viewable={false}
+                          className={styles.selectAvatar}
+                        />
+                      )}
+                      <span className={styles.selectOptionText}>
+                        <span>{opt.label}</span>
+                        {opt.sublabel && <span className={styles.selectOptionSub}>{opt.sublabel}</span>}
+                      </span>
+                    </span>
+                    {isActive && <Check size={15} className={styles.selectCheck} />}
+                  </button>
+                </li>
+              )
+            })
+          )}
+        </ul>
+      </SelectPopover>
     </div>
   )
 }
@@ -798,11 +808,9 @@ export function MultiSelectInput({
   className = '',
   ...rest
 }) {
-  const [open, setOpen] = useState(false)
+  const popover = usePopover({ size: { height: 290, width: 260, matchWidth: true }, sheet: true })
+  const { open, setOpen, openMenu, asSheet, wrapRef } = popover
   const [searchQuery, setSearchQuery] = useState('')
-  const [popoverStyle, setPopoverStyle] = useState(null)
-  const wrapRef = useRef(null)
-  const menuRef = useRef(null)
 
   const selectedValues = useMemo(
     () => (Array.isArray(value) ? value.map((v) => String(v)) : []),
@@ -838,37 +846,6 @@ export function MultiSelectInput({
       })
   }, [normalized, searchQuery, selectedSet])
 
-  useEffect(() => {
-    if (!open) return undefined
-    const handlePointerDown = (e) => {
-      if (
-        wrapRef.current &&
-        !wrapRef.current.contains(e.target) &&
-        (!menuRef.current || !menuRef.current.contains(e.target))
-      ) {
-        setOpen(false)
-      }
-    }
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    const handleResize = () => setOpen(false)
-    const handleScroll = (e) => {
-      if (menuRef.current && menuRef.current.contains(e.target)) return
-      setOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    window.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('resize', handleResize)
-    window.addEventListener('scroll', handleScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      window.removeEventListener('keydown', handleKeyDown)
-      window.removeEventListener('resize', handleResize)
-      window.removeEventListener('scroll', handleScroll, true)
-    }
-  }, [open])
-
   const emit = (nextValues) => {
     onChange?.({ target: { name, value: nextValues } })
   }
@@ -893,14 +870,12 @@ export function MultiSelectInput({
         aria-invalid={invalid || undefined}
         onClick={() => {
           if (disabled) return
-          if (!open) {
-            setSearchQuery('')
-            const rect = wrapRef.current?.getBoundingClientRect()
-            if (rect) {
-              setPopoverStyle(computePopoverStyle(rect, 290, 260, true))
-            }
+          if (open) {
+            setOpen(false)
+            return
           }
-          setOpen((prev) => !prev)
+          setSearchQuery('')
+          openMenu()
         }}
         className={`${styles.control} ${styles.multiTrigger} ${open ? styles.selectOpen : ''} ${
           selectedOptions.length === 0 ? styles.selectPlaceholder : ''
@@ -974,74 +949,72 @@ export function MultiSelectInput({
         />
       </button>
 
-      {open &&
-        popoverStyle &&
-        createPortal(
-          <div ref={menuRef} className={styles.selectMenu} style={popoverStyle}>
-            <div className={styles.selectSearchWrap}>
-              <Search size={13} className={styles.selectSearchIcon} />
-              <input
-                type="text"
-                className={styles.selectSearchInput}
-                placeholder={searchPlaceholder}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                autoFocus
-              />
-              {selectedValues.length > 0 && (
-                <button
-                  type="button"
-                  className={styles.selectSearchClear}
-                  onClick={() => emit([])}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            <ul className={styles.selectList} role="listbox" aria-multiselectable="true" aria-labelledby={id}>
-              {visibleOptions.length === 0 ? (
-                <li className={styles.selectEmpty}>No matches</li>
-              ) : (
-                visibleOptions.map((opt) => {
-                  const isActive = selectedSet.has(String(opt.value))
-                  const hasAvatar = opt.avatar !== undefined || opt.avatarName
-                  return (
-                    <li key={opt.value} role="option" aria-selected={isActive}>
-                      <button
-                        type="button"
-                        onClick={() => toggleValue(opt.value)}
-                        className={`${styles.selectOption} ${isActive ? styles.selectOptionActive : ''}`}
-                      >
-                        <span className={styles.selectOptionLead}>
-                          {hasAvatar && (
-                            <Avatar
-                              name={opt.avatarName || opt.label}
-                              src={opt.avatar}
-                              size="sm"
-                              viewable={false}
-                              className={styles.selectAvatar}
-                            />
-                          )}
-                          <span className={styles.selectOptionText}>
-                            <span>{opt.label}</span>
-                            {opt.sublabel && <span className={styles.selectOptionSub}>{opt.sublabel}</span>}
-                          </span>
-                        </span>
-                        <span
-                          className={`${styles.multiCheckBox} ${isActive ? styles.multiCheckBoxActive : ''}`}
-                          aria-hidden="true"
-                        >
-                          {isActive && <Check size={11} strokeWidth={3} />}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })
-              )}
-            </ul>
-          </div>,
-          document.body,
-        )}
+      <SelectPopover
+        popover={popover}
+        title={(open && asSheet && (rest['aria-label'] || labelTextFor(id))) || placeholder}
+      >
+        <div className={styles.selectSearchWrap}>
+          <Search size={13} className={styles.selectSearchIcon} />
+          <input
+            type="text"
+            className={styles.selectSearchInput}
+            placeholder={searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            autoFocus={!asSheet}
+          />
+          {selectedValues.length > 0 && (
+            <button
+              type="button"
+              className={styles.selectSearchClear}
+              onClick={() => emit([])}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <ul className={styles.selectList} role="listbox" aria-multiselectable="true" aria-labelledby={id}>
+          {visibleOptions.length === 0 ? (
+            <li className={styles.selectEmpty}>No matches</li>
+          ) : (
+            visibleOptions.map((opt) => {
+              const isActive = selectedSet.has(String(opt.value))
+              const hasAvatar = opt.avatar !== undefined || opt.avatarName
+              return (
+                <li key={opt.value} role="option" aria-selected={isActive}>
+                  <button
+                    type="button"
+                    onClick={() => toggleValue(opt.value)}
+                    className={`${styles.selectOption} ${isActive ? styles.selectOptionActive : ''}`}
+                  >
+                    <span className={styles.selectOptionLead}>
+                      {hasAvatar && (
+                        <Avatar
+                          name={opt.avatarName || opt.label}
+                          src={opt.avatar}
+                          size="sm"
+                          viewable={false}
+                          className={styles.selectAvatar}
+                        />
+                      )}
+                      <span className={styles.selectOptionText}>
+                        <span>{opt.label}</span>
+                        {opt.sublabel && <span className={styles.selectOptionSub}>{opt.sublabel}</span>}
+                      </span>
+                    </span>
+                    <span
+                      className={`${styles.multiCheckBox} ${isActive ? styles.multiCheckBoxActive : ''}`}
+                      aria-hidden="true"
+                    >
+                      {isActive && <Check size={11} strokeWidth={3} />}
+                    </span>
+                  </button>
+                </li>
+              )
+            })
+          )}
+        </ul>
+      </SelectPopover>
     </div>
   )
 }

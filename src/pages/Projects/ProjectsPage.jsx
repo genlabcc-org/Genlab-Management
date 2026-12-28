@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Building2,
@@ -7,7 +6,6 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
-  ChevronDown,
   ChevronRight,
   FolderKanban,
   LayoutGrid,
@@ -17,7 +15,6 @@ import {
   Search,
   Trash2,
   Users,
-  X,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
@@ -277,201 +274,6 @@ function PeoplePicker({ employees, selectedIds, onChange, disabled = false }) {
           })
         )}
       </div>
-    </div>
-  )
-}
-
-function PeopleMultiSelect({ employees, selectedIds, onChange, disabled = false }) {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const [menuPos, setMenuPos] = useState(null)
-  const triggerRef = useRef(null)
-  const menuRef = useRef(null)
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
-
-  const selectedEmployees = useMemo(
-    () => selectedIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean),
-    [employees, selectedIds],
-  )
-
-  const filteredEmployees = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return employees
-      .filter((e) => {
-        if (!q) return true
-        return [e.name, e.department, e.role, e.code].some((v) =>
-          String(v || '').toLowerCase().includes(q),
-        )
-      })
-      .sort((a, b) => {
-        const aSel = selectedSet.has(a.id)
-        const bSel = selectedSet.has(b.id)
-        if (aSel !== bSel) return aSel ? -1 : 1
-        return String(a.name || '').localeCompare(String(b.name || ''))
-      })
-  }, [employees, search, selectedSet])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const updatePosition = () => {
-      const el = triggerRef.current
-      if (!el) return
-      const rect = el.getBoundingClientRect()
-      const menuHeight = 250
-      const spaceBelow = window.innerHeight - rect.bottom
-      const openUp = spaceBelow < menuHeight && rect.top > spaceBelow
-      setMenuPos({
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
-        width: rect.width,
-        top: openUp ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6,
-      })
-    }
-    updatePosition()
-
-    const onDown = (e) => {
-      if (triggerRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return
-      setOpen(false)
-    }
-    const onScroll = (e) => {
-      if (menuRef.current?.contains(e.target)) return
-      setOpen(false)
-    }
-    const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const toggle = (id) => {
-    if (disabled) return
-    if (selectedSet.has(id)) {
-      onChange(selectedIds.filter((item) => item !== id))
-    } else {
-      onChange([...selectedIds, id])
-    }
-  }
-
-  return (
-    <div className={styles.multiSelectWrap}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={`${styles.multiTrigger} ${open ? styles.multiTriggerOpen : ''}`}
-        onClick={() => !disabled && setOpen((v) => !v)}
-        disabled={disabled}
-        aria-expanded={open}
-      >
-        {selectedEmployees.length === 0 ? (
-          <span className={styles.multiPlaceholder}>Select team members</span>
-        ) : (
-          <span className={styles.multiChips}>
-            {selectedEmployees.slice(0, 3).map((emp) => (
-              <span key={emp.id} className={styles.personChip}>
-                <span className={styles.personChipName}>{emp.name}</span>
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className={styles.personChipRemove}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggle(emp.id)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      toggle(emp.id)
-                    }
-                  }}
-                  aria-label={`Remove ${emp.name}`}
-                >
-                  <X size={10} />
-                </span>
-              </span>
-            ))}
-            {selectedEmployees.length > 3 && (
-              <span className={styles.multiMore}>+{selectedEmployees.length - 3}</span>
-            )}
-          </span>
-        )}
-        <ChevronDown
-          size={15}
-          className={`${styles.multiChevron} ${open ? styles.multiChevronOpen : ''}`}
-        />
-      </button>
-
-      {open &&
-        menuPos &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className={styles.multiMenu}
-            style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
-          >
-            <div className={styles.multiSearchRow}>
-              <Search size={13} className={styles.pickerSearchIcon} />
-              <input
-                type="text"
-                className={styles.pickerSearch}
-                placeholder="Search people…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                autoFocus
-              />
-              {selectedIds.length > 0 && (
-                <button
-                  type="button"
-                  className={styles.pickerClear}
-                  onClick={() => onChange([])}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-            <div className={styles.multiList} role="listbox" aria-multiselectable="true">
-              {filteredEmployees.length === 0 ? (
-                <p className={styles.pickerEmpty}>No matching team members</p>
-              ) : (
-                filteredEmployees.map((emp) => {
-                  const checked = selectedSet.has(emp.id)
-                  return (
-                    <button
-                      key={emp.id}
-                      type="button"
-                      role="option"
-                      aria-selected={checked}
-                      className={`${styles.pickerRow} ${checked ? styles.pickerRowActive : ''}`}
-                      onClick={() => toggle(emp.id)}
-                    >
-                      <span className={styles.pickerAvatarWrap}>
-                        <Avatar name={emp.name} src={emp.photoURL} size="sm" viewable={false} />
-                      </span>
-                      <span className={styles.pickerInfo}>
-                        <span className={styles.pickerName}>{emp.name}</span>
-                        {emp.department && <span className={styles.pickerSub}>{emp.department}</span>}
-                      </span>
-                      <span
-                        className={`${styles.pickerCheck} ${checked ? styles.pickerCheckActive : ''}`}
-                      >
-                        {checked && <Check size={11} strokeWidth={3} />}
-                      </span>
-                    </button>
-                  )
-                })
-              )}
-            </div>
-          </div>,
-          document.body,
-        )}
     </div>
   )
 }
@@ -2678,11 +2480,15 @@ function ProjectsPage() {
             </FormField>
           </div>
 
-          <FormField label="Assigned people">
-            <PeopleMultiSelect
-              employees={activeEmployees}
-              selectedIds={form.memberIds}
-              onChange={(ids) => setForm((prev) => ({ ...prev, memberIds: ids }))}
+          <FormField label="Assigned people" htmlFor="proj-members">
+            <MultiSelectInput
+              id="proj-members"
+              name="memberIds"
+              value={form.memberIds}
+              onChange={handleField}
+              options={leadOptions}
+              placeholder="Select team members"
+              searchPlaceholder="Search team members…"
               disabled={saving}
             />
           </FormField>
