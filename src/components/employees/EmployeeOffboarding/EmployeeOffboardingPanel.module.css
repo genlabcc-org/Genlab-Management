@@ -169,12 +169,43 @@
 
 @media (max-width: 960px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .card {
+    padding: var(--space-4);
+  }
+
+  .checkItem {
+    min-height: 34px;
+  }
+
+  .checkItem input {
+    flex-shrink: 0;
+  }
+
+  .footer > button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* Long names and dates wrap instead of being squeezed by the button. */
+  .listItem {
+    flex-wrap: wrap;
+  }
+
+  .personLink {
+    flex: 1 1 130px;
+  }
+
+  .personName {
+    white-space: normal;
   }
 }

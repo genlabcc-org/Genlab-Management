@@ -25,7 +25,6 @@ import { isValidEmail } from '../../utils/validators.js'
 import Button from '../../components/common/Button/Button.jsx'
 import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
-import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import EmployeeOffboardingPanel from '../../components/employees/EmployeeOffboarding/EmployeeOffboardingPanel.jsx'
 import styles from './EmployeeOnboardingPage.module.css'
 
@@ -457,14 +456,6 @@ function EmployeeOnboardingPage() {
 
   return (
     <div className={styles.page}>
-      {!isEditMode && (
-        <TopbarActions>
-          <Button variant="soft" onClick={() => navigate('/employees')}>
-            View all employees
-          </Button>
-        </TopbarActions>
-      )}
-
       {!isEditMode && (
         <div className={styles.modeTabs} role="tablist" aria-label="Onboarding or Offboarding">
           <button

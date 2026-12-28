@@ -114,7 +114,25 @@ function EmployeesPage() {
         </Button>
       </TopbarActions>
 
-      <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
+      <div className={styles.tabsRow}>
+        <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
+        {employees.length > 0 && (
+          <div className={styles.viewToggle}>
+            <IconButton
+              icon={List}
+              label="Table view"
+              variant={view === 'table' ? 'primary' : 'surface'}
+              onClick={() => setView('table')}
+            />
+            <IconButton
+              icon={LayoutGrid}
+              label="Card view"
+              variant={view === 'grid' ? 'primary' : 'surface'}
+              onClick={() => setView('grid')}
+            />
+          </div>
+        )}
+      </div>
 
       <EmployeeStats employees={orgEmployees} />
 
@@ -135,33 +153,17 @@ function EmployeesPage() {
         </div>
       ) : view === 'table' ? (
         <div className={styles.tableCard}>
-          <div className={styles.tableCardHead}>
-            <div className={styles.headActions}>
-              {hasFilters && (
-                <button
-                  type="button"
-                  className={styles.clearFiltersBtn}
-                  onClick={() => setFilters(INITIAL_FILTERS)}
-                >
-                  Clear filters
-                </button>
-              )}
-              <div className={styles.viewToggle}>
-                <IconButton
-                  icon={List}
-                  label="Table view"
-                  variant={view === 'table' ? 'primary' : 'surface'}
-                  onClick={() => setView('table')}
-                />
-                <IconButton
-                  icon={LayoutGrid}
-                  label="Card view"
-                  variant={view === 'grid' ? 'primary' : 'surface'}
-                  onClick={() => setView('grid')}
-                />
-              </div>
+          {hasFilters && (
+            <div className={styles.tableCardHead}>
+              <button
+                type="button"
+                className={styles.clearFiltersBtn}
+                onClick={() => setFilters(INITIAL_FILTERS)}
+              >
+                Clear filters
+              </button>
             </div>
-          </div>
+          )}
 
           <EmployeeTable
             employees={filtered}
@@ -204,20 +206,6 @@ function EmployeesPage() {
                   Clear filters
                 </button>
               )}
-              <div className={styles.viewToggle}>
-                <IconButton
-                  icon={List}
-                  label="Table view"
-                  variant={view === 'table' ? 'primary' : 'surface'}
-                  onClick={() => setView('table')}
-                />
-                <IconButton
-                  icon={LayoutGrid}
-                  label="Card view"
-                  variant={view === 'grid' ? 'primary' : 'surface'}
-                  onClick={() => setView('grid')}
-                />
-              </div>
             </div>
           </div>
 

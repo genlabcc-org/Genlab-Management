@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useUsers } from '../../hooks/useCollections.js'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { useRoles } from '../../hooks/useRoles.js'
 import {
@@ -30,8 +31,10 @@ import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import { FormField, SelectInput, TextInput } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
+import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import phone from '../../styles/phoneList.module.css'
 import styles from './SettingsPage.module.css'
 
 function SettingsPage() {
@@ -45,7 +48,7 @@ function SettingsPage() {
   const [roleFilter, setRoleFilter] = useState('all') // 'all' | 'admin' | 'employee'
   const [query, setQuery] = useState('')
   const [savingKey, setSavingKey] = useState(null)
-  const [inspectUserKey, setInspectUserKey] = useState(null)
+  const [inspectUserKey, setInspectUserKey] = useOpenedId('user')
   const [addOpen, setAddOpen] = useState(false)
   const [adminForm, setAdminForm] = useState({ name: '', email: '', roleValue: 'admin' })
   const [adminError, setAdminError] = useState('')
@@ -357,7 +360,7 @@ function SettingsPage() {
     if (!confirmDelete?.userId) return
     try {
       await deleteAdminUser(confirmDelete)
-      if (inspectUserKey === confirmDelete.key) setInspectUserKey(null)
+      if (inspectUserKey === confirmDelete.key) setInspectUserKey('')
       setToast(`Removed admin access for ${confirmDelete.name}.`)
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
@@ -387,6 +390,13 @@ function SettingsPage() {
       )
     : null
 
+  const isCurrentUser = (item) =>
+    Boolean(
+      (currentUser?.id && item.userId === currentUser.id) ||
+        (currentEmail && item.email.toLowerCase() === currentEmail),
+    )
+  const canRemove = (item) => !item.employeeId && Boolean(item.userId) && !isCurrentUser(item)
+
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
@@ -400,12 +410,27 @@ function SettingsPage() {
       </TopbarActions>
 
       <TopbarActions>
-        <Button variant="soft" size="sm" icon={ShieldCheck} onClick={() => navigate('/roles')}>
+        <Button
+          variant="soft"
+          size="sm"
+          icon={ShieldCheck}
+          onClick={() => navigate('/roles')}
+          className={styles.barBtn}
+        >
           Manage roles
         </Button>
-        <Button size="sm" icon={UserPlus} onClick={openAddAdmin}>
-          Add admin
+        <Button
+          size="sm"
+          icon={UserPlus}
+          onClick={openAddAdmin}
+          aria-label="Add admin"
+          data-mobile-icon=""
+        >
+          <span>Add admin</span>
         </Button>
+        <OverflowMenu
+          items={[{ label: 'Manage roles', icon: ShieldCheck, onClick: () => navigate('/roles') }]}
+        />
       </TopbarActions>
 
       <div className={styles.content}>
@@ -454,7 +479,7 @@ function SettingsPage() {
             </div>
           ) : (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={`${styles.table} ${phone.hideTable}`}>
                 <thead>
                   <tr>
                     <th>User</th>
@@ -466,10 +491,8 @@ function SettingsPage() {
                 </thead>
                 <tbody>
                   {filtered.map((item) => {
-                    const isYou =
-                      (currentUser?.id && item.userId === currentUser.id) ||
-                      (currentEmail && item.email.toLowerCase() === currentEmail)
-                    const canDelete = !item.employeeId && Boolean(item.userId) && !isYou
+                    const isYou = isCurrentUser(item)
+                    const canDelete = canRemove(item)
                     const currentRoleVal = resolveSelectedRoleValue(item)
                     const orgLabel = summarizeOrgScope(item)
                     const permSummary = summarizePermissions(item.permissions, item.accountRole)
@@ -494,7 +517,7 @@ function SettingsPage() {
                             </div>
                           </div>
                         </td>
-                        <td data-label="Role">
+                        <td>
                           <SelectInput
                             aria-label={`Role for ${item.name}`}
                             name={`role-${item.key}`}
@@ -505,13 +528,13 @@ function SettingsPage() {
                             className={styles.roleSelect}
                           />
                         </td>
-                        <td data-label="Access">
+                        <td>
                           <div className={styles.accessSummaryCell}>
                             <span className={styles.accessSummaryText}>{permSummary}</span>
                             {orgLabel && <span className={styles.accessOrgText}>{orgLabel}</span>}
                           </div>
                         </td>
-                        <td data-label="Team" className={styles.teamCell}>
+                        <td className={styles.teamCell}>
                           <span className={styles.designation}>{item.designation || '—'}</span>
                           {item.team && <span className={styles.team}>{item.team}</span>}
                         </td>
@@ -533,6 +556,33 @@ function SettingsPage() {
                   })}
                 </tbody>
               </table>
+
+              {/* Phones: a simple list; tapping a user opens their details. */}
+              <div className={phone.list}>
+                {filtered.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={phone.row}
+                    onClick={() => setInspectUserKey(item.key)}
+                  >
+                    <Avatar name={item.name} src={item.photoURL} viewable={false} />
+                    <span className={phone.main}>
+                      <span className={phone.name}>
+                        {item.name}
+                        {isCurrentUser(item) ? ' (You)' : ''}
+                      </span>
+                      <span className={phone.sub}>
+                        {[item.code, item.designation].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <Badge tone={item.accountRole === 'admin' ? 'success' : 'neutral'}>
+                      {resolveRoleLabel(item)}
+                    </Badge>
+                    <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </section>
@@ -540,22 +590,40 @@ function SettingsPage() {
 
       <Modal
         open={Boolean(inspectedUser)}
-        onClose={() => setInspectUserKey(null)}
+        onClose={() => setInspectUserKey('')}
         title={inspectedUser?.name || 'User access'}
         subtitle={inspectedUser?.email || ''}
         width={520}
+        mobilePage
         footer={
           <>
-            <Button variant="soft" size="sm" onClick={() => setInspectUserKey(null)}>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => setInspectUserKey('')}
+              className={styles.wideOnly}
+            >
               Close
             </Button>
+            {inspectedUser && canRemove(inspectedUser) && (
+              <Button
+                variant="danger"
+                size="sm"
+                icon={Trash2}
+                className={`${styles.phoneOnly} ${styles.footerBtn}`}
+                onClick={() => {
+                  setInspectUserKey('')
+                  setConfirmDelete(inspectedUser)
+                }}
+              >
+                Remove admin
+              </Button>
+            )}
             <Button
               size="sm"
               icon={ShieldCheck}
-              onClick={() => {
-                setInspectUserKey(null)
-                navigate('/roles')
-              }}
+              onClick={() => navigate('/roles')}
+              className={styles.footerBtn}
             >
               Manage roles
             </Button>
@@ -564,8 +632,42 @@ function SettingsPage() {
       >
         {inspectedUser && (
           <div className={styles.inspectBody}>
+            <div className={`${phone.card} ${phone.top} ${styles.phoneOnly}`}>
+              <Avatar
+                name={inspectedUser.name}
+                src={inspectedUser.photoURL}
+                size="lg"
+                viewable={false}
+              />
+              <div className={phone.main}>
+                <span className={phone.name}>{inspectedUser.designation || 'No designation'}</span>
+                <span className={phone.sub}>
+                  {[inspectedUser.code, inspectedUser.team].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+            </div>
+            <div className={`${phone.card} ${styles.phoneOnly}`}>
+              <FormField
+                label="Role"
+                htmlFor="inspect-role"
+                hint={
+                  isCurrentUser(inspectedUser)
+                    ? 'You cannot change your own role.'
+                    : 'Changes are saved as soon as you choose.'
+                }
+              >
+                <SelectInput
+                  id="inspect-role"
+                  value={resolveSelectedRoleValue(inspectedUser)}
+                  options={roleOptions}
+                  disabled={isCurrentUser(inspectedUser) || savingKey === inspectedUser.key}
+                  onChange={(e) => handleRoleAssignment(inspectedUser, e.target.value)}
+                  className={styles.inspectRole}
+                />
+              </FormField>
+            </div>
             <div className={styles.inspectMeta}>
-              <div className={styles.inspectItem}>
+              <div className={`${styles.inspectItem} ${styles.wideOnly}`}>
                 <span className={styles.inspectLabel}>Assigned role</span>
                 <Badge tone="neutral">{resolveRoleLabel(inspectedUser)}</Badge>
               </div>
@@ -579,8 +681,7 @@ function SettingsPage() {
 
             {inspectedUser.accountRole !== 'admin' ? (
               <p className={styles.inspectNote}>
-                Employee portal access only. Assign a role from the Users list to grant admin
-                module access.
+                Employee portal access only. Assign a role to grant admin module access.
               </p>
             ) : (
               <div className={styles.inspectModules}>

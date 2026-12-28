@@ -116,3 +116,35 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Phones: small tiles, so the table starts higher on the screen. */
+@media (max-width: 640px) {
+  .grid {
+    gap: var(--space-2);
+  }
+
+  .card {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0 6px;
+    padding: 10px var(--space-3);
+    border-radius: var(--radius-md);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    margin: 0;
+  }
+
+  .value {
+    font-size: var(--font-size-lg);
+  }
+
+  .label {
+    grid-column: 1 / -1;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}

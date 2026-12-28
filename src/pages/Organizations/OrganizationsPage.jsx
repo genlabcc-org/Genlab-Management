@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Building2, Mail, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Building2, ChevronRight, Mail, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import {
@@ -15,9 +16,11 @@ import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.j
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import { TextareaInput, TextInput } from '../../components/common/FormField/FormField.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
 import OrganizationBadge from '../../components/common/OrganizationBadge/OrganizationBadge.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import phone from '../../styles/phoneList.module.css'
 import styles from './OrganizationsPage.module.css'
 
 const emptyForm = () => ({
@@ -34,7 +37,14 @@ function OrganizationsPage() {
 
   const [values, setValues] = useState(emptyForm)
   const [editingId, setEditingId] = useState('')
-  const [showForm, setShowForm] = useState(false)
+  const [formReady, setFormReady] = useState(false)
+  // The open form (?edit=) and details (?organization=) are in the address, so the phone's Back
+  // button closes them.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const showForm = formReady && searchParams.has('edit')
+  const openedId = searchParams.get('organization') || ''
+  const opened = openedId ? organizations.find((org) => org.id === openedId) || null : null
+  const closeAll = () => setSearchParams({}, { replace: true })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
@@ -73,14 +83,16 @@ function OrganizationsPage() {
     setValues(emptyForm())
     setEditingId('')
     setErrors({})
-    setShowForm(false)
+    setFormReady(false)
+    closeAll()
   }
 
   const openCreate = () => {
     setValues(emptyForm())
     setEditingId('')
     setErrors({})
-    setShowForm(true)
+    setFormReady(true)
+    setSearchParams({ edit: 'new' })
   }
 
   const startEdit = (org) => {
@@ -93,7 +105,8 @@ function OrganizationsPage() {
       notes: org.notes || '',
     })
     setErrors({})
-    setShowForm(true)
+    setFormReady(true)
+    setSearchParams({ edit: org.id })
   }
 
   const handleSubmit = async (e) => {
@@ -148,12 +161,26 @@ function OrganizationsPage() {
     }
   }
 
+  const memberCount = (org) =>
+    memberCountByOrg.get(org.id) ||
+    memberCountByOrg.get(String(org.name || '').trim().toLowerCase()) ||
+    0
+  const memberLabel = (org) => {
+    const count = memberCount(org)
+    return `${count} ${count === 1 ? 'employee' : 'employees'}`
+  }
+
   return (
     <div className={styles.page}>
       {!showForm && (
         <TopbarActions>
-          <Button icon={Plus} onClick={openCreate}>
-            Create organization
+          <Button
+            icon={Plus}
+            onClick={openCreate}
+            aria-label="Create organization"
+            data-mobile-icon=""
+          >
+            <span>Create organization</span>
           </Button>
         </TopbarActions>
       )}
@@ -289,81 +316,164 @@ function OrganizationsPage() {
               }
             />
           ) : (
-            <ul className={styles.list}>
-              {organizations.map((org) => {
-                const count =
-                  memberCountByOrg.get(org.id) ||
-                  memberCountByOrg.get(String(org.name || '').trim().toLowerCase()) ||
-                  0
-                return (
-                  <li key={org.id} className={styles.orgItem}>
-                    <div className={styles.orgMain}>
-                      <div className={styles.orgIcon}>
-                        <Building2 size={18} />
-                      </div>
-                      <div className={styles.orgInfo}>
-                        <div className={styles.orgNameRow}>
-                          <OrganizationBadge
-                            organizationId={org.id}
-                            organizationName={org.name}
-                            organizations={organizations}
-                            showIcon={false}
-                            className={styles.orgNameTag}
-                          />
+            <>
+              <ul className={styles.list}>
+                {organizations.map((org) => {
+                  return (
+                    <li key={org.id} className={styles.orgItem}>
+                      <div className={styles.orgMain}>
+                        <div className={styles.orgIcon}>
+                          <Building2 size={18} />
                         </div>
-                        <div className={styles.orgMeta}>
-                          <span className={styles.metaChip}>
-                            <Users size={12} />
-                            {count} {count === 1 ? 'employee' : 'employees'}
-                          </span>
-                          {org.location && (
+                        <div className={styles.orgInfo}>
+                          <div className={styles.orgNameRow}>
+                            <OrganizationBadge
+                              organizationId={org.id}
+                              organizationName={org.name}
+                              organizations={organizations}
+                              showIcon={false}
+                              className={styles.orgNameTag}
+                            />
+                          </div>
+                          <div className={styles.orgMeta}>
                             <span className={styles.metaChip}>
-                              <MapPin size={12} />
-                              {org.location}
+                              <Users size={12} />
+                              {memberLabel(org)}
                             </span>
-                          )}
-                          {org.email && (
-                            <span className={styles.metaChip}>
-                              <Mail size={12} />
-                              {org.email}
-                            </span>
-                          )}
-                          {org.phone && (
-                            <span className={styles.metaChip}>
-                              <Phone size={12} />
-                              {org.phone}
-                            </span>
-                          )}
+                            {org.location && (
+                              <span className={styles.metaChip}>
+                                <MapPin size={12} />
+                                {org.location}
+                              </span>
+                            )}
+                            {org.email && (
+                              <span className={styles.metaChip}>
+                                <Mail size={12} />
+                                {org.email}
+                              </span>
+                            )}
+                            {org.phone && (
+                              <span className={styles.metaChip}>
+                                <Phone size={12} />
+                                {org.phone}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className={styles.orgActions}>
-                      <Button
-                        variant="soft"
-                        size="sm"
-                        icon={Pencil}
-                        onClick={() => startEdit(org)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        icon={Trash2}
-                        onClick={() => setConfirmDelete(org)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
+                      <div className={styles.orgActions}>
+                        <Button
+                          variant="soft"
+                          size="sm"
+                          icon={Pencil}
+                          onClick={() => startEdit(org)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          icon={Trash2}
+                          onClick={() => setConfirmDelete(org)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+
+              {/* Phones: a simple list; tapping an organization opens its details. */}
+              <div className={phone.list}>
+                {organizations.map((org) => (
+                  <button
+                    key={org.id}
+                    type="button"
+                    className={phone.row}
+                    onClick={() => setSearchParams({ organization: org.id })}
+                  >
+                    <span className={styles.orgIcon}>
+                      <Building2 size={18} />
+                    </span>
+                    <span className={phone.main}>
+                      <span className={phone.name}>{org.name}</span>
+                      <span className={phone.sub}>
+                        {[memberLabel(org), org.location].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </section>
         )}
       </div>
+
+      <Modal
+        open={Boolean(opened) && !showForm}
+        onClose={closeAll}
+        title="Organization details"
+        width={420}
+        mobilePage
+        footer={
+          <div className={phone.footer}>
+            <button type="button" className={phone.button} onClick={() => startEdit(opened)}>
+              <Pencil size={15} />
+              Edit
+            </button>
+            <button
+              type="button"
+              className={`${phone.button} ${phone.danger}`}
+              onClick={() => {
+                closeAll()
+                setConfirmDelete(opened)
+              }}
+            >
+              <Trash2 size={15} />
+              Delete
+            </button>
+          </div>
+        }
+      >
+        {opened && (
+          <div className={phone.body}>
+            <div className={`${phone.card} ${phone.top}`}>
+              <span className={styles.orgIcon}>
+                <Building2 size={18} />
+              </span>
+              <h3 className={phone.title}>{opened.name}</h3>
+            </div>
+            <dl className={`${phone.card} ${phone.facts}`}>
+              <div>
+                <dt>Employees</dt>
+                <dd>{memberCount(opened)}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>{opened.location || '—'}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{opened.email ? <a href={`mailto:${opened.email}`}>{opened.email}</a> : '—'}</dd>
+              </div>
+              <div>
+                <dt>Phone</dt>
+                <dd>{opened.phone ? <a href={`tel:${opened.phone}`}>{opened.phone}</a> : '—'}</dd>
+              </div>
+            </dl>
+            {opened.notes && (
+              <div className={`${phone.card} ${phone.note}`}>
+                <span>Notes</span>
+                <p>{opened.notes}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

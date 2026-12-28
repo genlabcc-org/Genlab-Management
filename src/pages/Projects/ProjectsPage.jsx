@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createProject, deleteProject, updateProject } from '../../services/db/projectsService.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
@@ -52,9 +53,13 @@ import {
   TextInput,
 } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
+import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
 import TaskDetailModal from '../../components/common/TaskDetailModal/TaskDetailModal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
+import TaskPhoneList from '../../components/tasks/TaskPhoneList/TaskPhoneList.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import heading from '../../styles/headingFilter.module.css'
+import phone from '../../styles/phoneList.module.css'
 import styles from './ProjectsPage.module.css'
 
 const STATUS_OPTIONS = [
@@ -515,7 +520,7 @@ function ProjectsPage() {
   const [saving, setSaving] = useState(false)
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [editingTaskId, setEditingTaskId] = useState('')
-  const [detailTaskId, setDetailTaskId] = useState('')
+  const [detailTaskId, setDetailTaskId] = useOpenedId('task')
   const [taskForm, setTaskForm] = useState(emptyTaskForm)
   const [taskFormError, setTaskFormError] = useState('')
   const [taskSaving, setTaskSaving] = useState(false)
@@ -1284,6 +1289,176 @@ function ProjectsPage() {
     ? Math.round((selectedStats.done / selectedStats.total) * 100)
     : Number(selectedProject?.progress || 0)
 
+  const clientsEmpty = (
+    <EmptyState
+      icon={FolderKanban}
+      title={
+        visibleProjects.length
+          ? 'No matching projects'
+          : isEmployeeRole
+            ? 'No assigned projects yet'
+            : 'No projects yet'
+      }
+      description={
+        visibleProjects.length
+          ? 'Try changing the status filter or search query.'
+          : isEmployeeRole
+            ? 'Projects assigned to you will appear here.'
+            : 'Create your first project to organize work, deadlines, and team tasks.'
+      }
+      action={
+        !isEmployeeRole && !visibleProjects.length ? (
+          <Button icon={Plus} onClick={openCreate}>
+            New project
+          </Button>
+        ) : undefined
+      }
+    />
+  )
+  const projectsEmpty = (
+    <EmptyState
+      icon={FolderKanban}
+      title={
+        hasExtraFilters || query.trim()
+          ? `No matching projects for ${activeClientLabel}`
+          : `No projects for ${activeClientLabel} yet`
+      }
+      description={
+        hasExtraFilters || query.trim()
+          ? 'Try clearing the filters or search query.'
+          : isEmployeeRole
+            ? 'Projects assigned to you under this client will appear here.'
+            : `Create a project for ${activeClientLabel} to get started.`
+      }
+      action={
+        !isEmployeeRole && !hasExtraFilters && !query.trim() ? (
+          <Button size="sm" icon={Plus} onClick={openCreate}>
+            New project
+          </Button>
+        ) : (
+          <Button variant="soft" size="sm" onClick={closeClientGroup}>
+            Back to all clients
+          </Button>
+        )
+      }
+    />
+  )
+
+  // Phones: one simple list, first of clients and then of the chosen client's projects.
+  const phoneListCard = (
+    <section className={styles.phoneCard}>
+      <div className={styles.phoneHead}>
+        <span>
+          {selectedClientKey
+            ? `Projects (${displayedProjects.length})`
+            : `Clients (${clientGroups.length})`}
+        </span>
+        <SelectInput
+          aria-label="Filter by priority"
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value)}
+          options={PRIORITY_FILTER_OPTIONS}
+          triggerLabel={priorityFilter === 'all' ? 'Priority' : undefined}
+          className={`${heading.filter} ${
+            priorityFilter !== 'all' ? heading[priorityTone(priorityFilter)] : ''
+          }`}
+        />
+        <SelectInput
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          options={STATUS_FILTER_OPTIONS}
+          triggerLabel={statusFilter === 'All' ? 'Status' : undefined}
+          className={`${heading.filter} ${
+            statusFilter !== 'All' ? heading[statusTone(statusFilter)] : ''
+          }`}
+        />
+      </div>
+
+      {selectedClientKey ? (
+        displayedProjects.length === 0 ? (
+          projectsEmpty
+        ) : (
+          displayedProjects.map((project) => {
+            const stats = taskStatsByProject.get(project.id)
+            const progress = stats?.total
+              ? Math.round((stats.done / stats.total) * 100)
+              : Number(project.progress || 0)
+            const status = project.status || 'Active'
+            return (
+              <button
+                key={project.id}
+                type="button"
+                className={phone.row}
+                onClick={() => openProjectTasks(project)}
+              >
+                <span className={phone.main}>
+                  <span className={phone.name}>{project.name}</span>
+                  <span className={phone.sub}>
+                    {[
+                      `${project.priority || 'Medium'} priority`,
+                      project.dueDate && `Due ${formatDate(project.dueDate)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  <span className={styles.phoneProgress}>
+                    <span className={styles.listProgressTrack}>
+                      <span className={styles.progressFill} style={{ width: `${progress}%` }} />
+                    </span>
+                    <span className={phone.sub}>
+                      {progress}%{stats?.total ? ` · ${stats.done}/${stats.total} tasks` : ''}
+                    </span>
+                  </span>
+                </span>
+                <Badge tone={statusTone(status)}>{status}</Badge>
+                <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+              </button>
+            )
+          })
+        )
+      ) : clientGroups.length === 0 ? (
+        clientsEmpty
+      ) : (
+        clientGroups.map((group) => (
+          <button
+            key={group.key}
+            type="button"
+            className={phone.row}
+            onClick={() => openClientGroup(group)}
+          >
+            <span
+              className={`${styles.clientBadgeIcon} ${
+                group.isInternal ? styles.clientBadgeInternal : ''
+              }`}
+            >
+              {group.isInternal ? <FolderKanban size={16} /> : <Building2 size={16} />}
+            </span>
+            <span className={phone.main}>
+              <span className={phone.name}>{group.name}</span>
+              <span className={phone.sub}>
+                {[
+                  `${group.projects.length} ${group.projects.length === 1 ? 'project' : 'projects'}`,
+                  group.counts.active > 0 && `${group.counts.active} active`,
+                  group.counts.planning > 0 && `${group.counts.planning} planning`,
+                  group.counts.onHold > 0 && `${group.counts.onHold} on hold`,
+                  group.counts.completed > 0 && `${group.counts.completed} completed`,
+                  group.counts.dropped > 0 && `${group.counts.dropped} dropped`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              {query.trim() && group.projects.length > 0 && (
+                <span className={phone.sub}>{group.projects.map((p) => p.name).join(', ')}</span>
+              )}
+            </span>
+            <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+          </button>
+        ))
+      )}
+    </section>
+  )
+
   return (
     <div className={styles.page}>
       <TopbarActions slot="search">
@@ -1317,6 +1492,7 @@ function ProjectsPage() {
                     size="sm"
                     icon={Users}
                     onClick={() => openAssignModal(selectedProject)}
+                    className={styles.barBtn}
                   >
                     Assign people
                   </Button>
@@ -1325,18 +1501,31 @@ function ProjectsPage() {
                     size="sm"
                     icon={Pencil}
                     onClick={() => openEdit(selectedProject)}
+                    className={styles.barBtn}
                   >
                     Edit
                   </Button>
                 </>
               )}
-              <Button size="sm" icon={Plus} onClick={openCreateTask}>
-                New task
+              <Button
+                size="sm"
+                icon={Plus}
+                onClick={openCreateTask}
+                aria-label="New task"
+                data-mobile-icon=""
+              >
+                <span>New task</span>
               </Button>
             </>
           ) : (
-            <Button size="sm" icon={Plus} onClick={openCreate}>
-              New project
+            <Button
+              size="sm"
+              icon={Plus}
+              onClick={openCreate}
+              aria-label="New project"
+              data-mobile-icon=""
+            >
+              <span>New project</span>
             </Button>
           )}
         </TopbarActions>
@@ -1374,6 +1563,30 @@ function ProjectsPage() {
                   </p>
                 )}
               </div>
+
+              {/* Phones: these are in the top bar on larger screens. */}
+              {!isEmployeeRole && (
+                <OverflowMenu
+                  label="Project actions"
+                  items={[
+                    {
+                      label: 'Assign people',
+                      icon: Users,
+                      onClick: () => openAssignModal(selectedProject),
+                    },
+                    {
+                      label: 'Edit project',
+                      icon: Pencil,
+                      onClick: () => openEdit(selectedProject),
+                    },
+                    {
+                      label: 'Delete project',
+                      icon: Trash2,
+                      onClick: () => setConfirmDelete(selectedProject),
+                    },
+                  ]}
+                />
+              )}
 
               <div className={styles.overviewBadges}>
                 {isEmployeeRole ? (
@@ -1558,7 +1771,7 @@ function ProjectsPage() {
               </div>
             ) : (
               <div className={styles.tableWrap}>
-                <table className={`${styles.table} mobile-cards`}>
+                <table className={`${styles.table} ${phone.hideTable}`}>
                   <thead>
                     <tr>
                       <th>Task</th>
@@ -1620,7 +1833,7 @@ function ProjectsPage() {
                               </div>
                             </div>
                           </td>
-                          <td data-label="Assignee">
+                          <td>
                             {resolvedAssignees.members.length > 1 ? (
                               <div className={styles.assignee} title={assigneeDisplayName}>
                                 <span className={styles.avatarStack}>
@@ -1659,12 +1872,12 @@ function ProjectsPage() {
                               <span className={styles.muted}>Unassigned</span>
                             )}
                           </td>
-                          <td data-label="Priority">
+                          <td>
                             <Badge tone={priorityTone(task.priority || 'Medium')}>
                               {task.priority || 'Medium'}
                             </Badge>
                           </td>
-                          <td data-label="Status" onClick={(e) => e.stopPropagation()}>
+                          <td onClick={(e) => e.stopPropagation()}>
                             {canEditTask ? (
                               <SelectInput
                                 aria-label={`Status for ${task.title}`}
@@ -1681,7 +1894,7 @@ function ProjectsPage() {
                               </span>
                             )}
                           </td>
-                          <td data-label="Due date">
+                          <td>
                             <div className={styles.dateStack}>
                               {dueDate ? (
                                 <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
@@ -1733,6 +1946,23 @@ function ProjectsPage() {
                     })}
                   </tbody>
                 </table>
+
+                <TaskPhoneList
+                  today={today}
+                  onOpen={setDetailTaskId}
+                  items={selectedProjectTasks.map((task) => {
+                    const assignees = resolveTaskAssignees(task, employees)
+                    return {
+                      id: task.id,
+                      title: task.title,
+                      assignees: assignees.members.length
+                        ? assignees.members
+                        : assignees.names.map((name) => ({ name })),
+                      status: resolveTaskStatus(task),
+                      dueDate: task.dueDate || task.date || '',
+                    }
+                  })}
+                />
               </div>
             )}
           </section>
@@ -1762,14 +1992,14 @@ function ProjectsPage() {
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 options={STATUS_FILTER_OPTIONS}
-                className={styles.filterSelect}
+                className={`${styles.filterSelect} ${styles.wideOnly}`}
               />
               <SelectInput
                 aria-label="Filter by priority"
                 value={priorityFilter}
                 onChange={(e) => setPriorityFilter(e.target.value)}
                 options={PRIORITY_FILTER_OPTIONS}
-                className={styles.filterSelect}
+                className={`${styles.filterSelect} ${styles.wideOnly}`}
               />
               {hasExtraFilters && (
                 <button type="button" className={styles.clearFiltersBtn} onClick={clearFilters}>
@@ -1810,38 +2040,19 @@ function ProjectsPage() {
 
           {loading || error ? (
             <DataStatus loading={loading} error={error} rows={4} label="Loading projects" />
-          ) : !selectedClientKey ? (
+          ) : (
+            phoneListCard
+          )}
+
+          {loading || error ? null : !selectedClientKey ? (
             clientGroups.length === 0 ? (
-              <div className={styles.emptyWrap}>
-                <EmptyState
-                  icon={FolderKanban}
-                  title={
-                    visibleProjects.length
-                      ? 'No matching projects'
-                      : isEmployeeRole
-                        ? 'No assigned projects yet'
-                        : 'No projects yet'
-                  }
-                  description={
-                    visibleProjects.length
-                      ? 'Try changing the status filter or search query.'
-                      : isEmployeeRole
-                        ? 'Projects assigned to you will appear here.'
-                        : 'Create your first project to organize work, deadlines, and team tasks.'
-                  }
-                  action={
-                    !isEmployeeRole && !visibleProjects.length ? (
-                      <Button icon={Plus} onClick={openCreate}>
-                        New project
-                      </Button>
-                    ) : undefined
-                  }
-                />
+              <div className={`${styles.emptyWrap} ${styles.wideOnly}`}>
+                {clientsEmpty}
               </div>
             ) : viewMode === 'list' ? (
-              <section className={styles.listCard}>
+              <section className={`${styles.listCard} ${styles.wideOnly}`}>
                 <div className={styles.tableWrap}>
-                  <table className={`${styles.projectTable} mobile-cards`}>
+                  <table className={styles.projectTable}>
                     <thead>
                       <tr>
                         <th>Client</th>
@@ -1887,13 +2098,13 @@ function ProjectsPage() {
                               </div>
                             </div>
                           </td>
-                          <td data-label="Projects">
+                          <td>
                             <span className={styles.clientCountText}>
                               {group.projects.length}{' '}
                               {group.projects.length === 1 ? 'project' : 'projects'}
                             </span>
                           </td>
-                          <td data-label="Status">
+                          <td>
                             {group.projects.length > 0 ? (
                               <div className={styles.badges}>
                                 {group.counts.active > 0 && (
@@ -1916,7 +2127,7 @@ function ProjectsPage() {
                               <span className={styles.muted}>—</span>
                             )}
                           </td>
-                          <td data-label="Team">
+                          <td>
                             {group.members.length === 1 ? (
                               <div className={styles.membersStatic}>
                                 <Avatar
@@ -1955,7 +2166,7 @@ function ProjectsPage() {
                 </div>
               </section>
             ) : (
-              <div className={styles.grid}>
+              <div className={`${styles.grid} ${styles.wideOnly}`}>
                 {clientGroups.map((group) => (
                   <article
                     key={group.key}
@@ -2054,38 +2265,13 @@ function ProjectsPage() {
               </div>
             )
           ) : displayedProjects.length === 0 ? (
-            <div className={styles.emptyWrap}>
-              <EmptyState
-                icon={FolderKanban}
-                title={
-                  hasExtraFilters || query.trim()
-                    ? `No matching projects for ${activeClientLabel}`
-                    : `No projects for ${activeClientLabel} yet`
-                }
-                description={
-                  hasExtraFilters || query.trim()
-                    ? 'Try clearing the filters or search query.'
-                    : isEmployeeRole
-                      ? 'Projects assigned to you under this client will appear here.'
-                      : `Create a project for ${activeClientLabel} to get started.`
-                }
-                action={
-                  !isEmployeeRole && !hasExtraFilters && !query.trim() ? (
-                    <Button size="sm" icon={Plus} onClick={openCreate}>
-                      New project
-                    </Button>
-                  ) : (
-                    <Button variant="soft" size="sm" onClick={closeClientGroup}>
-                      Back to all clients
-                    </Button>
-                  )
-                }
-              />
+            <div className={`${styles.emptyWrap} ${styles.wideOnly}`}>
+              {projectsEmpty}
             </div>
           ) : viewMode === 'list' ? (
-            <section className={styles.listCard}>
+            <section className={`${styles.listCard} ${styles.wideOnly}`}>
               <div className={styles.tableWrap}>
-                <table className={`${styles.projectTable} mobile-cards`}>
+                <table className={styles.projectTable}>
                   <thead>
                     <tr>
                       <th>Project</th>
@@ -2123,7 +2309,7 @@ function ProjectsPage() {
                               ) : null}
                             </div>
                           </td>
-                          <td data-label="Status" onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
+                          <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
                             {isEmployeeRole ? (
                               <Badge tone={statusTone(project.status || 'Active')}>
                                 {project.status || 'Active'}
@@ -2138,7 +2324,7 @@ function ProjectsPage() {
                               />
                             )}
                           </td>
-                          <td data-label="Priority" onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
+                          <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
                             {isEmployeeRole ? (
                               project.priority ? (
                                 <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
@@ -2155,7 +2341,7 @@ function ProjectsPage() {
                               />
                             )}
                           </td>
-                          <td data-label="Team">
+                          <td>
                             <button
                               type="button"
                               className={styles.membersBtn}
@@ -2199,7 +2385,7 @@ function ProjectsPage() {
                               )}
                             </button>
                           </td>
-                          <td data-label="Progress">
+                          <td>
                             <div className={styles.listProgress}>
                               <div className={styles.listProgressTrack}>
                                 <div className={styles.progressFill} style={{ width: `${progress}%` }} />
@@ -2215,7 +2401,7 @@ function ProjectsPage() {
                               </span>
                             </div>
                           </td>
-                          <td data-label="Due date">
+                          <td>
                             {project.dueDate ? (
                               <span className={styles.dueDate}>
                                 <CalendarDays size={12} />
@@ -2266,7 +2452,7 @@ function ProjectsPage() {
               </div>
             </section>
           ) : (
-            <div className={styles.grid}>
+            <div className={`${styles.grid} ${styles.wideOnly}`}>
               {displayedProjects.map((project) => {
                 const members = resolveProjectMemberIds(project)
                   .map((id) => employeeById[id])
@@ -2808,6 +2994,7 @@ function ProjectsPage() {
         onEdit={openEditTask}
         onDelete={(t) => setConfirmDeleteTask(t)}
         onToggleDone={handleToggleTaskDone}
+        onStatusChange={handleTaskStatusChange}
       />
 
       <ConfirmDialog

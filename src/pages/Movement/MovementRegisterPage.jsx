@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   ArrowLeftRight,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
   Clock,
-  Download,
   MapPin,
   Pencil,
   Plus,
@@ -20,7 +21,6 @@ import {
   markMovementReturned,
   updateMovement,
 } from '../../services/db/movementService.js'
-import { downloadCsv } from '../../utils/csv.js'
 import { formatDate, formatDuration, formatTime12h, minutesBetween, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
@@ -40,6 +40,7 @@ import {
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import heading from '../../styles/headingFilter.module.css'
 import styles from './MovementRegisterPage.module.css'
 
 const PURPOSE_OPTIONS = [
@@ -52,11 +53,6 @@ const PURPOSE_OPTIONS = [
   { value: 'Other', label: 'Other' },
 ]
 
-const PURPOSE_FILTER_OPTIONS = [
-  { value: 'all', label: 'All purposes' },
-  ...PURPOSE_OPTIONS,
-]
-
 const WORK_PURPOSES = new Set(['Work', 'Client Visit', 'Official Errand'])
 
 const purposeTone = (purpose) => {
@@ -65,6 +61,17 @@ const purposeTone = (purpose) => {
   if (purpose === 'Break' || purpose === 'Lunch') return 'warning'
   return 'neutral'
 }
+
+const PURPOSE_FILTER_OPTIONS = [
+  { value: 'all', label: 'All purposes' },
+  ...PURPOSE_OPTIONS.map((opt) => ({ ...opt, tone: purposeTone(opt.value) })),
+]
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'out', label: 'Out', tone: 'warning' },
+  { value: 'returned', label: 'Returned', tone: 'success' },
+]
 
 const currentTime24 = () => {
   const now = new Date()
@@ -126,8 +133,9 @@ function MovementRegisterPage() {
     return () => window.clearInterval(timer)
   }, [])
 
-  const [scope, setScope] = useState('today') // 'today' | 'out' | 'all'
+  const [scope, setScope] = useState('all') // 'all' | 'today' | 'out'
   const [purposeFilter, setPurposeFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [employeeFilter, setEmployeeFilter] = useState('all')
   const [orgFilter, setOrgFilter] = useState('all')
   const [dateFilter, setDateFilter] = useState('')
@@ -135,7 +143,11 @@ function MovementRegisterPage() {
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState('')
-  const [selectedEntryId, setSelectedEntryId] = useState('')
+  // The open entry is part of the address, so the phone's Back button returns to the list.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedEntryId = searchParams.get('entry') || ''
+  const openEntry = (id) => setSearchParams({ entry: id })
+  const closeEntry = () => setSearchParams({}, { replace: true })
   const [form, setForm] = useState(() => emptyForm(''))
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -248,6 +260,7 @@ function MovementRegisterPage() {
       if (scope === 'out' && m.status !== 'out') return false
       if (scope === 'all' && dateFilter && m.date !== dateFilter) return false
       if (purposeFilter !== 'all' && m.purpose !== purposeFilter) return false
+      if (scope !== 'out' && statusFilter !== 'all' && m.status !== statusFilter) return false
       if (!isEmployeeRole && employeeFilter !== 'all' && m.employeeId !== employeeFilter) {
         return false
       }
@@ -271,6 +284,7 @@ function MovementRegisterPage() {
     today,
     dateFilter,
     purposeFilter,
+    statusFilter,
     isEmployeeRole,
     employeeFilter,
     orgFilter,
@@ -302,12 +316,14 @@ function MovementRegisterPage() {
 
   const hasExtraFilters =
     purposeFilter !== 'all' ||
+    (scope !== 'out' && statusFilter !== 'all') ||
     (!isEmployeeRole && employeeFilter !== 'all') ||
     (!isEmployeeRole && orgFilter !== 'all') ||
     (scope === 'all' && Boolean(dateFilter))
 
   const clearFilters = () => {
     setPurposeFilter('all')
+    setStatusFilter('all')
     setEmployeeFilter('all')
     setOrgFilter('all')
     setDateFilter('')
@@ -423,32 +439,19 @@ function MovementRegisterPage() {
     if (!confirmDelete) return
     try {
       await deleteMovement(confirmDelete.id)
-      if (selectedEntryId === confirmDelete.id) setSelectedEntryId('')
+      if (selectedEntryId === confirmDelete.id) closeEntry()
       setToast('Deleted movement entry.')
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
   }
 
-  const handleExport = () => {
-    downloadCsv(
-      `movement-register-${today}.csv`,
-      filtered.map((m) => ({
-        Employee: m.employeeName,
-        Code: m.employeeCode,
-        Team: m.department,
-        Date: m.date,
-        Purpose: m.purpose,
-        Destination: m.destination,
-        Reason: m.reason,
-        'Out Time': m.outTime ? formatTime12h(m.outTime) : '',
-        'Return Time': m.returnTime ? formatTime12h(m.returnTime) : '',
-        Duration: computeDurationLabel(m, today, nowTime),
-        Status: m.status === 'out' ? 'Out' : 'Returned',
-      })),
-    )
-    setToast(`Exported ${filtered.length} movement ${filtered.length === 1 ? 'entry' : 'entries'}.`)
-  }
+  const emptyTitle =
+    scope === 'out'
+      ? 'Nobody is currently out'
+      : scope === 'today'
+        ? 'No movements logged today'
+        : 'No matching movement entries'
 
   return (
     <div className={styles.page}>
@@ -467,13 +470,13 @@ function MovementRegisterPage() {
       </TopbarActions>
 
       <TopbarActions>
-        {!isEmployeeRole && filtered.length > 0 && (
-          <Button variant="soft" size="sm" icon={Download} onClick={handleExport}>
-            Export CSV
-          </Button>
-        )}
-        <Button icon={Plus} onClick={openCreate}>
-          {isEmployeeRole ? 'Log movement' : 'Log entry'}
+        <Button
+          icon={Plus}
+          onClick={openCreate}
+          aria-label={isEmployeeRole ? 'Log movement' : 'Log entry'}
+          data-mobile-icon=""
+        >
+          <span>{isEmployeeRole ? 'Log movement' : 'Log entry'}</span>
         </Button>
       </TopbarActions>
 
@@ -517,7 +520,7 @@ function MovementRegisterPage() {
           <button
             type="button"
             className={`${styles.statCard} ${scope === 'out' ? styles.statCardActive : ''}`}
-            onClick={() => setScope(scope === 'out' ? 'today' : 'out')}
+            onClick={() => setScope(scope === 'out' ? 'all' : 'out')}
           >
             <span className={`${styles.statDot} ${styles.dotWarning}`} aria-hidden="true" />
             <p className={styles.statValue}>{stats.outNow}</p>
@@ -547,6 +550,15 @@ function MovementRegisterPage() {
             <button
               type="button"
               role="tab"
+              aria-selected={scope === 'all'}
+              className={`${styles.scopeTab} ${scope === 'all' ? styles.scopeTabActive : ''}`}
+              onClick={() => setScope('all')}
+            >
+              All history
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={scope === 'today'}
               className={`${styles.scopeTab} ${scope === 'today' ? styles.scopeTabActive : ''}`}
               onClick={() => setScope('today')}
@@ -562,15 +574,6 @@ function MovementRegisterPage() {
             >
               Currently out
               {stats.outNow > 0 && <span className={styles.tabBadge}>{stats.outNow}</span>}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === 'all'}
-              className={`${styles.scopeTab} ${scope === 'all' ? styles.scopeTabActive : ''}`}
-              onClick={() => setScope('all')}
-            >
-              All history
             </button>
           </div>
 
@@ -626,7 +629,7 @@ function MovementRegisterPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={`${styles.table} mobile-cards`}>
+            <table className={styles.table}>
               <thead>
                 <tr>
                   {!isEmployeeRole && (
@@ -640,7 +643,7 @@ function MovementRegisterPage() {
                         hideTriggerAvatar
                         searchable
                         searchPlaceholder="Search employee…"
-                        className={`${styles.thFilterSelect} ${employeeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                        className={`${heading.filter} ${employeeFilter !== 'all' ? heading.neutral : ''}`}
                       />
                     </th>
                   )}
@@ -652,30 +655,43 @@ function MovementRegisterPage() {
                       onChange={(e) => setPurposeFilter(e.target.value)}
                       options={PURPOSE_FILTER_OPTIONS}
                       triggerLabel={purposeFilter === 'all' ? 'Purpose' : undefined}
-                      className={`${styles.thFilterSelect} ${purposeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${purposeFilter !== 'all' ? heading[purposeTone(purposeFilter)] : ''}`}
                     />
                   </th>
                   <th>Destination &amp; Reason</th>
                   <th>Out</th>
                   <th>Return</th>
                   <th>Duration</th>
-                  <th>Status</th>
+                  {scope === 'out' ? (
+                    <th>Status</th>
+                  ) : (
+                    <th className={`${styles.filterTh} ${styles.statusTh}`}>
+                      <SelectInput
+                        aria-label="Filter by status"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        options={STATUS_FILTER_OPTIONS}
+                        triggerLabel={statusFilter === 'all' ? 'Status' : undefined}
+                        className={`${heading.filter} ${
+                          statusFilter === 'out'
+                            ? heading.warning
+                            : statusFilter === 'returned'
+                              ? heading.success
+                              : ''
+                        }`}
+                      />
+                    </th>
+                  )}
                   <th className={styles.actionsCol} />
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={styles.tableRows}>
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={isEmployeeRole ? 8 : 9} className={styles.emptyCell}>
                       <EmptyState
                         icon={ArrowLeftRight}
-                        title={
-                          scope === 'out'
-                            ? 'Nobody is currently out'
-                            : scope === 'today'
-                              ? 'No movements logged today'
-                              : 'No matching movement entries'
-                        }
+                        title={emptyTitle}
                         description="Try switching tabs or clearing your filters."
                       />
                     </td>
@@ -685,7 +701,7 @@ function MovementRegisterPage() {
                   <tr
                     key={m.id}
                     className={`${styles.rowClickable} ${m.status === 'out' ? styles.rowOut : ''}`}
-                    onClick={() => setSelectedEntryId(m.id)}
+                    onClick={() => openEntry(m.id)}
                   >
                     {!isEmployeeRole && (
                       <td>
@@ -698,16 +714,16 @@ function MovementRegisterPage() {
                         </div>
                       </td>
                     )}
-                    <td data-label="Date">
+                    <td>
                       <span className={styles.dateCell}>
                         <CalendarDays size={12} />
                         {m.date ? formatDate(m.date) : '—'}
                       </span>
                     </td>
-                    <td data-label="Purpose">
+                    <td>
                       <Badge tone={purposeTone(m.purpose)}>{m.purpose}</Badge>
                     </td>
-                    <td data-label="Destination & reason">
+                    <td>
                       <div className={styles.reasonCell}>
                         {m.destination && (
                           <span className={styles.destLine}>
@@ -719,13 +735,13 @@ function MovementRegisterPage() {
                         {!m.destination && !m.reason && <span className={styles.muted}>—</span>}
                       </div>
                     </td>
-                    <td data-label="Out">
+                    <td>
                       <span className={styles.timeCell}>
                         <Clock size={12} />
                         {m.outTime ? formatTime12h(m.outTime) : '—'}
                       </span>
                     </td>
-                    <td data-label="Return">
+                    <td>
                       {m.returnTime ? (
                         <span className={styles.timeCell}>
                           <Clock size={12} />
@@ -735,12 +751,12 @@ function MovementRegisterPage() {
                         <span className={styles.muted}>—</span>
                       )}
                     </td>
-                    <td data-label="Duration">
+                    <td>
                       <span className={m.status === 'out' ? styles.durationLive : styles.durationCell}>
                         {computeDurationLabel(m, today, nowTime)}
                       </span>
                     </td>
-                    <td data-label="Status">
+                    <td>
                       {m.status === 'out' ? (
                         <span className={styles.statusOut}>
                           <span className={styles.statusDotOut} aria-hidden="true" />
@@ -787,6 +803,49 @@ function MovementRegisterPage() {
                 )}
               </tbody>
             </table>
+
+            {/* Phones: a simple list; tapping an entry opens its details. */}
+            <div className={styles.mobileList}>
+              {filtered.length === 0 ? (
+                <EmptyState
+                  icon={ArrowLeftRight}
+                  title={emptyTitle}
+                  description="Try switching tabs or clearing your filters."
+                />
+              ) : (
+                filtered.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={styles.mobileRow}
+                    onClick={() => openEntry(m.id)}
+                  >
+                    {!isEmployeeRole && (
+                      <Avatar name={m.employeeName} src={m.photoURL} viewable={false} />
+                    )}
+                    <span className={styles.mobileMain}>
+                      <span className={styles.mobileName}>
+                        {isEmployeeRole ? m.purpose : m.employeeName}
+                      </span>
+                      <span className={styles.mobileSub}>
+                        {[isEmployeeRole ? m.destination : m.purpose, m.date && formatDate(m.date)]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </span>
+                    <span className={styles.mobileSide}>
+                      <span className={styles.mobileTime}>
+                        {m.outTime ? formatTime12h(m.outTime) : '—'}
+                      </span>
+                      <span className={m.status === 'out' ? styles.mobileOut : styles.mobileSub}>
+                        {m.status === 'out' ? 'Out' : computeDurationLabel(m, today, nowTime)}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" className={styles.mobileChevron} />
+                  </button>
+                ))
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -925,9 +984,10 @@ function MovementRegisterPage() {
 
       <Modal
         open={Boolean(selectedEntry)}
-        onClose={() => setSelectedEntryId('')}
+        onClose={() => closeEntry()}
         title="Movement details"
         width={420}
+        mobilePage
         footer={
           selectedEntry ? (
             <div className={styles.detailFooter}>
@@ -937,7 +997,7 @@ function MovementRegisterPage() {
                   className={styles.detailTextBtn}
                   onClick={() => {
                     const entry = selectedEntry
-                    setSelectedEntryId('')
+                    closeEntry()
                     openEdit(entry)
                   }}
                 >
@@ -948,7 +1008,7 @@ function MovementRegisterPage() {
                   className={`${styles.detailTextBtn} ${styles.detailTextDanger}`}
                   onClick={() => {
                     const entry = selectedEntry
-                    setSelectedEntryId('')
+                    closeEntry()
                     setConfirmDelete(entry)
                   }}
                 >
@@ -966,7 +1026,12 @@ function MovementRegisterPage() {
                     {returningId === selectedEntry.id ? 'Updating…' : 'Mark returned'}
                   </Button>
                 ) : (
-                  <Button variant="soft" size="sm" onClick={() => setSelectedEntryId('')}>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    className={styles.detailClose}
+                    onClick={() => closeEntry()}
+                  >
                     Close
                   </Button>
                 )}
@@ -1012,41 +1077,45 @@ function MovementRegisterPage() {
             </div>
 
             <div className={styles.detailGrid}>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Purpose</span>
-                <span className={styles.detailVal}>{selectedEntry.purpose}</span>
+              <div className={styles.detailTimes}>
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>Out time</span>
+                  <span className={styles.detailVal}>
+                    {selectedEntry.outTime ? formatTime12h(selectedEntry.outTime) : '—'}
+                  </span>
+                </div>
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>Return time</span>
+                  <span className={styles.detailVal}>
+                    {selectedEntry.returnTime ? formatTime12h(selectedEntry.returnTime) : 'Still out'}
+                  </span>
+                </div>
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>Duration</span>
+                  <span
+                    className={
+                      selectedEntry.status === 'out' ? styles.detailValLive : styles.detailVal
+                    }
+                  >
+                    {computeDurationLabel(selectedEntry, today, nowTime)}
+                  </span>
+                </div>
               </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Date</span>
-                <span className={styles.detailVal}>
-                  {selectedEntry.date ? formatDate(selectedEntry.date) : '—'}
-                </span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Out time</span>
-                <span className={styles.detailVal}>
-                  {selectedEntry.outTime ? formatTime12h(selectedEntry.outTime) : '—'}
-                </span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Return time</span>
-                <span className={styles.detailVal}>
-                  {selectedEntry.returnTime ? formatTime12h(selectedEntry.returnTime) : 'Still out'}
-                </span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Duration</span>
-                <span
-                  className={
-                    selectedEntry.status === 'out' ? styles.detailValLive : styles.detailVal
-                  }
-                >
-                  {computeDurationLabel(selectedEntry, today, nowTime)}
-                </span>
-              </div>
-              <div className={styles.detailItem}>
-                <span className={styles.detailLabel}>Destination</span>
-                <span className={styles.detailVal}>{selectedEntry.destination || '—'}</span>
+              <div className={styles.detailFacts}>
+                <div className={`${styles.detailItem} ${styles.detailFirst}`}>
+                  <span className={styles.detailLabel}>Purpose</span>
+                  <span className={styles.detailVal}>{selectedEntry.purpose}</span>
+                </div>
+                <div className={`${styles.detailItem} ${styles.detailFirst}`}>
+                  <span className={styles.detailLabel}>Date</span>
+                  <span className={styles.detailVal}>
+                    {selectedEntry.date ? formatDate(selectedEntry.date) : '—'}
+                  </span>
+                </div>
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>Destination</span>
+                  <span className={styles.detailVal}>{selectedEntry.destination || '—'}</span>
+                </div>
               </div>
             </div>
 

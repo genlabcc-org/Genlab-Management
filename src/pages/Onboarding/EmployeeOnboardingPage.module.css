@@ -272,8 +272,69 @@
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modeTabs {
+    display: flex;
+    align-self: stretch;
+  }
+
+  .modeTab {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .photoCard,
+  .formCard {
+    padding: var(--space-4);
+  }
+
+  /* A small photo with its buttons beside it, so the form starts on the first screen. */
+  .photoCard {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .photoHeader,
+  .cameraWrap,
+  .cameraWrap ~ .photoActions,
+  .photoError,
+  .syncToggle {
+    grid-column: 1 / -1;
+  }
+
+  .placeholder,
+  .previewBox {
+    width: 112px;
+    height: 112px;
+  }
+
+  .placeholder {
+    padding: var(--space-2);
+  }
+
+  .placeholder small {
+    display: none;
+  }
+
+  .photoCaption {
+    max-width: 112px;
+    overflow-wrap: anywhere;
+  }
+
+  .photoActions > button {
+    height: 40px;
+  }
+
+  .formFooter > button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 var(--space-3);
+    white-space: nowrap;
   }
 }

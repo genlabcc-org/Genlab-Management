@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Activity, Download } from 'lucide-react'
+import { Activity, ChevronRight, Download } from 'lucide-react'
 import { useActivityLogs } from '../../hooks/useActivityLogs.js'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { downloadCsv } from '../../utils/csv.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
@@ -8,7 +9,12 @@ import Button from '../../components/common/Button/Button.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
+import { SelectInput } from '../../components/common/FormField/FormField.jsx'
+import Modal from '../../components/common/Modal/Modal.jsx'
+import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import heading from '../../styles/headingFilter.module.css'
+import phone from '../../styles/phoneList.module.css'
 import styles from './AuditLogPage.module.css'
 
 const MODULE_FILTERS = [
@@ -22,7 +28,15 @@ const MODULE_FILTERS = [
   'Organizations',
 ]
 
+const MODULE_OPTIONS = MODULE_FILTERS.map((mod) => ({
+  value: mod,
+  label: mod === 'All' ? 'All modules' : mod,
+}))
+
 const PAGE_SIZE = 25
+
+const TONE_DOTS = { danger: 'dotDanger', warning: 'dotWarning', success: 'dotSuccess' }
+const dotClass = (log) => `${styles.dot} ${styles[TONE_DOTS[log.tone] || 'dotNeutral']}`
 
 function formatTimestamp(ms) {
   if (!ms) return '—'
@@ -40,11 +54,25 @@ function formatTimestamp(ms) {
   return { datePart, timePart }
 }
 
+function formatFullTime(ms) {
+  const ts = formatTimestamp(ms)
+  return typeof ts === 'string' ? ts : `${ts.datePart}, ${ts.timePart}`
+}
+
 function AuditLogPage() {
   const { logs, loading, error } = useActivityLogs()
   const [moduleFilter, setModuleFilter] = useState('All')
   const [query, setQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+
+  // The open entry is in the address, so the phone's Back button returns to the list.
+  const [openedId, setOpenedId] = useOpenedId('log')
+  const opened = openedId ? logs.find((log) => log.id === openedId) || null : null
+
+  const filterByModule = (mod) => {
+    setModuleFilter(mod)
+    setVisibleCount(PAGE_SIZE)
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -104,9 +132,20 @@ function AuditLogPage() {
           icon={Download}
           onClick={handleExportCsv}
           disabled={!filtered.length}
+          className={styles.barBtn}
         >
           Export CSV
         </Button>
+        <OverflowMenu
+          items={[
+            {
+              label: 'Export CSV',
+              icon: Download,
+              onClick: handleExportCsv,
+              disabled: !filtered.length,
+            },
+          ]}
+        />
       </TopbarActions>
 
       <section className={styles.card}>
@@ -120,10 +159,7 @@ function AuditLogPage() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => {
-                    setModuleFilter(mod)
-                    setVisibleCount(PAGE_SIZE)
-                  }}
+                  onClick={() => filterByModule(mod)}
                   className={`${styles.tab} ${active ? styles.tabActive : ''}`}
                 >
                   {mod}
@@ -134,6 +170,18 @@ function AuditLogPage() {
           <span className={styles.countMeta}>
             Last 7 days · {filtered.length} {filtered.length === 1 ? 'event' : 'events'}
           </span>
+        </div>
+
+        <div className={phone.head}>
+          <span>Last 7 days ({filtered.length})</span>
+          <SelectInput
+            aria-label="Filter by module"
+            value={moduleFilter}
+            onChange={(e) => filterByModule(e.target.value)}
+            options={MODULE_OPTIONS}
+            triggerLabel={moduleFilter === 'All' ? 'Module' : undefined}
+            className={`${heading.filter} ${moduleFilter === 'All' ? '' : heading.neutral}`}
+          />
         </div>
 
         {loading || error ? (
@@ -153,7 +201,7 @@ function AuditLogPage() {
         ) : (
           <>
             <div className={styles.tableWrap}>
-              <table className={`${styles.table} mobile-cards`}>
+              <table className={`${styles.table} ${phone.hideTable}`}>
                 <thead>
                   <tr>
                     <th>Activity</th>
@@ -165,19 +213,11 @@ function AuditLogPage() {
                 <tbody>
                   {shown.map((log) => {
                     const ts = formatTimestamp(log.timestamp || log.createdAt)
-                    const dotTone =
-                      log.tone === 'danger'
-                        ? styles.dotDanger
-                        : log.tone === 'warning'
-                          ? styles.dotWarning
-                          : log.tone === 'success'
-                            ? styles.dotSuccess
-                            : styles.dotNeutral
                     return (
                       <tr key={log.id}>
                         <td>
                           <div className={styles.activityCell}>
-                            <span className={`${styles.dot} ${dotTone}`} aria-hidden="true" />
+                            <span className={dotClass(log)} aria-hidden="true" />
                             <div className={styles.activityText}>
                               <p className={styles.activityMain}>
                                 <span className={styles.action}>{log.action}</span>
@@ -192,10 +232,10 @@ function AuditLogPage() {
                             </div>
                           </div>
                         </td>
-                        <td data-label="Module">
+                        <td>
                           <Badge tone="neutral">{log.module || 'General'}</Badge>
                         </td>
-                        <td data-label="Performed by">
+                        <td>
                           <div className={styles.actor}>
                             <Avatar
                               name={log.actorName || 'System'}
@@ -211,7 +251,7 @@ function AuditLogPage() {
                             </div>
                           </div>
                         </td>
-                        <td data-label="Date & time" className={styles.timeCol}>
+                        <td className={styles.timeCol}>
                           {typeof ts === 'string' ? (
                             <span className={styles.timeSub}>{ts}</span>
                           ) : (
@@ -226,6 +266,46 @@ function AuditLogPage() {
                   })}
                 </tbody>
               </table>
+
+              {/* Phones: a simple list; tapping an entry opens it in full. */}
+              <div className={phone.list}>
+                {shown.map((log) => {
+                  const ts = formatTimestamp(log.timestamp || log.createdAt)
+                  return (
+                    <button
+                      key={log.id}
+                      type="button"
+                      className={phone.row}
+                      onClick={() => setOpenedId(log.id)}
+                    >
+                      <Avatar
+                        name={log.actorName || 'System'}
+                        src={log.actorPhotoURL}
+                        viewable={false}
+                      />
+                      <span className={phone.main}>
+                        <span className={phone.name}>
+                          <span className={`${dotClass(log)} ${styles.phoneDot}`} aria-hidden="true" />
+                          {log.action}
+                        </span>
+                        {log.target && <span className={phone.sub}>{log.target}</span>}
+                        <span className={phone.sub}>by {log.actorName || 'System'}</span>
+                      </span>
+                      <span className={styles.phoneTime}>
+                        {typeof ts === 'string' ? (
+                          ts
+                        ) : (
+                          <>
+                            <span>{ts.timePart}</span>
+                            <span className={phone.sub}>{ts.datePart}</span>
+                          </>
+                        )}
+                      </span>
+                      <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
             {hasMore && (
@@ -242,6 +322,57 @@ function AuditLogPage() {
           </>
         )}
       </section>
+
+      <Modal
+        open={Boolean(opened)}
+        onClose={() => setOpenedId('')}
+        title="Activity details"
+        width={420}
+        mobilePage
+      >
+        {opened && (
+          <div className={phone.body}>
+            <div className={`${phone.card} ${phone.top}`}>
+              <Avatar
+                name={opened.actorName || 'System'}
+                src={opened.actorPhotoURL}
+                size="lg"
+                viewable={false}
+              />
+              <div className={phone.main}>
+                <span className={phone.title}>{opened.actorName || 'System'}</span>
+                {opened.actorEmail && <span className={phone.sub}>{opened.actorEmail}</span>}
+              </div>
+            </div>
+            <dl className={`${phone.card} ${phone.facts}`}>
+              <div>
+                <dt>Activity</dt>
+                <dd>{opened.action}</dd>
+              </div>
+              {opened.target && (
+                <div>
+                  <dt>For</dt>
+                  <dd>{opened.target}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Module</dt>
+                <dd>{opened.module || 'General'}</dd>
+              </div>
+              <div>
+                <dt>Date &amp; time</dt>
+                <dd>{formatFullTime(opened.timestamp || opened.createdAt)}</dd>
+              </div>
+            </dl>
+            {opened.details && (
+              <div className={`${phone.card} ${phone.note}`}>
+                <span>Details</span>
+                <p>{opened.details}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

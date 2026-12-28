@@ -259,44 +259,6 @@
   padding: 6px 5px;
 }
 
-.thFilterSelect {
-  width: auto;
-  max-width: 100%;
-  display: inline-block;
-}
-
-.thFilterSelect > button {
-  height: 28px;
-  padding: 0 7px;
-  gap: 5px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-size: 11px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-subtle);
-  box-shadow: none;
-}
-
-.thFilterSelect > button:hover,
-.thFilterSelect > button:focus,
-.thFilterSelect > button:focus-visible {
-  background: var(--color-surface-alt);
-  color: var(--color-ink);
-  box-shadow: none;
-}
-
-.thFilterSelect > button > svg {
-  width: 13px;
-  height: 13px;
-}
-
-.thFilterActive > button {
-  background: var(--color-surface-alt);
-  color: var(--color-ink);
-}
-
 .table td.emptyCell {
   padding: var(--space-8) var(--space-4);
   border-bottom: none;
@@ -554,6 +516,16 @@
   gap: 12px 16px;
 }
 
+.detailTimes,
+.detailFacts {
+  display: contents;
+}
+
+/* Purpose and date lead the grid on larger screens. */
+.detailFirst {
+  order: -1;
+}
+
 .detailItem {
   display: flex;
   flex-direction: column;
@@ -648,5 +620,309 @@
 
   .formRowThree {
     grid-template-columns: 1fr;
+  }
+}
+
+.mobileList {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .statsRow {
+    gap: var(--space-2);
+  }
+
+  .statCard,
+  .statCardStatic {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0 6px;
+    padding: 10px var(--space-3);
+    border-radius: var(--radius-md);
+  }
+
+  .statDot {
+    width: 8px;
+    height: 8px;
+    margin: 0;
+  }
+
+  .statValue {
+    font-size: var(--font-size-lg);
+  }
+
+  .statLabel {
+    grid-column: 1 / -1;
+  }
+
+  .scopeTabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .scopeTab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 var(--space-2);
+  }
+
+  .filters,
+  .filterSelect {
+    flex: 1 1 130px;
+    width: auto;
+  }
+
+  .tableWrap {
+    overflow-x: visible;
+  }
+
+  /* Only the headings stay, in one line above the list. */
+  .table,
+  .table thead {
+    display: block;
+  }
+
+  .table thead tr {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 40px;
+    border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+  }
+
+  .table th,
+  .tableRows {
+    display: none;
+  }
+
+  .table th.filterTh {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .table th.statusTh {
+    margin-left: auto;
+  }
+
+  .filterTh button {
+    height: 34px;
+  }
+
+  .mobileList {
+    display: block;
+  }
+
+  .mobileRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 62px;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+    text-align: left;
+  }
+
+  .mobileRow:last-child {
+    border-bottom: 0;
+  }
+
+  .mobileMain,
+  .mobileSide {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .mobileMain {
+    flex: 1;
+  }
+
+  .mobileSide {
+    flex-shrink: 0;
+    align-items: flex-end;
+  }
+
+  .mobileName {
+    overflow-wrap: anywhere;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-ink);
+  }
+
+  .mobileSub,
+  .mobileOut {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  .mobileOut {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-warning);
+  }
+
+  .mobileTime {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobileChevron {
+    flex-shrink: 0;
+    color: var(--color-text-subtle);
+  }
+}
+
+/* Phones: the details fill the screen as cards, with the times on top. */
+@media (max-width: 640px) {
+  .detailBody {
+    gap: var(--space-3);
+  }
+
+  .detailTop,
+  .detailTimes,
+  .detailFacts,
+  .detailNoteBlock {
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-alt);
+  }
+
+  .detailTop {
+    padding: var(--space-4);
+  }
+
+  .detailTop .empCell {
+    min-width: 0;
+    gap: var(--space-3);
+    white-space: normal;
+  }
+
+  .detailTop .empCell > :first-child {
+    width: 44px;
+    height: 44px;
+    font-size: var(--font-size-md);
+  }
+
+  /* Employees see the purpose here; white keeps it readable on the grey card. */
+  .detailTop > :first-child:not(.empCell) {
+    background: var(--color-surface);
+  }
+
+  .detailTop .empInfo {
+    min-width: 0;
+  }
+
+  .detailTop .empName {
+    overflow-wrap: anywhere;
+    font-size: var(--font-size-lg);
+    line-height: 1.3;
+  }
+
+  .detailTop .empDept {
+    font-size: var(--font-size-xs);
+  }
+
+  .detailGrid {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .detailTimes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--space-4) 0;
+  }
+
+  .detailTimes .detailItem {
+    align-items: center;
+    padding: 0 var(--space-1);
+    text-align: center;
+  }
+
+  .detailTimes .detailItem + .detailItem {
+    border-left: 1px solid rgba(20, 20, 20, 0.08);
+  }
+
+  .detailLabel {
+    font-size: var(--font-size-xs);
+  }
+
+  .detailFacts {
+    display: block;
+    padding: 0 var(--space-4);
+  }
+
+  .detailFacts .detailItem {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 14px 0;
+  }
+
+  .detailFacts .detailItem + .detailItem {
+    border-top: 1px solid rgba(20, 20, 20, 0.06);
+  }
+
+  .detailFacts .detailLabel {
+    flex-shrink: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .detailFacts .detailVal {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  .detailNoteBlock {
+    padding: 14px var(--space-4);
+  }
+
+  .detailNoteText {
+    overflow-wrap: anywhere;
+  }
+
+  /* The back arrow closes the page, so the buttons share the full width. */
+  .detailClose {
+    display: none;
+  }
+
+  .detailFooter {
+    gap: var(--space-2);
+  }
+
+  .detailFooterLeft {
+    flex: 1;
+  }
+
+  .detailFooterRight:has(> .detailClose) {
+    display: none;
+  }
+
+  .detailTextBtn {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    background: var(--color-surface-alt);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-ink);
+  }
+
+  .detailTextDanger {
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+  }
+
+  .detailFooterRight > button {
+    height: 44px;
   }
 }

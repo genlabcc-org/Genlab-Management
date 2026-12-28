@@ -242,25 +242,40 @@ button.empty:hover {
 
 /* Phones: a narrow name column, so the days themselves are visible. */
 @media (max-width: 720px) {
-  .grid .stickyNo,
-  .person > :first-child {
+  .grid .stickyNo {
     display: none;
+  }
+
+  .grid th,
+  .grid td {
+    padding: var(--space-2) 5px;
   }
 
   .stickyEmp {
     left: 0;
-    min-width: 128px;
-    max-width: 128px;
+    width: 152px;
+    min-width: 152px;
+    max-width: 152px;
     padding-left: var(--space-3) !important;
-    padding-right: var(--space-2) !important;
+    padding-right: 6px !important;
+  }
+
+  .person {
+    gap: var(--space-2);
   }
 
   .name {
-    max-width: 108px;
-    font-size: var(--font-size-xs);
+    max-width: 94px;
+    font-size: 11px;
+  }
+
+  .code {
+    padding: 0;
+    background: none;
+    font-size: 11px;
   }
 
   .dayHead {
-    min-width: 46px;
+    min-width: 44px;
   }
 }

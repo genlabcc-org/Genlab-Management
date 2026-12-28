@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CalendarDays, Megaphone, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { CalendarDays, ChevronRight, Megaphone, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAnnouncements } from '../../hooks/useCollections.js'
@@ -28,6 +29,7 @@ import {
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import phone from '../../styles/phoneList.module.css'
 import styles from './AnnouncementsPage.module.css'
 
 const PRIORITY_OPTIONS = [
@@ -41,6 +43,9 @@ const PRIORITY_META = {
   important: { label: 'Important', tone: 'warning' },
   urgent: { label: 'Urgent', tone: 'danger' },
 }
+
+const postedDateOf = (ann) =>
+  ann.createdAt ? formatDate(new Date(ann.createdAt).toISOString().slice(0, 10)) : '—'
 
 const emptyForm = () => ({
   title: '',
@@ -66,6 +71,13 @@ function AnnouncementsPage() {
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [toast, setToast] = useState('')
   const clearToast = useCallback(() => setToast(''), [])
+
+  // The open announcement is in the address, so the phone's Back button returns to the list.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const openedId = searchParams.get('announcement') || ''
+  const opened = openedId ? announcements.find((a) => a.id === openedId) || null : null
+  const openedMeta = PRIORITY_META[opened?.priority] || PRIORITY_META.normal
+  const closeOpened = () => setSearchParams({}, { replace: true })
 
   const activeEmployees = useMemo(
     () => employees.filter((e) => e.status !== 'Inactive'),
@@ -224,8 +236,14 @@ function AnnouncementsPage() {
       </TopbarActions>
 
       <TopbarActions>
-        <Button size="sm" icon={Plus} onClick={openCreate}>
-          New announcement
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={openCreate}
+          aria-label="New announcement"
+          data-mobile-icon=""
+        >
+          <span>New announcement</span>
         </Button>
       </TopbarActions>
 
@@ -290,7 +308,7 @@ function AnnouncementsPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={`${styles.table} mobile-cards`}>
+            <table className={styles.table}>
               <thead>
                 <tr>
                   <th>Announcement</th>
@@ -303,9 +321,7 @@ function AnnouncementsPage() {
               <tbody>
                 {filtered.map((ann) => {
                   const meta = PRIORITY_META[ann.priority] || PRIORITY_META.normal
-                  const postedDate = ann.createdAt
-                    ? formatDate(new Date(ann.createdAt).toISOString().slice(0, 10))
-                    : '—'
+                  const postedDate = postedDateOf(ann)
 
                   return (
                     <tr
@@ -319,16 +335,16 @@ function AnnouncementsPage() {
                           {ann.message && <span className={styles.annMessage}>{ann.message}</span>}
                         </div>
                       </td>
-                      <td data-label="Priority">
+                      <td>
                         <Badge tone={meta.tone}>{meta.label}</Badge>
                       </td>
-                      <td data-label="Audience">
+                      <td>
                         <span className={styles.audienceCell}>
                           <Users size={12} />
                           <span>{ann.audienceLabel || 'All employees'}</span>
                         </span>
                       </td>
-                      <td data-label="Posted">
+                      <td>
                         <div className={styles.postedCell}>
                           <span className={styles.dateText}>
                             <CalendarDays size={12} />
@@ -364,6 +380,30 @@ function AnnouncementsPage() {
                 })}
               </tbody>
             </table>
+
+            {/* Phones: a simple list; tapping an announcement opens it in full. */}
+            <div className={phone.list}>
+              {filtered.map((ann) => {
+                const meta = PRIORITY_META[ann.priority] || PRIORITY_META.normal
+                return (
+                  <button
+                    key={ann.id}
+                    type="button"
+                    className={phone.row}
+                    onClick={() => setSearchParams({ announcement: ann.id })}
+                  >
+                    <span className={phone.main}>
+                      <span className={`${phone.name} ${styles.phoneTitle}`}>{ann.title}</span>
+                      <span className={phone.sub}>
+                        {ann.audienceLabel || 'All employees'} · {postedDateOf(ann)}
+                      </span>
+                    </span>
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                    <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
       </section>
@@ -440,6 +480,70 @@ function AnnouncementsPage() {
             </p>
           )}
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(opened)}
+        onClose={closeOpened}
+        title="Announcement"
+        width={420}
+        mobilePage
+        footer={
+          <div className={phone.footer}>
+            <button
+              type="button"
+              className={phone.button}
+              onClick={() => {
+                closeOpened()
+                openEdit(opened)
+              }}
+            >
+              <Pencil size={15} />
+              Edit
+            </button>
+            <button
+              type="button"
+              className={`${phone.button} ${phone.danger}`}
+              onClick={() => {
+                closeOpened()
+                setConfirmDelete(opened)
+              }}
+            >
+              <Trash2 size={15} />
+              Delete
+            </button>
+          </div>
+        }
+      >
+        {opened && (
+          <div className={phone.body}>
+            <div className={phone.card}>
+              <h3 className={phone.title}>{opened.title}</h3>
+              <p className={styles.phoneMessage}>{opened.message}</p>
+            </div>
+
+            <dl className={`${phone.card} ${phone.facts}`}>
+              <div>
+                <dt>Priority</dt>
+                <dd>
+                  <Badge tone={openedMeta.tone}>{openedMeta.label}</Badge>
+                </dd>
+              </div>
+              <div>
+                <dt>Audience</dt>
+                <dd>{opened.audienceLabel || 'All employees'}</dd>
+              </div>
+              <div>
+                <dt>Posted on</dt>
+                <dd>{postedDateOf(opened)}</dd>
+              </div>
+              <div>
+                <dt>Posted by</dt>
+                <dd>{opened.createdByName || 'Admin'}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
       </Modal>
 
       <AnnouncementModal announcement={previewItem} onClose={() => setPreviewItem(null)} />

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowLeft, Check, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { useRoles } from '../../hooks/useRoles.js'
 import { useUsers } from '../../hooks/useCollections.js'
@@ -24,6 +25,7 @@ import ExpandableSearch from '../../components/common/ExpandableSearch/Expandabl
 import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import phone from '../../styles/phoneList.module.css'
 import styles from './RolesPage.module.css'
 
 const emptyDraft = () => ({
@@ -40,7 +42,18 @@ function RolesPage() {
   const { users, loading: usersLoading } = useUsers()
 
   const [query, setQuery] = useState('')
-  const [editorOpen, setEditorOpen] = useState(false)
+  // The open role is in the address, so the phone's Back button returns to the list.
+  const [openedRole, setOpenedRole] = useOpenedId('edit')
+  const [editorReady, setEditorReady] = useState(false)
+  const editorOpen = editorReady && Boolean(openedRole)
+  const openEditor = (id) => {
+    setEditorReady(true)
+    setOpenedRole(id)
+  }
+  const hideEditor = () => {
+    setEditorReady(false)
+    setOpenedRole('')
+  }
   const [editingId, setEditingId] = useState('')
   const [draft, setDraft] = useState(emptyDraft)
   const [formError, setFormError] = useState('')
@@ -76,7 +89,7 @@ function RolesPage() {
     setEditingId('')
     setDraft(emptyDraft())
     setFormError('')
-    setEditorOpen(true)
+    openEditor('new')
   }
 
   const openEdit = (role) => {
@@ -88,12 +101,12 @@ function RolesPage() {
       organizationIds: Array.isArray(role.organizationIds) ? [...role.organizationIds] : [],
     })
     setFormError('')
-    setEditorOpen(true)
+    openEditor(role.id)
   }
 
   const closeEditor = () => {
     if (saving) return
-    setEditorOpen(false)
+    hideEditor()
     setEditingId('')
     setFormError('')
   }
@@ -198,7 +211,7 @@ function RolesPage() {
         })
         setToast(`Created role "${cleanName}".`)
       }
-      setEditorOpen(false)
+      hideEditor()
       setEditingId('')
     } catch (err) {
       setFormError(dbErrorMessage(err))
@@ -212,7 +225,7 @@ function RolesPage() {
     try {
       await deleteRole(confirmDelete.id, confirmDelete.name)
       if (editingId === confirmDelete.id) {
-        setEditorOpen(false)
+        hideEditor()
         setEditingId('')
       }
       setToast(`Deleted role "${confirmDelete.name}".`)
@@ -230,7 +243,15 @@ function RolesPage() {
     return (
       <div className={styles.page}>
         <TopbarActions>
-          <Button variant="soft" size="sm" icon={ArrowLeft} onClick={closeEditor} disabled={saving}>
+          <Button
+            variant="soft"
+            size="sm"
+            icon={ArrowLeft}
+            onClick={closeEditor}
+            disabled={saving}
+            className={styles.barBtn}
+            data-mobile-icon=""
+          >
             Back
           </Button>
           {editingId && (
@@ -243,11 +264,18 @@ function RolesPage() {
                 if (target) setConfirmDelete(target)
               }}
               disabled={saving}
+              className={styles.barBtn}
             >
               Delete
             </Button>
           )}
-          <Button size="sm" icon={Check} onClick={handleSave} disabled={saving}>
+          <Button
+            size="sm"
+            icon={Check}
+            onClick={handleSave}
+            disabled={saving}
+            className={styles.barBtn}
+          >
             {saving ? 'Saving…' : editingId ? 'Save role' : 'Create role'}
           </Button>
         </TopbarActions>
@@ -424,6 +452,36 @@ function RolesPage() {
               )
             })}
           </div>
+
+          {/* Phones: the top bar's buttons, always within reach at the bottom. */}
+          <div className={styles.phoneBar}>
+            {formError && <p className={styles.formError}>{formError}</p>}
+            <div className={phone.footer}>
+              <button type="button" className={phone.button} onClick={closeEditor} disabled={saving}>
+                Cancel
+              </button>
+              {editingId && (
+                <button
+                  type="button"
+                  className={`${phone.button} ${phone.danger}`}
+                  onClick={() => {
+                    const target = roles.find((r) => r.id === editingId)
+                    if (target) setConfirmDelete(target)
+                  }}
+                  disabled={saving}
+                >
+                  Delete
+                </button>
+              )}
+              <button
+                type="submit"
+                className={`${phone.button} ${phone.primary}`}
+                disabled={saving}
+              >
+                {saving ? 'Saving…' : editingId ? 'Save role' : 'Create role'}
+              </button>
+            </div>
+          </div>
         </form>
 
         <ConfirmDialog
@@ -454,8 +512,14 @@ function RolesPage() {
       </TopbarActions>
 
       <TopbarActions>
-        <Button size="sm" icon={Plus} onClick={openCreate}>
-          Create role
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={openCreate}
+          aria-label="Create role"
+          data-mobile-icon=""
+        >
+          <span>Create role</span>
         </Button>
       </TopbarActions>
 
@@ -483,7 +547,7 @@ function RolesPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={`${styles.table} mobile-cards`}>
+            <table className={`${styles.table} ${phone.hideTable}`}>
               <thead>
                 <tr>
                   <th>Role</th>
@@ -512,7 +576,7 @@ function RolesPage() {
                       <td>
                         <span className={styles.roleName}>{role.name}</span>
                       </td>
-                      <td data-label="Organizations">
+                      <td>
                         <div className={styles.moduleChips}>
                           {role.organizationScope === 'selected' ? (
                             selectedOrgNames.length > 0 ? (
@@ -529,7 +593,7 @@ function RolesPage() {
                           )}
                         </div>
                       </td>
-                      <td data-label="Access">
+                      <td>
                         <div className={styles.accessCell}>
                           <Badge tone="neutral">
                             {summarizePermissions(role.permissions, 'admin')}
@@ -539,7 +603,7 @@ function RolesPage() {
                           </span>
                         </div>
                       </td>
-                      <td data-label="Modules">
+                      <td>
                         <div className={styles.moduleChips}>
                           {enabledModules.length > 0 ? (
                             enabledModules.map((g) => (
@@ -579,6 +643,42 @@ function RolesPage() {
                 })}
               </tbody>
             </table>
+
+            {/* Phones: a simple list; tapping a role opens it. */}
+            <div className={phone.list}>
+              {filteredRoles.map((role) => {
+                const permSet = new Set(role.permissions)
+                const modules = MODULE_GROUPS.filter((g) => g.items.some((i) => permSet.has(i.id)))
+                const orgNames = (role.organizationIds || [])
+                  .map((id) => orgById[id]?.name)
+                  .filter(Boolean)
+                return (
+                  <button
+                    key={role.id}
+                    type="button"
+                    className={phone.row}
+                    onClick={() => openEdit(role)}
+                  >
+                    <span className={styles.phoneIcon}>
+                      <ShieldCheck size={17} />
+                    </span>
+                    <span className={phone.main}>
+                      <span className={phone.name}>{role.name}</span>
+                      <span className={phone.sub}>
+                        {role.organizationScope === 'selected'
+                          ? orgNames.join(', ') || 'No organization selected'
+                          : 'All organizations'}{' '}
+                        · {role.permissions.length}/{ALL_PERMISSION_IDS.length} pages
+                      </span>
+                      <span className={phone.sub}>
+                        {modules.map((g) => g.label).join(', ') || 'No modules'}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
       </section>

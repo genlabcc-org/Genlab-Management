@@ -252,19 +252,41 @@
   }
 }
 
+.phoneDot {
+  display: inline-block;
+  margin: 0 6px 1px 0;
+}
+
+.phoneTime {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.phoneTime > :last-child:not(:first-child) {
+  font-weight: var(--font-weight-regular);
+}
+
+/* Phones use the simple list; its heading has the count and the module filter. */
 @media (max-width: 720px) {
-  .tabs {
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
+  .card {
+    gap: 0;
+    padding: var(--space-2) var(--space-4);
   }
 
-  .tab {
-    flex-shrink: 0;
+  .toolbar {
+    display: none;
   }
+}
 
-  .actorEmail {
-    white-space: normal;
-    overflow-wrap: anywhere;
+@media (max-width: 640px) {
+  .barBtn.barBtn {
+    display: none;
   }
 }

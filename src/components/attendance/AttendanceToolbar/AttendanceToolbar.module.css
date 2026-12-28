@@ -2,33 +2,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
   flex-wrap: wrap;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: var(--color-surface);
   border-radius: var(--radius-lg);
 }
 
-.dateNav {
+.monthNav {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.dateText {
-  min-width: 150px;
-  padding: 0 var(--space-2);
-}
-
-.dateLabel {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
-
-.dateValue {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
+.monthPicker {
+  width: auto;
+  height: 38px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
 }
 
 .disabled {
@@ -36,129 +27,39 @@
   cursor: not-allowed;
 }
 
-.datePicker {
-  width: auto;
-  height: 34px;
-  border-radius: var(--radius-full);
-  cursor: pointer;
-}
-
-.filters {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 360px;
-  justify-content: flex-end;
-}
-
-.search {
-  flex: 1 1 200px;
-  max-width: 280px;
-}
-
 .select {
-  width: auto;
-  min-width: 160px;
-  height: 40px;
-  border-radius: var(--radius-full);
-}
-
-@media (max-width: 640px) {
-  .filters {
-    flex-wrap: wrap;
-  }
-
-  .search {
-    max-width: none;
-  }
-
-  .select {
-    flex: 1 1 100%;
-  }
-}
-
-.viewToggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  margin-right: var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-}
-
-.viewBtn {
-  height: 30px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-muted);
-  transition: background var(--transition), color var(--transition);
-}
-
-.viewBtn:hover {
-  color: var(--color-ink);
-}
-
-.viewBtnActive {
-  background: var(--color-ink);
-  color: var(--color-white);
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-/* Inside the top bar: no card of its own, everything on one line. */
-.embedded {
-  flex-wrap: nowrap;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.embedded .dateNav,
-.embedded .filters {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-}
-
-.embedded .viewToggle {
-  margin-right: 0;
-}
-
-.embedded .select {
-  min-width: 0;
   width: 170px;
-  height: 38px;
 }
 
-.embedded .datePicker {
-  height: 38px;
-}
-
+/* Phones: month and team share one line, or take one each when it is too narrow. */
 @media (max-width: 640px) {
-  .embedded {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .embedded .dateNav,
-  .embedded .filters {
-    flex: 1 1 100%;
-  }
-
-  .embedded .dateNav > :last-child {
-    flex: 1;
+  .monthNav {
+    flex: 1 1 200px;
     min-width: 0;
   }
 
-  .embedded .datePicker,
-  .embedded .select {
+  .monthPicker {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    position: relative;
+    padding: 0 var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+
+  /* No room for the calendar icon: tapping anywhere on the month opens the picker. */
+  .monthPicker::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
     width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+  }
+
+  .select {
+    flex: 1 1 100px;
+    width: auto;
+    min-width: 0;
   }
 }

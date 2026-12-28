@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { claimTask, createTask, deleteTask, unassignTask, updateTask } from '../../services/db/tasksService.js'
@@ -40,9 +41,12 @@ import {
   TextInput,
 } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
+import TaskPhoneList from '../../components/tasks/TaskPhoneList/TaskPhoneList.jsx'
 import TaskDetailModal from '../../components/common/TaskDetailModal/TaskDetailModal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import heading from '../../styles/headingFilter.module.css'
+import phone from '../../styles/phoneList.module.css'
 import styles from './EmployeeTasksListPage.module.css'
 
 const STATUS_OPTIONS = [
@@ -113,7 +117,7 @@ function EmployeeTasksListPage() {
   const [query, setQuery] = useState('')
   const [startingId, setStartingId] = useState('')
   const [unassigningId, setUnassigningId] = useState('')
-  const [detailTaskId, setDetailTaskId] = useState('')
+  const [detailTaskId, setDetailTaskId] = useOpenedId('task')
   const [createOpen, setCreateOpen] = useState(false)
   const [editingTaskId, setEditingTaskId] = useState('')
   const [form, setForm] = useState(() => emptyTaskForm(today))
@@ -605,8 +609,14 @@ function EmployeeTasksListPage() {
       </TopbarActions>
 
       <TopbarActions>
-        <Button size="sm" icon={Plus} onClick={openCreateModal}>
-          New task
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={openCreateModal}
+          aria-label="New task"
+          data-mobile-icon=""
+        >
+          <span>New task</span>
         </Button>
       </TopbarActions>
 
@@ -669,7 +679,7 @@ function EmployeeTasksListPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${phone.headOnly}`}>
               <thead>
                 <tr>
                   <th>Task</th>
@@ -682,7 +692,7 @@ function EmployeeTasksListPage() {
                       triggerLabel={projectFilter === 'all' ? 'Project' : undefined}
                       searchable
                       searchPlaceholder="Search project…"
-                      className={`${styles.thFilterSelect} ${projectFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${projectFilter !== 'all' ? heading.neutral : ''}`}
                     />
                   </th>
                   <th className={styles.filterTh}>
@@ -695,7 +705,7 @@ function EmployeeTasksListPage() {
                       hideTriggerAvatar
                       searchable
                       searchPlaceholder="Search assignee…"
-                      className={`${styles.thFilterSelect} ${assigneeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${assigneeFilter !== 'all' ? heading.neutral : ''}`}
                     />
                   </th>
                   <th className={styles.filterTh}>
@@ -705,7 +715,7 @@ function EmployeeTasksListPage() {
                       onChange={(e) => setPriorityFilter(e.target.value)}
                       options={PRIORITY_FILTER_OPTIONS}
                       triggerLabel={priorityFilter === 'all' ? 'Priority' : undefined}
-                      className={`${styles.thFilterSelect} ${priorityFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${priorityFilter !== 'all' ? heading[priorityTone(priorityFilter)] : ''}`}
                     />
                   </th>
                   <th className={styles.filterTh}>
@@ -715,7 +725,7 @@ function EmployeeTasksListPage() {
                       onChange={(e) => setStatusFilter(e.target.value)}
                       options={STATUS_FILTER_OPTIONS}
                       triggerLabel={statusFilter === 'all' ? 'Status' : undefined}
-                      className={`${styles.thFilterSelect} ${statusFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${statusFilter !== 'all' ? heading[STATUS_OPTIONS.find((o) => o.value === statusFilter)?.tone] : ''}`}
                     />
                   </th>
                   <th>Due date</th>
@@ -893,6 +903,33 @@ function EmployeeTasksListPage() {
                 )}
               </tbody>
             </table>
+
+            {filtered.length === 0 ? (
+              <div className={phone.list}>
+                <EmptyState
+                  icon={CheckSquare}
+                  title="No matching tasks"
+                  description="Try switching tabs or clearing the filters."
+                />
+              </div>
+            ) : (
+              <TaskPhoneList
+                today={today}
+                onOpen={setDetailTaskId}
+                items={filtered.map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  project: t.projectName,
+                  assignees: t.assignees.length
+                    ? t.assignees
+                    : t.assigneeName
+                      ? [{ name: t.assigneeName }]
+                      : [],
+                  status: t.done ? 'done' : t.status,
+                  dueDate: t.date,
+                }))}
+              />
+            )}
           </div>
         )}
       </section>
@@ -1082,6 +1119,7 @@ function EmployeeTasksListPage() {
         onEdit={openEditModal}
         onDelete={(t) => setConfirmDeleteTask(t)}
         onToggleDone={handleToggleDone}
+        onStatusChange={handleStatusChange}
         onClaim={handleStartTask}
         onUnassign={handleUnassignTask}
         busy={Boolean(

@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllTasks, useClients, useProjects } from '../../hooks/useCollections.js'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { createTask, deleteTask, updateTask } from '../../services/db/tasksService.js'
 import { formatDate, timestampToISODate, toISODate } from '../../utils/date.js'
@@ -41,9 +42,12 @@ import {
   TextInput,
 } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
+import TaskPhoneList from '../../components/tasks/TaskPhoneList/TaskPhoneList.jsx'
 import TaskDetailModal from '../../components/common/TaskDetailModal/TaskDetailModal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import heading from '../../styles/headingFilter.module.css'
+import phone from '../../styles/phoneList.module.css'
 import styles from './TasksPage.module.css'
 
 const STATUS_OPTIONS = [
@@ -132,7 +136,7 @@ function TasksPage() {
   const [query, setQuery] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState('')
-  const [detailTaskId, setDetailTaskId] = useState('')
+  const [detailTaskId, setDetailTaskId] = useOpenedId('task')
   const [form, setForm] = useState(emptyForm)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -567,8 +571,14 @@ function TasksPage() {
       </TopbarActions>
 
       <TopbarActions>
-        <Button size="sm" icon={Plus} onClick={openCreate}>
-          New task
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={openCreate}
+          aria-label="New task"
+          data-mobile-icon=""
+        >
+          <span>New task</span>
         </Button>
       </TopbarActions>
 
@@ -617,7 +627,7 @@ function TasksPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={`${styles.table} mobile-cards`}>
+            <table className={`${styles.table} ${phone.headOnly}`}>
               <thead>
                 <tr>
                   <th>Task</th>
@@ -630,7 +640,7 @@ function TasksPage() {
                       triggerLabel={projectFilter === 'all' ? 'Project' : undefined}
                       searchable
                       searchPlaceholder="Search project…"
-                      className={`${styles.thFilterSelect} ${projectFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${projectFilter !== 'all' ? heading.neutral : ''}`}
                     />
                   </th>
                   <th className={styles.filterTh}>
@@ -643,7 +653,7 @@ function TasksPage() {
                       hideTriggerAvatar
                       searchable
                       searchPlaceholder="Search employee…"
-                      className={`${styles.thFilterSelect} ${assigneeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${assigneeFilter !== 'all' ? heading.neutral : ''}`}
                     />
                   </th>
                   <th className={styles.filterTh}>
@@ -653,7 +663,7 @@ function TasksPage() {
                       onChange={(e) => setPriorityFilter(e.target.value)}
                       options={PRIORITY_FILTER}
                       triggerLabel={priorityFilter === 'all' ? 'Priority' : undefined}
-                      className={`${styles.thFilterSelect} ${priorityFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${priorityFilter !== 'all' ? heading[priorityTone(priorityFilter)] : ''}`}
                     />
                   </th>
                   <th className={styles.filterTh}>
@@ -663,7 +673,7 @@ function TasksPage() {
                       onChange={(e) => setStatusFilter(e.target.value)}
                       options={STATUS_FILTER}
                       triggerLabel={statusFilter === 'all' ? 'Status' : undefined}
-                      className={`${styles.thFilterSelect} ${statusFilter !== 'all' ? styles.thFilterActive : ''}`}
+                      className={`${heading.filter} ${statusFilter !== 'all' ? heading[STATUS_OPTIONS.find((o) => o.value === statusFilter)?.tone] : ''}`}
                     />
                   </th>
                   <th>Due date</th>
@@ -723,7 +733,7 @@ function TasksPage() {
                           </div>
                         </div>
                       </td>
-                      <td data-label="Project">
+                      <td>
                         {project?.name || task.projectName ? (
                           <span className={styles.projectPill}>
                             <FolderKanban size={12} />
@@ -733,7 +743,7 @@ function TasksPage() {
                           <span className={styles.muted}>—</span>
                         )}
                       </td>
-                      <td data-label="Assignee">
+                      <td>
                         {resolvedAssignees.members.length > 1 ? (
                           <div className={styles.assignee} title={assigneeDisplayName}>
                             <span className={styles.avatarStack}>
@@ -766,12 +776,12 @@ function TasksPage() {
                           <span className={styles.muted}>Unassigned</span>
                         )}
                       </td>
-                      <td data-label="Priority">
+                      <td>
                         <Badge tone={priorityTone(task.priority || 'Medium')}>
                           {task.priority || 'Medium'}
                         </Badge>
                       </td>
-                      <td data-label="Status" onClick={(e) => e.stopPropagation()}>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <SelectInput
                           aria-label={`Status for ${task.title}`}
                           value={status}
@@ -780,7 +790,7 @@ function TasksPage() {
                           className={`${styles.statusSelect} ${styles[statusClassKey(status)]}`}
                         />
                       </td>
-                      <td data-label="Due date">
+                      <td>
                         <div className={styles.dateStack}>
                           {dueDate ? (
                             <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
@@ -829,6 +839,34 @@ function TasksPage() {
                 )}
               </tbody>
             </table>
+
+            {filtered.length === 0 ? (
+              <div className={phone.list}>
+                <EmptyState
+                  icon={CheckSquare}
+                  title="No matching tasks"
+                  description="Try clearing the filters or search keyword."
+                />
+              </div>
+            ) : (
+              <TaskPhoneList
+                today={today}
+                onOpen={setDetailTaskId}
+                items={filtered.map((task) => {
+                  const assignees = resolveTaskAssignees(task, employees)
+                  return {
+                    id: task.id,
+                    title: task.title,
+                    project: projectById[task.projectId]?.name || task.projectName || '',
+                    assignees: assignees.members.length
+                      ? assignees.members
+                      : assignees.names.map((name) => ({ name })),
+                    status: resolveStatus(task),
+                    dueDate: task.dueDate || task.date || '',
+                  }
+                })}
+              />
+            )}
           </div>
         )}
       </section>
@@ -1035,6 +1073,7 @@ function TasksPage() {
         onEdit={openEdit}
         onDelete={(t) => setConfirmDelete(t)}
         onToggleDone={handleToggleDone}
+        onStatusChange={handleStatusChange}
       />
 
       <ConfirmDialog

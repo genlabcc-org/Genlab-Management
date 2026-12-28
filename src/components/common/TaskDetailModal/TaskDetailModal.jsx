@@ -3,6 +3,7 @@ import { formatDate, formatTime12h, timestampToISODate } from '../../../utils/da
 import Avatar from '../Avatar/Avatar.jsx'
 import Badge from '../Badge/Badge.jsx'
 import Button from '../Button/Button.jsx'
+import { SelectInput } from '../FormField/FormField.jsx'
 import Modal from '../Modal/Modal.jsx'
 import styles from './TaskDetailModal.module.css'
 
@@ -13,6 +14,14 @@ const STATUS_LABEL = {
   done: 'Completed',
   dropped: 'Dropped',
 }
+
+const STATUS_OPTIONS = [
+  { value: 'todo', label: 'To do', tone: 'info' },
+  { value: 'in-progress', label: 'In progress', tone: 'warning' },
+  { value: 'on-hold', label: 'On hold', tone: 'purple' },
+  { value: 'done', label: 'Completed', tone: 'success' },
+  { value: 'dropped', label: 'Dropped', tone: 'danger' },
+]
 
 const statusClassKey = (status) => {
   if (status === 'in-progress') return 'statusProgress'
@@ -44,6 +53,7 @@ function TaskDetailModal({
   onEdit,
   onDelete,
   onToggleDone,
+  onStatusChange,
   onClaim,
   onUnassign,
   busy = false,
@@ -85,6 +95,7 @@ function TaskDetailModal({
       onClose={onClose}
       title="Task details"
       width={500}
+      mobilePage
       footer={
         <div className={styles.footer}>
           <div className={styles.footerLeft}>
@@ -140,7 +151,7 @@ function TaskDetailModal({
                 {isDone ? 'Mark incomplete' : 'Mark completed'}
               </Button>
             ) : (
-              <Button variant="soft" size="sm" onClick={onClose}>
+              <Button variant="soft" size="sm" onClick={onClose} className={styles.closeBtn}>
                 Close
               </Button>
             )}
@@ -153,9 +164,20 @@ function TaskDetailModal({
           <h3 className={`${styles.taskTitle} ${isClosed ? styles.strike : ''}`}>
             {task.title || 'Untitled task'}
           </h3>
-          <span className={`${styles.statusPill} ${styles[statusClassKey(status)]}`}>
-            {STATUS_LABEL[status] || 'To do'}
-          </span>
+          {canToggleDone && onStatusChange ? (
+            <SelectInput
+              aria-label="Task status"
+              value={status}
+              options={STATUS_OPTIONS}
+              triggerLabel={STATUS_LABEL[status] || 'To do'}
+              onChange={(e) => onStatusChange(task, e.target.value)}
+              className={`${styles.statusSelect} ${styles[statusClassKey(status)]}`}
+            />
+          ) : (
+            <span className={`${styles.statusPill} ${styles[statusClassKey(status)]}`}>
+              {STATUS_LABEL[status] || 'To do'}
+            </span>
+          )}
         </div>
 
         <div className={styles.metaGrid}>

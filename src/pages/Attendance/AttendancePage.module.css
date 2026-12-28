@@ -262,15 +262,9 @@
   }
 }
 
+/* Phones: these actions are in the three-dot menu. */
 @media (max-width: 640px) {
   .barBtn.barBtn {
-    width: auto;
-    height: 38px;
-    padding: 0 var(--space-2);
-  }
-
-  .barBtnLabel {
-    display: inline;
-    font-size: 11px;
+    display: none;
   }
 }

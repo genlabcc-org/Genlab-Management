@@ -90,7 +90,7 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
       { label: 'People (HRM)' },
       { label: 'Employee Directory', to: '/employees' },
       { label: emp?.name || 'Employee', to: `/employees/${editEmpMatch[1]}` },
-      { label: 'Edit' },
+      { label: 'Edit employee' },
     ]
   }
 

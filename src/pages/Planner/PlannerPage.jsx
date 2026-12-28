@@ -469,8 +469,10 @@ function PlannerPage() {
         <Button
           icon={Plus}
           onClick={() => openCreate(selectedDate, activeProjectGroup?.projectId || '')}
+          aria-label="Add task / event"
+          data-mobile-icon=""
         >
-          Add task / event
+          <span>Add task / event</span>
         </Button>
       </TopbarActions>
 

@@ -259,12 +259,24 @@
     padding-top: 0;
   }
 
-  .orgMain,
-  .orgActions {
-    flex: 1 1 100%;
+  .formFooter > button {
+    flex: 1;
+    height: 44px;
+  }
+}
+
+/* Phones use the simple list instead. */
+@media (max-width: 720px) {
+  .list {
+    display: none;
   }
 
-  .orgActions {
-    justify-content: flex-end;
+  .card {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .formCard {
+    gap: var(--space-4);
+    padding: var(--space-4);
   }
 }

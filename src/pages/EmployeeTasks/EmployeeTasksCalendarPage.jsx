@@ -709,8 +709,14 @@ function EmployeeTasksCalendarPage() {
   return (
     <div className={styles.page}>
       <TopbarActions>
-        <Button size="sm" icon={Plus} onClick={openCreateModal}>
-          New task
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={openCreateModal}
+          aria-label="New task"
+          data-mobile-icon=""
+        >
+          <span>New task</span>
         </Button>
       </TopbarActions>
 

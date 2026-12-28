@@ -422,6 +422,17 @@
     font-size: var(--font-size-md);
   }
 
+  /* A short path ("People (HRM) › Onboarding") fits when the page has no search icon. */
+  .topbar:not(:has(.pageSearch:not(:empty))) .breadcrumbs:not(:has(> :nth-child(4))) > * {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .topbar:not(:has(.pageSearch:not(:empty))) .breadcrumbs:not(:has(> :nth-child(4))) > :first-child {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
   /* The search places its icon and text box in the bar itself (see ExpandableSearch). */
   .pageSearch:not(:empty) {
     display: contents;

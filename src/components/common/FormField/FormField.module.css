@@ -373,6 +373,14 @@
   background: var(--color-danger);
 }
 
+.selectOptionDot_neutral {
+  background: var(--color-text-subtle);
+}
+
+.selectOptionTone_neutral {
+  color: var(--color-text-muted);
+}
+
 .selectOptionTone_info {
   color: var(--color-info);
 }

@@ -62,23 +62,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.toolbarRight {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.filterSelect {
-  width: 144px;
-}
-
-.filterSelect > button {
-  height: 34px;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-}
-
 .countMeta {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
@@ -255,5 +238,54 @@
 @media (max-width: 640px) {
   .card {
     padding: var(--space-4);
+  }
+}
+
+/* The Status heading is also the filter. */
+.table th.filterTh {
+  padding: 6px 5px;
+}
+
+.phoneHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle);
+}
+
+.phoneHead button {
+  height: 34px;
+  padding: 0 10px;
+}
+
+/* Phones use the list below the table instead. */
+@media (max-width: 720px) {
+  .card {
+    gap: var(--space-2);
+  }
+
+  .table {
+    display: none;
+  }
+
+  /* The tabs already show how many there are. */
+  .countMeta {
+    display: none;
+  }
+
+  .tabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1;
+    justify-content: center;
   }
 }

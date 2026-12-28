@@ -273,11 +273,48 @@
 }
 
 @media (max-width: 760px) {
-  .table {
-    table-layout: auto;
-  }
-
   .formRow {
     grid-template-columns: 1fr;
+  }
+}
+
+.phoneTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.phoneMessage {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-md);
+  line-height: 1.6;
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
+/* Phones use the list below the table instead. */
+@media (max-width: 720px) {
+  .card {
+    padding: var(--space-4);
+  }
+
+  .table,
+  .countMeta {
+    display: none;
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 var(--space-2);
   }
 }

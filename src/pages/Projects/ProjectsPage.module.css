@@ -1384,3 +1384,149 @@
     padding: var(--space-4);
   }
 }
+
+/* Phones: one simple list in place of the cards and the table. */
+.phoneCard {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .wideOnly.wideOnly,
+  .toolbarRight {
+    display: none;
+  }
+
+  .toolbar:not(:has([role='tablist'], .clearFiltersBtn)) {
+    display: none;
+  }
+
+  .toolbar > .filters {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .toolbar .tabs {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .toolbar .tab {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+
+  .phoneCard {
+    display: block;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    border-radius: var(--radius-xl);
+  }
+
+  .phoneHead {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+    font-size: 11px;
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-subtle);
+  }
+
+  .phoneHead > span {
+    margin-right: auto;
+  }
+
+  .phoneHead button {
+    height: 34px;
+  }
+
+  .phoneProgress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: 3px;
+  }
+
+  .phoneProgress .listProgressTrack {
+    flex: 0 1 90px;
+  }
+
+  .phoneProgress .progressFill {
+    display: block;
+  }
+
+  .tasksCard {
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 640px) {
+  .barBtn.barBtn {
+    display: none;
+  }
+
+  .overviewCard {
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .overviewHead {
+    gap: var(--space-3);
+  }
+
+  .overviewTitleBlock {
+    flex: 1;
+  }
+
+  .overviewTitle {
+    overflow-wrap: anywhere;
+    font-size: 18px;
+  }
+
+  .overviewBadges {
+    width: 100%;
+  }
+
+  /* One fact per line. */
+  .overviewMetaGrid {
+    display: block;
+    padding-top: 0;
+  }
+
+  .overviewMetric {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 46px;
+    padding: 8px 0;
+  }
+
+  .overviewMetric + .overviewMetric {
+    border-top: 1px solid rgba(20, 20, 20, 0.06);
+  }
+
+  .overviewMetric:has(.overviewProgressTrack) {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .overviewMetricLabel {
+    flex-shrink: 0;
+    font-size: var(--font-size-sm);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .overviewTeamBtn {
+    align-self: center;
+    min-height: 34px;
+  }
+}

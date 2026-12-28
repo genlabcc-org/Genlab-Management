@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CalendarX2, Download, RefreshCw, Settings2 } from 'lucide-react'
+import { CalendarX2, Download, RefreshCw } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
 import { useAllMovements, useLeaveRequests } from '../../hooks/useCollections.js'
@@ -15,14 +15,11 @@ import { currentTime, formatDate, formatTime12h, toISODate } from '../../utils/d
 import { manualAttendance, manualTimes } from '../../utils/manualAttendance.js'
 import { downloadCsv } from '../../utils/csv.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import {
-  loadDeviceConfig,
-  pullAllHikvisionData,
-  saveDeviceConfig,
-} from '../../services/hikvisionService.js'
+import { pullAllHikvisionData } from '../../services/hikvisionService.js'
 import Button from '../../components/common/Button/Button.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import OrganizationTabs from '../../components/common/OrganizationTabs/OrganizationTabs.jsx'
+import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
 import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
@@ -33,7 +30,6 @@ import AttendanceSummary from '../../components/attendance/AttendanceSummary/Att
 import MonthlyAttendanceGrid from '../../components/attendance/MonthlyAttendanceGrid/MonthlyAttendanceGrid.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
-import BiometricDeviceModal from '../../components/attendance/BiometricDeviceModal/BiometricDeviceModal.jsx'
 import styles from './AttendancePage.module.css'
 
 /** Employees expected at work on a given date. */
@@ -51,10 +47,8 @@ function AttendancePage() {
     employees,
     loading: employeesLoading,
     error: employeesError,
-    updateEmployee,
     saveAttendance,
     clearAttendance,
-    ingestDevicePunches,
     importAllDeviceData,
   } = useEmployees()
   const today = toISODate()
@@ -63,8 +57,6 @@ function AttendancePage() {
   const [query, setQuery] = useState('')
   const [department, setDepartment] = useState('all')
   const [toast, setToast] = useState('')
-  const [deviceOpen, setDeviceOpen] = useState(false)
-  const [deviceConfig, setDeviceConfig] = useState(loadDeviceConfig)
   const [syncingDevice, setSyncingDevice] = useState(false)
   const [manualModal, setManualModal] = useState(null)
   const [manualError, setManualError] = useState('')
@@ -91,21 +83,9 @@ function AttendancePage() {
     return map
   }, [allRecords])
 
-  const handleIngestPunches = useCallback(
-    (punches) => ingestDevicePunches(punches),
-    [ingestDevicePunches],
-  )
-
   const handleFullDeviceImport = useCallback(async () => {
     const dump = await pullAllHikvisionData()
     const summary = await importAllDeviceData({ users: dump.users, punches: dump.punches })
-    const nextCfg = {
-      ...loadDeviceConfig(),
-      ...(dump.deviceInfo ? { deviceInfo: dump.deviceInfo } : {}),
-      lastSyncAt: new Date().toISOString(),
-    }
-    setDeviceConfig(nextCfg)
-    saveDeviceConfig(nextCfg)
     return { dump, summary }
   }, [importAllDeviceData])
 
@@ -116,7 +96,7 @@ function AttendancePage() {
       if (!dump.historyComplete) {
         setToast(
           errorToast(
-            `Saved ${summary.matchedPunches} scans, but the terminal did not return its full history. Load older dates in Device settings.`,
+            `Saved ${summary.matchedPunches} scans, but the terminal did not return its full history. Try again in a few minutes.`,
           ),
         )
       } else if (!dump.users.length && !dump.punches.length) {
@@ -286,16 +266,6 @@ function AttendancePage() {
         </Button>
         <Button
           variant="soft"
-          icon={Settings2}
-          onClick={() => setDeviceOpen(true)}
-          className={styles.barBtn}
-          title="Device settings"
-          aria-label="Device settings"
-        >
-          <span className={styles.barBtnLabel}>Device settings</span>
-        </Button>
-        <Button
-          variant="soft"
           icon={Download}
           onClick={exportMonthCsv}
           disabled={!monthVisible.length}
@@ -305,6 +275,22 @@ function AttendancePage() {
         >
           <span className={styles.barBtnLabel}>Export CSV</span>
         </Button>
+        <OverflowMenu
+          items={[
+            {
+              label: syncingDevice ? 'Syncing…' : 'Sync terminal',
+              icon: RefreshCw,
+              onClick: handleQuickDeviceSync,
+              disabled: syncingDevice || loading,
+            },
+            {
+              label: 'Export CSV',
+              icon: Download,
+              onClick: exportMonthCsv,
+              disabled: !monthVisible.length,
+            },
+          ]}
+        />
       </TopbarActions>
 
       <TopbarActions slot="search">
@@ -316,21 +302,17 @@ function AttendancePage() {
           width={180}
         />
       </TopbarActions>
-      <TopbarActions slot="filters">
-        <AttendanceToolbar
-          embedded
-          month={month}
-          onMonthChange={setMonth}
-          query={query}
-          onQueryChange={setQuery}
-          department={department}
-          onDepartmentChange={setDepartment}
-        />
-      </TopbarActions>
 
       <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
 
       <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
+
+      <AttendanceToolbar
+        month={month}
+        onMonthChange={setMonth}
+        department={department}
+        onDepartmentChange={setDepartment}
+      />
 
       {loading || loadError ? (
         <DataStatus loading={loading} error={loadError} rows={5} label="Loading attendance" />
@@ -357,19 +339,6 @@ function AttendancePage() {
           />
         </div>
       )}
-
-      <BiometricDeviceModal
-        open={deviceOpen}
-        onClose={() => setDeviceOpen(false)}
-        selectedDate={today}
-        config={deviceConfig}
-        onConfigChange={setDeviceConfig}
-        employees={employees}
-        onUpdateEmployee={updateEmployee}
-        onIngestPunches={handleIngestPunches}
-        onFullDeviceImport={handleFullDeviceImport}
-        onNotify={setToast}
-      />
 
       {manualModal && (
         <Modal

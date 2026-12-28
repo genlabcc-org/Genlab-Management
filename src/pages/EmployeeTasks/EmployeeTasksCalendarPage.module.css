@@ -742,12 +742,97 @@
 
 @media (max-width: 720px) {
   .dayCell {
-    min-height: 74px;
+    min-height: 56px;
     padding: 5px;
   }
 
+  /* Days are too narrow for names: show dots. Tapping a day lists its tasks below. */
+  .dayCell .chipList {
+    flex-flow: row wrap;
+    gap: 4px;
+  }
+
+  .dayCell .chip {
+    width: auto;
+    padding: 0;
+  }
+
+  .dayCell .chipText {
+    display: none;
+  }
+
+  .dayCell .moreChip {
+    padding-left: 0;
+  }
+
+  .calHeader {
+    padding: 14px var(--space-4);
+  }
+
+  /* Month name first, then the arrows. */
+  .calNav {
+    width: 100%;
+  }
+
+  .calTitle {
+    order: -1;
+    flex: 1;
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+
+  .navBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .todayBtn {
+    height: 34px;
+  }
+
+  .headerRight,
+  .pillGroup {
+    flex: 1;
+  }
+
+  .pillBtn {
+    flex: 1;
+    height: 32px;
+  }
+
+  /* Week: the day on the left, its work on the right. */
   .weekGrid {
     grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .weekCol {
+    flex-direction: row;
+    align-items: stretch;
+    border-right: 0;
+    border-bottom: 1px solid rgba(20, 20, 20, 0.05);
+  }
+
+  .weekCol:last-child {
+    border-bottom: 0;
+  }
+
+  .weekColHead {
+    flex: 0 0 64px;
+    align-items: flex-start;
+    justify-content: center;
+    border-bottom: 0;
+    text-align: center;
+  }
+
+  .weekList {
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .weekEmpty {
+    padding: 0 8px;
+    text-align: left;
   }
 
   .formRow {
