@@ -68,6 +68,7 @@ export async function createLeaveRequest(values, employeeId, employeeName = '') 
   assertOk(await supabase.from(TABLES.leaveRequests).insert(request))
   notifyTable(TABLES.leaveRequests)
   notifyAdminsLeaveSubmitted({
+    requestId: request.id,
     employeeName,
     leaveType: request.leave_type,
     leavePeriod: request.leave_period,

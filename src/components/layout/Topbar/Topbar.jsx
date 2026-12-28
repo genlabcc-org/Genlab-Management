@@ -6,9 +6,10 @@ import { useEmployees } from '../../../context/EmployeesContext.jsx'
 import { useProjects } from '../../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNotifications.js'
 import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
+import { useAdminMovementNotifications } from '../../../hooks/useAdminMovementNotifications.js'
 import { usePushNotifications } from '../../../hooks/usePushNotifications.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
-import { formatDate } from '../../../utils/date.js'
+import { formatDate, formatTime12h } from '../../../utils/date.js'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
 
@@ -192,7 +193,9 @@ function Topbar({
     useEmployeeTaskNotifications()
   const { unreadLeaves, unreadLeaveCount, markLeaveSeen, markAllLeavesSeen } =
     useAdminLeaveNotifications()
-  const totalUnreadCount = unreadTaskCount + unreadLeaveCount + unreadAnnouncementCount
+  const { unreadMovements, markMovementsSeen } = useAdminMovementNotifications()
+  const totalUnreadCount =
+    unreadTaskCount + unreadLeaveCount + unreadMovements.length + unreadAnnouncementCount
 
   const notifications = useMemo(() => {
     const announcementItems = unreadAnnouncements.map((ann) => ({
@@ -234,6 +237,20 @@ function Topbar({
       raw: req,
     }))
 
+    const movementItems = unreadMovements.map((entry) => ({
+      kind: 'movement',
+      id: `movement:${entry.id}`,
+      rawId: entry.id,
+      ts: Number(entry.createdAt || 0),
+      title: `${entry.employeeName || 'Employee'} ${
+        entry.status === 'out' ? 'went out' : 'logged a movement'
+      }`,
+      meta: [entry.purpose, entry.destination || entry.reason, formatTime12h(entry.outTime)]
+        .filter(Boolean)
+        .join(' · '),
+      raw: entry,
+    }))
+
     const taskItems = unreadTasks.map((task) => {
       const due = task.dueDate || task.date || ''
       return {
@@ -253,8 +270,8 @@ function Topbar({
       }
     })
 
-    return [...announcementItems, ...leaveItems, ...taskItems].sort((a, b) => b.ts - a.ts)
-  }, [unreadAnnouncements, unreadLeaves, unreadTasks])
+    return [...announcementItems, ...leaveItems, ...movementItems, ...taskItems].sort((a, b) => b.ts - a.ts)
+  }, [unreadAnnouncements, unreadLeaves, unreadMovements, unreadTasks])
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const push = usePushNotifications({ onNavigate: navigate })
@@ -401,6 +418,7 @@ function Topbar({
                   onClick={() => {
                     markAllSeen()
                     markAllLeavesSeen()
+                    markMovementsSeen(unreadMovements.map((entry) => entry.id))
                     onMarkAllAnnouncementsSeen?.()
                     setNotifOpen(false)
                   }}
@@ -430,6 +448,11 @@ function Topbar({
                           navigate('/leaves')
                           return
                         }
+                        if (item.kind === 'movement') {
+                          markMovementsSeen([item.rawId])
+                          navigate(`/movement?entry=${item.rawId}`)
+                          return
+                        }
                         markTaskSeen(item.rawId)
                         if (isEmployeeRole) {
                           navigate('/employee-dashboard/tasks/list')
@@ -442,7 +465,7 @@ function Topbar({
                     >
                       <span
                         className={`${styles.notifDot} ${
-                          item.kind === 'leave'
+                          item.kind === 'leave' || item.kind === 'movement'
                             ? styles.notifDotLeave
                             : item.kind === 'announcement'
                               ? styles.notifDotAnnouncement

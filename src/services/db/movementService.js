@@ -1,3 +1,4 @@
+import { notifyAdminsMovementLogged } from '../pushNotifications.js'
 import { supabase } from '../supabase.js'
 import { logActivity } from './activityLogsService.js'
 import {
@@ -66,6 +67,14 @@ export function subscribeEmployeeMovements(employeeId, onData, onError) {
   })
 }
 
+export function subscribeMovementsOn(date, onData, onError) {
+  return subscribeTable(TABLES.attendance, {
+    filter: { column: 'date', value: `${MOVEMENT_COL_PREFIX}${date}` },
+    onData: (rows) => onData(rows.map(normalizeMovement).filter(Boolean)),
+    onError,
+  })
+}
+
 export async function createMovement(data) {
   const id = `${MOVEMENT_ID_PREFIX}${crypto.randomUUID()}`
   const nowIso = new Date().toISOString()
@@ -107,6 +116,7 @@ export async function createMovement(data) {
     details: [payload.purpose, payload.destination || payload.reason].filter(Boolean).join(' · '),
     tone: payload.status === 'out' ? 'warning' : 'success',
   })
+  if (payload.createdByRole === 'employee') notifyAdminsMovementLogged(id)
   return { ...payload, id }
 }
 

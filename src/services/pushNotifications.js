@@ -192,9 +192,11 @@ export function notifyAdminsLeaveSubmitted({
   leaveDate = '',
   endDate = '',
   reason = '',
+  requestId = '',
 }) {
   return authenticatedPost('/api/push', {
     action: 'notify-leave-submitted',
+    requestId,
     employeeName,
     leaveType,
     leavePeriod,
@@ -205,4 +207,14 @@ export function notifyAdminsLeaveSubmitted({
     console.warn('[push] Could not send leave notification:', err?.message || err)
     return null
   })
+}
+
+/** Fire-and-forget push notification to admins when an employee logs a movement. */
+export function notifyAdminsMovementLogged(movementId) {
+  return authenticatedPost('/api/push', { action: 'notify-movement-logged', movementId }).catch(
+    (err) => {
+      console.warn('[push] Could not send movement notification:', err?.message || err)
+      return null
+    },
+  )
 }

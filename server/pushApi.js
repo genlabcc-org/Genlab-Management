@@ -1,9 +1,11 @@
 import { handleAuthenticatedRequest } from './authenticatedRequest.js'
 import { check, FinanceError } from './financeRules.js'
 import { getGoogleAccessToken } from './googleAccessToken.js'
+import { formatTime12h } from '../src/utils/date.js'
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
 const PUSH_TABLE = 'push_tokens'
+const MOVEMENT_ALERT_WINDOW_MS = 10 * 60_000
 
 function stripWrappingQuotes(value) {
   const s = String(value || '').trim()
@@ -119,6 +121,64 @@ async function resolveUserProfile(db, user) {
   }
 }
 
+/** Devices of people who are admins right now and can open the page the alert is about. */
+async function adminDevices(db, pageId) {
+  // The role saved with a device can be out of date, so roles come from the users table.
+  const { data: rows, error } = await db.from(PUSH_TABLE).select('token,user_id')
+  if (error || !Array.isArray(rows) || rows.length === 0) return []
+
+  const ids = [...new Set(rows.map((row) => row.user_id))]
+  const { data: users, error: usersError } = await db.from('users').select('id,data').in('id', ids)
+  if (usersError) throw new FinanceError('Could not check who should be notified.', 502)
+  const allowed = new Set(
+    (users || [])
+      .filter(({ data }) => {
+        if (data?.role !== 'admin') return false
+        // No list means full access, as in the app.
+        return !Array.isArray(data.permissions) || data.permissions.includes(pageId)
+      })
+      .map((row) => row.id),
+  )
+  return rows.filter((row) => row.token && allowed.has(row.user_id))
+}
+
+/** Sends one alert to every device and forgets devices that no longer exist. */
+async function sendToDevices(db, creds, rows, message) {
+  const accessToken = await getGoogleAccessToken(creds, FCM_SCOPE)
+  const results = await Promise.all(
+    rows.map(async ({ token }) => ({
+      token,
+      ...(await sendFcmToToken(creds, accessToken, token, message)),
+    })),
+  )
+  const failed = results.filter((result) => !result.ok)
+  const staleTokens = failed.filter((result) => result.unregistered).map((result) => result.token)
+  if (staleTokens.length > 0) await db.from(PUSH_TABLE).delete().in('token', staleTokens)
+  if (failed.length > 0) console.warn('[push] failed:', failed.map((r) => r.error).join(' | '))
+  return {
+    ok: true,
+    sent: results.length - failed.length,
+    total: results.length,
+    cleaned: staleTokens.length,
+    errors: failed.map((result) => result.error),
+  }
+}
+
+/** "Kaviya went out · Client Visit · Kochi · 2:30 PM" */
+function movementMessage(entry) {
+  const out = formatTime12h(entry.outTime)
+  const back = entry.returnTime ? formatTime12h(entry.returnTime) : ''
+  return [
+    `${entry.employeeName || 'An employee'} ${back ? 'logged a movement' : 'went out'}`,
+    entry.purpose,
+    entry.destination || entry.reason,
+    back ? `${out} – ${back}` : out,
+  ]
+    .filter(Boolean)
+    .map((part) => String(part).slice(0, 80))
+    .join(' · ')
+}
+
 export async function pushRequest(db, user, body, _verifiedGmail, env = process.env) {
   const { action } = body || {}
   const email = String(user.email || '').trim().toLowerCase()
@@ -195,45 +255,18 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
       throw new FinanceError('No registered devices found for your account. Tap Enable first.', 400)
     }
 
-    const accessToken = await getGoogleAccessToken(creds, FCM_SCOPE)
-    const staleTokens = []
-    const errors = []
-    let sent = 0
-
-    await Promise.all(
-      rows.map(async (row) => {
-        if (!row?.token) return
-        const result = await sendFcmToToken(creds, accessToken, row.token, {
-          title: 'GenLab Push Active',
-          body: 'Push notifications are working on this device.',
-          url: '/leaves',
-          tag: `test-${Date.now()}`,
-        })
-        if (result.ok) sent += 1
-        else {
-          errors.push(result.error)
-          if (result.unregistered) staleTokens.push(row.token)
-        }
-      }),
-    )
-
-    if (staleTokens.length > 0) {
-      await db.from(PUSH_TABLE).delete().in('token', staleTokens)
-    }
-    return { ok: true, sent, total: rows.length, cleaned: staleTokens.length, errors }
+    return sendToDevices(db, creds, rows, {
+      title: 'GenLab Push Active',
+      body: 'Push notifications are working on this device.',
+      url: '/leaves',
+      tag: `test-${Date.now()}`,
+    })
   }
 
   if (action === 'notify-leave-submitted') {
-    if (!creds.configured) {
-      return { ok: true, sent: 0, skipped: 'fcm-not-configured' }
-    }
-    const { data: rows, error } = await db
-      .from(PUSH_TABLE)
-      .select('token,user_id')
-      .eq('role', 'admin')
-    if (tableUnavailable(error) || error || !Array.isArray(rows) || rows.length === 0) {
-      return { ok: true, sent: 0 }
-    }
+    if (!creds.configured) return { ok: true, sent: 0, skipped: 'fcm-not-configured' }
+    const rows = await adminDevices(db, 'people-leaves')
+    if (rows.length === 0) return { ok: true, sent: 0 }
 
     const profile = await resolveUserProfile(db, user)
     const employeeName =
@@ -244,37 +277,37 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
     const leaveType = String(body.leaveType || 'Leave').trim()
     const dateLabel = formatLeaveDateLabel(body.leaveDate, body.endDate)
     const periodNote = String(body.leavePeriod || '').startsWith('partial') ? ' (Half day)' : ''
+    const requestId = /^[\w-]{1,64}$/.test(body.requestId || '') ? body.requestId : ''
 
-    const title = 'New Leave Request'
-    const messageBody = `${employeeName} applied for ${leaveType} · ${dateLabel}${periodNote}`
-    const accessToken = await getGoogleAccessToken(creds, FCM_SCOPE)
+    return sendToDevices(db, creds, rows, {
+      title: 'New Leave Request',
+      body: `${employeeName} applied for ${leaveType} · ${dateLabel}${periodNote}`,
+      url: requestId ? `/leaves?request=${requestId}` : '/leaves',
+      tag: `leave-${requestId || body.leaveDate || Date.now()}`,
+    })
+  }
 
-    const staleTokens = []
-    const errors = []
-    let sent = 0
-
-    await Promise.all(
-      rows.map(async (row) => {
-        if (!row?.token) return
-        const result = await sendFcmToToken(creds, accessToken, row.token, {
-          title,
-          body: messageBody,
-          url: '/leaves',
-          tag: `leave-${body.leaveDate || Date.now()}`,
-        })
-        if (result.ok) sent += 1
-        else {
-          errors.push(result.error)
-          if (result.unregistered) staleTokens.push(row.token)
-        }
-      }),
-    )
-
-    if (staleTokens.length > 0) {
-      await db.from(PUSH_TABLE).delete().in('token', staleTokens)
+  if (action === 'notify-movement-logged') {
+    if (!creds.configured) return { ok: true, sent: 0, skipped: 'fcm-not-configured' }
+    const id = String(body.movementId || '')
+    check(/^mov_[\w-]{1,64}$/.test(id), 'Invalid movement entry.')
+    // The text comes from the saved entry, and only its author can announce it, once it is new.
+    const { data, error } = await db.from('attendance').select('id,data').eq('id', id)
+    if (error) throw new FinanceError('Could not load the movement entry.', 502)
+    const entry = data?.[0]?.data
+    check(entry && entry.createdBy === user.localId, 'Movement entry not found.', 404)
+    if (Date.now() - Number(entry.createdAt || 0) > MOVEMENT_ALERT_WINDOW_MS) {
+      return { ok: true, sent: 0, skipped: 'old-entry' }
     }
 
-    return { ok: true, sent, total: rows.length, cleaned: staleTokens.length, errors }
+    const rows = await adminDevices(db, 'people-movement')
+    if (rows.length === 0) return { ok: true, sent: 0 }
+    return sendToDevices(db, creds, rows, {
+      title: 'Movement Register',
+      body: movementMessage(entry),
+      url: `/movement?entry=${id}`,
+      tag: id,
+    })
   }
 
   throw new FinanceError('Unknown push notification request.')

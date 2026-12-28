@@ -72,17 +72,49 @@ test('register derives role strictly from public.users and ignores client-suppli
   assert.equal(savedRow.employee_id, 'e1')
 })
 
-test('notify-leave-submitted sends FCM messages to admin tokens and removes unregistered tokens', async (t) => {
-  const sentTokens = []
-  let deletedTokens = []
+const ADMINS = [
+  { id: 'admin-1', data: { role: 'admin' } },
+  { id: 'admin-2', data: { role: 'admin', permissions: ['people-leaves', 'people-movement'] } },
+  { id: 'admin-3', data: { role: 'admin', permissions: ['finance-invoicing'] } },
+  { id: 'former-admin', data: { role: 'employee' } },
+]
+const DEVICES = ADMINS.map(({ id }) => ({ token: `${id}-token-0000000000000000`, user_id: id }))
 
+/** A database with the devices above; `attendance` holds the saved movements. */
+function alertDb({ attendance = [], deleted = [] } = {}) {
+  const tables = {
+    users: [...ADMINS, { id: 'emp-uid', data: { role: 'employee', name: 'Kaviya' } }],
+    push_tokens: DEVICES,
+    attendance,
+  }
+  return {
+    from: (table) => ({
+      select: () => ({
+        data: tables[table],
+        error: null,
+        eq: (col, value) => ({ data: tables[table].filter((r) => r[col] === value), error: null }),
+        in: (col, list) => ({ data: tables[table].filter((r) => list.includes(r[col])), error: null }),
+      }),
+      delete: () => ({
+        in: (_col, list) => {
+          deleted.push(...list)
+          return { error: null }
+        },
+      }),
+    }),
+  }
+}
+
+function mockFcm(t, staleToken = '') {
+  const sent = []
+  t.mock.method(console, 'warn', () => {})
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (String(url).includes('oauth2.googleapis.com/token')) {
       return { ok: true, json: async () => ({ access_token: 'mock-access-token', expires_in: 3600 }) }
     }
-    const payload = JSON.parse(init.body)
-    sentTokens.push(payload.message.token)
-    if (payload.message.token === 'stale-token-00000000000000000000') {
+    const { message } = JSON.parse(init.body)
+    sent.push(message)
+    if (message.token === staleToken) {
       return {
         ok: false,
         status: 404,
@@ -91,45 +123,20 @@ test('notify-leave-submitted sends FCM messages to admin tokens and removes unre
     }
     return { ok: true, json: async () => ({ name: 'projects/test/messages/1' }) }
   })
+  return sent
+}
 
-  const db = {
-    from(table) {
-      if (table === 'users') {
-        return {
-          select: () => ({
-            eq: () => ({ data: [{ id: 'emp-uid', data: { role: 'employee', name: 'Kaviya' } }] }),
-          }),
-        }
-      }
-      return {
-        select: () => ({
-          eq: (col, val) => {
-            assert.equal(col, 'role')
-            assert.equal(val, 'admin')
-            return {
-              data: [
-                { token: 'valid-token-00000000000000000000', user_id: 'admin-1' },
-                { token: 'stale-token-00000000000000000000', user_id: 'admin-2' },
-              ],
-              error: null,
-            }
-          },
-        }),
-        delete: () => ({
-          in: (_col, list) => {
-            deletedTokens = list
-            return { error: null }
-          },
-        }),
-      }
-    },
-  }
+const KAVIYA = { localId: 'emp-uid', email: 'kaviya@genlab.in' }
 
+test('a leave request alerts current admins with leave access and forgets dead devices', async (t) => {
+  const deleted = []
+  const sent = mockFcm(t, DEVICES[1].token)
   const res = await pushRequest(
-    db,
-    { localId: 'emp-uid', email: 'kaviya@genlab.in' },
+    alertDb({ deleted }),
+    KAVIYA,
     {
       action: 'notify-leave-submitted',
+      requestId: 'req-1',
       employeeName: 'Kaviya',
       leaveType: 'Casual Leave',
       leavePeriod: 'single',
@@ -138,10 +145,61 @@ test('notify-leave-submitted sends FCM messages to admin tokens and removes unre
     false,
     testEnv,
   )
-
-  assert.equal(res.ok, true)
+  assert.deepEqual(sent.map((m) => m.token), [DEVICES[0].token, DEVICES[1].token])
+  assert.equal(sent[0].notification.body, 'Kaviya applied for Casual Leave · 24 Dec')
+  assert.equal(sent[0].data.url, '/leaves?request=req-1')
   assert.equal(res.sent, 1)
   assert.equal(res.cleaned, 1)
-  assert.equal(sentTokens.length, 2)
-  assert.deepEqual(deletedTokens, ['stale-token-00000000000000000000'])
+  assert.deepEqual(deleted, [DEVICES[1].token])
+})
+
+const movement = (data) => ({
+  id: 'mov_1',
+  data: {
+    employeeName: 'Kaviya',
+    purpose: 'Client Visit',
+    destination: 'Kochi',
+    outTime: '14:30',
+    returnTime: '',
+    createdBy: 'emp-uid',
+    createdAt: Date.now(),
+    ...data,
+  },
+})
+const announce = (attendance, user = KAVIYA, extra = {}) =>
+  pushRequest(
+    alertDb({ attendance }),
+    user,
+    { action: 'notify-movement-logged', movementId: 'mov_1', ...extra },
+    false,
+    testEnv,
+  )
+
+test('a movement alerts current admins with movement access, using the saved entry', async (t) => {
+  const sent = mockFcm(t)
+  const res = await announce([movement()], KAVIYA, { employeeName: 'Fake', title: 'Fake' })
+  assert.equal(res.sent, 2)
+  assert.deepEqual(sent.map((m) => m.token), [DEVICES[0].token, DEVICES[1].token])
+  assert.equal(sent[0].notification.title, 'Movement Register')
+  assert.equal(sent[0].notification.body, 'Kaviya went out · Client Visit · Kochi · 2:30 PM')
+  assert.equal(sent[0].data.url, '/movement?entry=mov_1')
+})
+
+test('a movement logged after returning shows both times', async (t) => {
+  const sent = mockFcm(t)
+  await announce([movement({ returnTime: '15:10' })])
+  assert.equal(
+    sent[0].notification.body,
+    'Kaviya logged a movement · Client Visit · Kochi · 2:30 PM – 3:10 PM',
+  )
+})
+
+test("nobody can announce someone else's, a missing or an old movement", async (t) => {
+  const sent = mockFcm(t)
+  await assert.rejects(announce([movement({ createdBy: 'other' })]), /not found/)
+  await assert.rejects(announce([]), /not found/)
+  await assert.rejects(announce([movement()], KAVIYA, { movementId: 'x' }), /Invalid/)
+  const old = await announce([movement({ createdAt: Date.now() - 3600_000 })])
+  assert.equal(old.skipped, 'old-entry')
+  assert.equal(sent.length, 0)
 })
