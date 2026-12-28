@@ -75,7 +75,8 @@ async function sendFcmToToken(creds, accessToken, token, { title, body, url, tag
             notification: {
               title,
               body,
-              icon: '/Genlab.webp',
+              icon: '/icon-192.png',
+              badge: '/notification-badge.png',
               tag: String(tag || 'genlab-push'),
             },
           },

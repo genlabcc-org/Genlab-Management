@@ -55,7 +55,8 @@ export function usePushNotifications({ onNavigate } = {}) {
         if (reg && typeof reg.showNotification === 'function') {
           await reg.showNotification(title, {
             body,
-            icon: '/Genlab.webp',
+            icon: '/icon-192.png',
+            badge: '/notification-badge.png',
             tag,
             renotify: true,
             data: { url },
@@ -69,7 +70,7 @@ export function usePushNotifications({ onNavigate } = {}) {
       try {
         const notif = new Notification(title, {
           body,
-          icon: '/Genlab.webp',
+          icon: '/icon-192.png',
           tag,
         })
         notif.onclick = () => {

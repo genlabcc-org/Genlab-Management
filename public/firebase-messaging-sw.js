@@ -26,7 +26,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: notif.icon || '/Genlab.webp',
+      icon: notif.icon || '/icon-192.png',
+      badge: '/notification-badge.png',
       tag,
       renotify: true,
       data: { url: targetUrl },
