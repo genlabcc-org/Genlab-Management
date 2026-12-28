@@ -1,10 +1,14 @@
 import { checkInStatus, shiftTimes } from './shift.js'
 
-/** Times to show when an admin opens a day: what is saved, then the employee's shift. */
+/**
+ * Times to show when an admin opens a day. A day without a check-in (absent or on leave) opens
+ * empty. When only the check-out is missing, the end of the employee's shift is suggested.
+ */
 export function manualTimes(record, shiftTiming) {
-  const { start, end } = shiftTimes(shiftTiming)
-  const checkIn = record?.checkIn || start
-  return { checkIn, checkOut: record?.checkOut || (end > checkIn ? end : '') }
+  const checkIn = record?.checkIn || ''
+  if (!checkIn) return { checkIn: '', checkOut: '' }
+  const { end } = shiftTimes(shiftTiming)
+  return { checkIn, checkOut: record.checkOut || (end > checkIn ? end : '') }
 }
 
 /**

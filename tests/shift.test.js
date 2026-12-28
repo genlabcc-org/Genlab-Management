@@ -25,12 +25,15 @@ test('late means more than 15 minutes after the shift starts', () => {
   assert.equal(mergeDevicePunches(null, groups[0]).status, 'present')
 })
 
-test('the edit window starts from saved times, then the shift', () => {
-  assert.deepEqual(manualTimes(null, afternoon), { checkIn: '14:00', checkOut: '23:00' })
+test('the edit window is empty for an absent day and only suggests a missing check-out', () => {
+  const empty = { checkIn: '', checkOut: '' }
+  assert.deepEqual(manualTimes(null, afternoon), empty)
+  assert.deepEqual(manualTimes({ status: 'absent' }, ''), empty)
+  assert.deepEqual(manualTimes({ status: 'leave', checkIn: '', checkOut: '' }, ''), empty)
   assert.deepEqual(manualTimes({ checkIn: '09:40' }, ''), { checkIn: '09:40', checkOut: '18:00' })
   assert.deepEqual(manualTimes({ checkIn: '09:40', checkOut: '17:00' }, ''), { checkIn: '09:40', checkOut: '17:00' })
   assert.deepEqual(manualTimes({ checkIn: '18:30' }, ''), { checkIn: '18:30', checkOut: '' })
-  assert.deepEqual(manualTimes(null, 'Flexible'), { checkIn: '', checkOut: '' })
+  assert.deepEqual(manualTimes({ checkIn: '10:00' }, 'Flexible'), { checkIn: '10:00', checkOut: '' })
 })
 
 test('check-out is required and must be after check-in', () => {
