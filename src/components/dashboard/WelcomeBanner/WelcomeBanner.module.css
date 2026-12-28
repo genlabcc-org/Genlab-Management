@@ -53,4 +53,9 @@
   .title {
     font-size: var(--font-size-xl);
   }
+
+  .reminder {
+    flex-wrap: wrap;
+    gap: 4px var(--space-2);
+  }
 }

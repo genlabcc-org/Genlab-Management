@@ -153,7 +153,7 @@ function AuditLogPage() {
         ) : (
           <>
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={`${styles.table} mobile-cards`}>
                 <thead>
                   <tr>
                     <th>Activity</th>
@@ -192,10 +192,10 @@ function AuditLogPage() {
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Module">
                           <Badge tone="neutral">{log.module || 'General'}</Badge>
                         </td>
-                        <td>
+                        <td data-label="Performed by">
                           <div className={styles.actor}>
                             <Avatar
                               name={log.actorName || 'System'}
@@ -211,7 +211,7 @@ function AuditLogPage() {
                             </div>
                           </div>
                         </td>
-                        <td className={styles.timeCol}>
+                        <td data-label="Date & time" className={styles.timeCol}>
                           {typeof ts === 'string' ? (
                             <span className={styles.timeSub}>{ts}</span>
                           ) : (

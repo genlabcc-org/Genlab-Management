@@ -1,0 +1,33 @@
+.tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  overflow-x: auto;
+}
+
+.tab {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.tab:hover {
+  color: var(--color-ink);
+}
+
+.active,
+.active:hover {
+  background: var(--color-ink);
+  color: var(--color-white);
+}

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, Mail, Trash2, Users } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Mail, Trash2, Users } from 'lucide-react'
 import { statusTone } from '../../../constants/employees.js'
 import { formatDate } from '../../../utils/date.js'
 import Avatar from '../../common/Avatar/Avatar.jsx'
@@ -7,7 +7,6 @@ import Badge from '../../common/Badge/Badge.jsx'
 import EmptyState from '../../common/EmptyState/EmptyState.jsx'
 import { SelectInput } from '../../common/FormField/FormField.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
-import EmployeeCard from '../EmployeeGrid/EmployeeCard.jsx'
 import styles from './EmployeeTable.module.css'
 
 function EmployeeTable({
@@ -133,7 +132,8 @@ function EmployeeTable({
       </table>
       </div>
 
-      <div className={styles.mobileCards}>
+      {/* Phones: just the photo, name and code; tapping a row opens the employee's page. */}
+      <div className={styles.mobileList}>
         {employees.length === 0 ? (
           <EmptyState
             icon={Users}
@@ -142,7 +142,12 @@ function EmployeeTable({
           />
         ) : (
           employees.map((emp) => (
-            <EmployeeCard key={emp.id} employee={emp} onRemove={onRemove} />
+            <Link key={emp.id} to={`/employees/${emp.id}`} className={styles.mobileRow}>
+              <Avatar name={emp.name} src={emp.photoURL} viewable={false} />
+              <span className={styles.mobileName}>{emp.name}</span>
+              <span className={styles.mobileCode}>{emp.code}</span>
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
           ))
         )}
       </div>

@@ -500,3 +500,10 @@
     flex-direction: column-reverse;
   }
 }
+
+/* Phones: the list scrolls with the page instead of inside its own box. */
+@media (max-width: 720px) {
+  .tableWrap {
+    max-block-size: none;
+  }
+}

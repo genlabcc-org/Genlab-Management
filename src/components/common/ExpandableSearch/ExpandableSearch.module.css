@@ -40,6 +40,13 @@
   color: var(--color-ink);
 }
 
+.box {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
 .input {
   flex: 1;
   min-width: 0;
@@ -60,13 +67,55 @@
   display: none;
 }
 
-.clear {
+.close {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
   color: var(--color-text-muted);
 }
 
-.clear:hover {
+.close:hover {
   color: var(--color-ink);
+}
+
+/*
+ * Phones: the wrappers step aside, so the icon and the text box are placed by the top bar itself.
+ * The icon stays on the first line and the open box takes the whole second line.
+ */
+@media (max-width: 640px) {
+  .search {
+    display: contents;
+  }
+
+  .iconBtn {
+    order: 2;
+    background: var(--color-surface-alt);
+  }
+
+  .open .iconBtn {
+    background: var(--color-ink);
+    color: var(--color-white);
+  }
+
+  .box {
+    display: none;
+  }
+
+  .open .box {
+    display: flex;
+    order: 4;
+    flex: 1 1 100%;
+    height: 42px;
+    padding: 0 var(--space-2) 0 var(--space-4);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-alt);
+  }
+
+  .open .close {
+    width: 34px;
+    height: 34px;
+  }
 }

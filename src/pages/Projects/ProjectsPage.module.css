@@ -1370,10 +1370,17 @@
   }
 }
 
-@media (max-width: 680px) {
-
+@media (max-width: 720px) {
   .grid,
   .formRow {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clientCardTitleBlock .title {
+    white-space: normal;
+  }
+
+  .tasksCard {
+    padding: var(--space-4);
   }
 }

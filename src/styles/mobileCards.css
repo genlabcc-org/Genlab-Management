@@ -1,0 +1,115 @@
+/*
+ * Tables on phones: add the class `mobile-cards` to a <table> and `data-label` to its cells.
+ * Each row becomes a card with the first cell as its heading. Column headers that contain a
+ * filter stay above the cards; plain ones are replaced by the labels.
+ * The class is repeated so these rules win over each page's own table styles.
+ */
+@media (max-width: 720px) {
+  table.mobile-cards.mobile-cards {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  table.mobile-cards.mobile-cards thead {
+    display: block;
+  }
+
+  table.mobile-cards.mobile-cards thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  table.mobile-cards.mobile-cards thead tr:has(button) {
+    padding-bottom: var(--space-3);
+  }
+
+  table.mobile-cards.mobile-cards thead th {
+    display: none;
+    width: auto;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--color-surface-alt);
+  }
+
+  table.mobile-cards.mobile-cards thead th:has(button) {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+  }
+
+  table.mobile-cards.mobile-cards tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  table.mobile-cards.mobile-cards tbody tr {
+    display: block;
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-alt);
+  }
+
+  table.mobile-cards.mobile-cards tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 6px 0;
+    border: 0;
+    background: transparent;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  table.mobile-cards.mobile-cards tbody td > * {
+    min-width: 0;
+  }
+
+  table.mobile-cards.mobile-cards tbody td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-muted);
+  }
+
+  /* Heading */
+  table.mobile-cards.mobile-cards tbody td:first-child {
+    display: block;
+    padding: 2px 0 10px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+    text-align: left;
+  }
+
+  table.mobile-cards.mobile-cards tbody td:first-child :is(span, p, small) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Buttons, and full-width messages such as "nothing found" */
+  table.mobile-cards.mobile-cards tbody td:last-child:not([data-label]) {
+    justify-content: flex-end;
+    padding-bottom: 0;
+  }
+
+  table.mobile-cards.mobile-cards tbody td[colspan] {
+    display: block;
+    margin: 0;
+    border: 0;
+    text-align: center;
+  }
+
+  table.mobile-cards.mobile-cards tbody td:empty {
+    display: none;
+  }
+}

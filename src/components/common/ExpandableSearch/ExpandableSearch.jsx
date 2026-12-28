@@ -2,9 +2,13 @@ import { useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import styles from './ExpandableSearch.module.css'
 
+/** Keeps the text box focused while one of its buttons is pressed, so it does not close first. */
+const keepFocus = (event) => event.preventDefault()
+
 /**
  * A search that shows only an icon until clicked, then expands into a text box.
- * It stays open while it has text; it closes again when emptied and left.
+ * It stays open while it has text; it closes again when emptied and left, or with its close button.
+ * On phones the icon stays where it is and the text box opens on its own line below.
  * Works controlled (value + onChange) or on its own.
  */
 function ExpandableSearch({ value, onChange, placeholder = 'Search', label = 'Search', width = 220 }) {
@@ -21,6 +25,12 @@ function ExpandableSearch({ value, onChange, placeholder = 'Search', label = 'Se
     requestAnimationFrame(() => inputRef.current?.focus())
   }
 
+  const closeSearch = () => {
+    setText('')
+    setOpen(false)
+    inputRef.current?.blur()
+  }
+
   return (
     <div
       className={`${styles.search} ${expanded ? styles.open : ''}`}
@@ -29,45 +39,42 @@ function ExpandableSearch({ value, onChange, placeholder = 'Search', label = 'Se
       <button
         type="button"
         className={styles.iconBtn}
-        onClick={expanded ? () => inputRef.current?.focus() : openSearch}
+        onMouseDown={keepFocus}
+        onClick={expanded && !text ? closeSearch : openSearch}
         aria-label={label}
         title={label}
         aria-expanded={expanded}
       >
         <Search size={17} />
       </button>
-      <input
-        ref={inputRef}
-        type="search"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setText('')
-            setOpen(false)
-            e.currentTarget.blur()
-          }
-        }}
-        placeholder={placeholder}
-        className={styles.input}
-        tabIndex={expanded ? 0 : -1}
-        aria-label={label}
-      />
-      {expanded && text && (
-        <button
-          type="button"
-          className={styles.clear}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setText('')
-            inputRef.current?.focus()
+      <div className={styles.box}>
+        <input
+          ref={inputRef}
+          type="search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closeSearch()
           }}
-          aria-label="Clear search"
-        >
-          <X size={14} />
-        </button>
-      )}
+          placeholder={placeholder}
+          className={styles.input}
+          tabIndex={expanded ? 0 : -1}
+          aria-label={label}
+        />
+        {expanded && (
+          <button
+            type="button"
+            className={styles.close}
+            onMouseDown={keepFocus}
+            onClick={closeSearch}
+            aria-label="Close search"
+            title="Close search"
+          >
+            <X size={15} />
+          </button>
+        )}
+      </div>
     </div>
   )
 }

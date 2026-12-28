@@ -251,3 +251,20 @@
     display: none;
   }
 }
+
+@media (max-width: 720px) {
+  .tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .tab {
+    flex-shrink: 0;
+  }
+
+  .actorEmail {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

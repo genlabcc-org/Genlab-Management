@@ -666,7 +666,11 @@
 }
 
 @media (max-width: 720px) {
-  .statsGrid,
+  .clientName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .contactGrid,
   .detailSummary {
     grid-template-columns: 1fr;
@@ -679,5 +683,12 @@
   .formFooter {
     align-items: stretch;
     flex-direction: column-reverse;
+  }
+}
+
+/* Phones: the list scrolls with the page instead of inside its own box. */
+@media (max-width: 720px) {
+  .tableWrap {
+    max-block-size: none;
   }
 }

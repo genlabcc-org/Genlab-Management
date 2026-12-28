@@ -617,7 +617,7 @@ function TasksPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} mobile-cards`}>
               <thead>
                 <tr>
                   <th>Task</th>
@@ -723,7 +723,7 @@ function TasksPage() {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Project">
                         {project?.name || task.projectName ? (
                           <span className={styles.projectPill}>
                             <FolderKanban size={12} />
@@ -733,7 +733,7 @@ function TasksPage() {
                           <span className={styles.muted}>—</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Assignee">
                         {resolvedAssignees.members.length > 1 ? (
                           <div className={styles.assignee} title={assigneeDisplayName}>
                             <span className={styles.avatarStack}>
@@ -766,12 +766,12 @@ function TasksPage() {
                           <span className={styles.muted}>Unassigned</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Priority">
                         <Badge tone={priorityTone(task.priority || 'Medium')}>
                           {task.priority || 'Medium'}
                         </Badge>
                       </td>
-                      <td onClick={(e) => e.stopPropagation()}>
+                      <td data-label="Status" onClick={(e) => e.stopPropagation()}>
                         <SelectInput
                           aria-label={`Status for ${task.title}`}
                           value={status}
@@ -780,7 +780,7 @@ function TasksPage() {
                           className={`${styles.statusSelect} ${styles[statusClassKey(status)]}`}
                         />
                       </td>
-                      <td>
+                      <td data-label="Due date">
                         <div className={styles.dateStack}>
                           {dueDate ? (
                             <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>

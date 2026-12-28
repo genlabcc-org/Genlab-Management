@@ -626,7 +626,7 @@ function MovementRegisterPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} mobile-cards`}>
               <thead>
                 <tr>
                   {!isEmployeeRole && (
@@ -698,16 +698,16 @@ function MovementRegisterPage() {
                         </div>
                       </td>
                     )}
-                    <td>
+                    <td data-label="Date">
                       <span className={styles.dateCell}>
                         <CalendarDays size={12} />
                         {m.date ? formatDate(m.date) : '—'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Purpose">
                       <Badge tone={purposeTone(m.purpose)}>{m.purpose}</Badge>
                     </td>
-                    <td>
+                    <td data-label="Destination & reason">
                       <div className={styles.reasonCell}>
                         {m.destination && (
                           <span className={styles.destLine}>
@@ -719,13 +719,13 @@ function MovementRegisterPage() {
                         {!m.destination && !m.reason && <span className={styles.muted}>—</span>}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Out">
                       <span className={styles.timeCell}>
                         <Clock size={12} />
                         {m.outTime ? formatTime12h(m.outTime) : '—'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Return">
                       {m.returnTime ? (
                         <span className={styles.timeCell}>
                           <Clock size={12} />
@@ -735,12 +735,12 @@ function MovementRegisterPage() {
                         <span className={styles.muted}>—</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Duration">
                       <span className={m.status === 'out' ? styles.durationLive : styles.durationCell}>
                         {computeDurationLabel(m, today, nowTime)}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       {m.status === 'out' ? (
                         <span className={styles.statusOut}>
                           <span className={styles.statusDotOut} aria-hidden="true" />

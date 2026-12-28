@@ -99,16 +99,9 @@
   display: none;
 }
 
-.globalSearch {
-  display: flex;
-  flex-shrink: 0;
-}
-
-/* When a page puts its own filters (and search) in the bar, hide the general
-   search, date and time so everything fits on one line. */
-.topbar:has(.filters:not(:empty)) .pill,
-.topbar:has(.filters:not(:empty)) .globalSearch,
-.topbar:has(.pageSearch:not(:empty)) .globalSearch {
+/* When a page puts its own filters in the bar, hide the date and time so everything fits on
+   one line. */
+.topbar:has(.filters:not(:empty)) .pill {
   display: none;
 }
 
@@ -415,8 +408,59 @@
   }
 }
 
+/* Phones: menu, page title, search and bell on the first line; filters and buttons below. */
 @media (max-width: 640px) {
-  .pill {
+  .pill,
+  .crumbParent,
+  .crumbLink,
+  .crumbSep,
+  .actions:empty {
     display: none;
+  }
+
+  .crumbCurrent {
+    font-size: var(--font-size-md);
+  }
+
+  /* The search places its icon and text box in the bar itself (see ExpandableSearch). */
+  .pageSearch:not(:empty) {
+    display: contents;
+  }
+
+  .notifWrap {
+    order: 3;
+    margin-left: 0;
+  }
+
+  .actions {
+    flex: 1 1 100%;
+  }
+
+  .actions > button,
+  .actions > a {
+    flex: 1 1 auto;
+    height: 38px;
+  }
+
+  /* A button marked data-mobile-icon shows only its icon, on the first line. */
+  .actions:has(> [data-mobile-icon]) {
+    order: 2;
+    flex: 0 0 auto;
+  }
+
+  .actions > [data-mobile-icon] {
+    flex: none;
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .actions > [data-mobile-icon] > span {
+    display: none;
+  }
+
+  .actions > [data-mobile-icon] svg {
+    width: 17px;
+    height: 17px;
   }
 }

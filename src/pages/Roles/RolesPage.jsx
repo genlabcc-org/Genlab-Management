@@ -483,7 +483,7 @@ function RolesPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} mobile-cards`}>
               <thead>
                 <tr>
                   <th>Role</th>
@@ -512,7 +512,7 @@ function RolesPage() {
                       <td>
                         <span className={styles.roleName}>{role.name}</span>
                       </td>
-                      <td>
+                      <td data-label="Organizations">
                         <div className={styles.moduleChips}>
                           {role.organizationScope === 'selected' ? (
                             selectedOrgNames.length > 0 ? (
@@ -529,7 +529,7 @@ function RolesPage() {
                           )}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Access">
                         <div className={styles.accessCell}>
                           <Badge tone="neutral">
                             {summarizePermissions(role.permissions, 'admin')}
@@ -539,7 +539,7 @@ function RolesPage() {
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Modules">
                         <div className={styles.moduleChips}>
                           {enabledModules.length > 0 ? (
                             enabledModules.map((g) => (

@@ -258,4 +258,13 @@
   .rowLabel {
     padding-top: 0;
   }
+
+  .orgMain,
+  .orgActions {
+    flex: 1 1 100%;
+  }
+
+  .orgActions {
+    justify-content: flex-end;
+  }
 }

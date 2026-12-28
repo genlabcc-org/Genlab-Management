@@ -3,7 +3,7 @@ import { CalendarX2, Download, RefreshCw, Settings2 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
 import { useAllMovements, useLeaveRequests } from '../../hooks/useCollections.js'
-import { useOrganizations } from '../../hooks/useOrganizations.js'
+import { useOrganizationTabs } from '../../hooks/useOrganizationTabs.js'
 import { ATTENDED } from '../../constants/attendance.js'
 import {
   buildLeaveRequestIndex,
@@ -22,6 +22,7 @@ import {
 } from '../../services/hikvisionService.js'
 import Button from '../../components/common/Button/Button.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import OrganizationTabs from '../../components/common/OrganizationTabs/OrganizationTabs.jsx'
 import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
@@ -72,48 +73,12 @@ function AttendancePage() {
 
   const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(today)
   const { allRecords } = useAllAttendance()
-  const { organizations } = useOrganizations()
   const { leaves, loading: leavesLoading } = useLeaveRequests()
   const { movements } = useAllMovements()
   const loading = employeesLoading || recordsLoading || leavesLoading
   const loadError = employeesError || recordsError
 
-  const organizationById = useMemo(
-    () => Object.fromEntries(organizations.map((o) => [o.id, o])),
-    [organizations],
-  )
-
-  const organizationTabs = useMemo(() => {
-    const opts = [{ value: 'all', label: 'All' }]
-    const seenNames = new Set()
-    organizations.forEach((org) => {
-      opts.push({ value: org.id, label: org.name })
-      if (org.name) seenNames.add(String(org.name).trim().toLowerCase())
-    })
-    employees.forEach((emp) => {
-      const name = String(emp.organization || '').trim()
-      if (!name) return
-      const key = name.toLowerCase()
-      if (seenNames.has(key)) return
-      seenNames.add(key)
-      opts.push({ value: `name:${key}`, label: name })
-    })
-    return opts
-  }, [organizations, employees])
-
-  const matchesOrg = useCallback(
-    (emp, orgVal) => {
-      if (orgVal === 'all') return true
-      if (!emp) return false
-      if (orgVal.startsWith('name:')) {
-        return String(emp.organization || '').trim().toLowerCase() === orgVal.slice(5)
-      }
-      if (emp.organizationId && emp.organizationId === orgVal) return true
-      const orgName = String(organizationById[orgVal]?.name || '').trim().toLowerCase()
-      return Boolean(orgName && String(emp.organization || '').trim().toLowerCase() === orgName)
-    },
-    [organizationById],
-  )
+  const { organizationTabs, matchesOrg } = useOrganizationTabs(employees)
 
   const leaveByEmpDate = useMemo(() => buildLeaveRequestIndex(leaves), [leaves])
   const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
@@ -363,27 +328,7 @@ function AttendancePage() {
         />
       </TopbarActions>
 
-      {organizationTabs.length > 1 && (
-        <div className={styles.orgBar}>
-          <div className={styles.orgTabs} role="tablist" aria-label="Filter by organization">
-            {organizationTabs.map((org) => {
-              const active = orgFilter === org.value
-              return (
-                <button
-                  key={org.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setOrgFilter(org.value)}
-                  className={`${styles.orgTab} ${active ? styles.orgTabActive : ''}`}
-                >
-                  {org.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
 
       <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
 

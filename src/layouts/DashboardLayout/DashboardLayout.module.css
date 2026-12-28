@@ -26,7 +26,7 @@
 @media (max-width: 1024px) {
   .shell,
   .collapsed {
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
     padding: var(--space-3);
   }
 

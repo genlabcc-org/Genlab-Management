@@ -403,7 +403,7 @@ function Register({ kind }) {
             )}
             {all.length ? (
               <div className={styles.scroll}>
-                <table className={styles.table}>
+                <table className={`${styles.table} mobile-cards`}>
                   <thead>
                     <tr>
                       <th className={report ? styles.filterTh : undefined}>
@@ -507,10 +507,10 @@ function Register({ kind }) {
                                 </>
                               )}
                             </td>
-                            <td>
+                            <td data-label={kind === 'payroll' ? 'Month' : 'Date'}>
                               {r.kind === 'payroll' ? r.date.slice(0, 7) : formatDate(r.date)}
                             </td>
-                            <td>
+                            <td data-label={kind === 'invoice' ? 'Due date' : 'Details'}>
                               {kind === 'invoice'
                                 ? formatDate(r.dueDate)
                                 : r.category ||
@@ -521,13 +521,13 @@ function Register({ kind }) {
                                   (r.paidDate && 'Paid ' + formatDate(r.paidDate)) ||
                                   '—'}
                             </td>
-                            <td>
+                            <td data-label="Status">
                               <Badge tone={tones[r.status]}>{r.status}</Badge>{' '}
                               {r.overdue && <Badge tone="danger">overdue</Badge>}
                             </td>
-                            <td className={styles.num}>{money(r.amount, r.currency)}</td>
+                            <td data-label={kind === 'payroll' ? 'Net pay' : 'Amount'} className={styles.num}>{money(r.amount, r.currency)}</td>
                             {['invoice', 'payment'].includes(kind) && (
-                              <td className={styles.num}>
+                              <td data-label={kind === 'invoice' ? 'Outstanding' : 'Credit'} className={styles.num}>
                                 {money(r.balance ?? r.credit, r.currency)}
                               </td>
                             )}

@@ -239,3 +239,28 @@ button.empty:hover {
   font-weight: var(--font-weight-bold);
   color: var(--color-ink);
 }
+
+/* Phones: a narrow name column, so the days themselves are visible. */
+@media (max-width: 720px) {
+  .grid .stickyNo,
+  .person > :first-child {
+    display: none;
+  }
+
+  .stickyEmp {
+    left: 0;
+    min-width: 128px;
+    max-width: 128px;
+    padding-left: var(--space-3) !important;
+    padding-right: var(--space-2) !important;
+  }
+
+  .name {
+    max-width: 108px;
+    font-size: var(--font-size-xs);
+  }
+
+  .dayHead {
+    min-width: 46px;
+  }
+}

@@ -9,7 +9,6 @@ import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifica
 import { usePushNotifications } from '../../../hooks/usePushNotifications.js'
 import { NAV_ITEMS } from '../../../constants/navigation.js'
 import { formatDate } from '../../../utils/date.js'
-import ExpandableSearch from '../../common/ExpandableSearch/ExpandableSearch.jsx'
 import IconButton from '../../common/IconButton/IconButton.jsx'
 import styles from './Topbar.module.css'
 
@@ -369,9 +368,6 @@ function Topbar({
       <div ref={actionsRef} className={styles.actions} />
 
       <div ref={searchRef} className={styles.pageSearch} />
-      <div className={styles.globalSearch}>
-        <ExpandableSearch placeholder="Search anything…" label="Search" width={240} />
-      </div>
 
       <span className={styles.pill}>
         <CalendarDays size={15} />

@@ -1558,7 +1558,7 @@ function ProjectsPage() {
               </div>
             ) : (
               <div className={styles.tableWrap}>
-                <table className={styles.table}>
+                <table className={`${styles.table} mobile-cards`}>
                   <thead>
                     <tr>
                       <th>Task</th>
@@ -1620,7 +1620,7 @@ function ProjectsPage() {
                               </div>
                             </div>
                           </td>
-                          <td>
+                          <td data-label="Assignee">
                             {resolvedAssignees.members.length > 1 ? (
                               <div className={styles.assignee} title={assigneeDisplayName}>
                                 <span className={styles.avatarStack}>
@@ -1659,12 +1659,12 @@ function ProjectsPage() {
                               <span className={styles.muted}>Unassigned</span>
                             )}
                           </td>
-                          <td>
+                          <td data-label="Priority">
                             <Badge tone={priorityTone(task.priority || 'Medium')}>
                               {task.priority || 'Medium'}
                             </Badge>
                           </td>
-                          <td onClick={(e) => e.stopPropagation()}>
+                          <td data-label="Status" onClick={(e) => e.stopPropagation()}>
                             {canEditTask ? (
                               <SelectInput
                                 aria-label={`Status for ${task.title}`}
@@ -1681,7 +1681,7 @@ function ProjectsPage() {
                               </span>
                             )}
                           </td>
-                          <td>
+                          <td data-label="Due date">
                             <div className={styles.dateStack}>
                               {dueDate ? (
                                 <span className={`${styles.dueDate} ${isOverdue ? styles.overdue : ''}`}>
@@ -1841,7 +1841,7 @@ function ProjectsPage() {
             ) : viewMode === 'list' ? (
               <section className={styles.listCard}>
                 <div className={styles.tableWrap}>
-                  <table className={styles.projectTable}>
+                  <table className={`${styles.projectTable} mobile-cards`}>
                     <thead>
                       <tr>
                         <th>Client</th>
@@ -1887,13 +1887,13 @@ function ProjectsPage() {
                               </div>
                             </div>
                           </td>
-                          <td>
+                          <td data-label="Projects">
                             <span className={styles.clientCountText}>
                               {group.projects.length}{' '}
                               {group.projects.length === 1 ? 'project' : 'projects'}
                             </span>
                           </td>
-                          <td>
+                          <td data-label="Status">
                             {group.projects.length > 0 ? (
                               <div className={styles.badges}>
                                 {group.counts.active > 0 && (
@@ -1916,7 +1916,7 @@ function ProjectsPage() {
                               <span className={styles.muted}>—</span>
                             )}
                           </td>
-                          <td>
+                          <td data-label="Team">
                             {group.members.length === 1 ? (
                               <div className={styles.membersStatic}>
                                 <Avatar
@@ -2085,7 +2085,7 @@ function ProjectsPage() {
           ) : viewMode === 'list' ? (
             <section className={styles.listCard}>
               <div className={styles.tableWrap}>
-                <table className={styles.projectTable}>
+                <table className={`${styles.projectTable} mobile-cards`}>
                   <thead>
                     <tr>
                       <th>Project</th>
@@ -2123,7 +2123,7 @@ function ProjectsPage() {
                               ) : null}
                             </div>
                           </td>
-                          <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
+                          <td data-label="Status" onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
                             {isEmployeeRole ? (
                               <Badge tone={statusTone(project.status || 'Active')}>
                                 {project.status || 'Active'}
@@ -2138,7 +2138,7 @@ function ProjectsPage() {
                               />
                             )}
                           </td>
-                          <td onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
+                          <td data-label="Priority" onClick={(e) => !isEmployeeRole && e.stopPropagation()}>
                             {isEmployeeRole ? (
                               project.priority ? (
                                 <Badge tone={priorityTone(project.priority)}>{project.priority}</Badge>
@@ -2155,7 +2155,7 @@ function ProjectsPage() {
                               />
                             )}
                           </td>
-                          <td>
+                          <td data-label="Team">
                             <button
                               type="button"
                               className={styles.membersBtn}
@@ -2199,7 +2199,7 @@ function ProjectsPage() {
                               )}
                             </button>
                           </td>
-                          <td>
+                          <td data-label="Progress">
                             <div className={styles.listProgress}>
                               <div className={styles.listProgressTrack}>
                                 <div className={styles.progressFill} style={{ width: `${progress}%` }} />
@@ -2215,7 +2215,7 @@ function ProjectsPage() {
                               </span>
                             </div>
                           </td>
-                          <td>
+                          <td data-label="Due date">
                             {project.dueDate ? (
                               <span className={styles.dueDate}>
                                 <CalendarDays size={12} />

@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LayoutGrid, List, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
+import { useOrganizationTabs } from '../../hooks/useOrganizationTabs.js'
 import { DEPARTMENTS, EMPLOYEE_STATUSES } from '../../constants/employees.js'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import OrganizationTabs from '../../components/common/OrganizationTabs/OrganizationTabs.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
@@ -44,6 +46,7 @@ function EmployeesPage() {
   } = useEmployees()
   const navigate = useNavigate()
   const [filters, setFilters] = useState(INITIAL_FILTERS)
+  const [orgFilter, setOrgFilter] = useState('all')
   const [view, setView] = useState('table')
   const [employeeToRemove, setEmployeeToRemove] = useState(null)
   const [toast, setToast] = useState('')
@@ -51,7 +54,15 @@ function EmployeesPage() {
   const openOnboarding = () => navigate('/onboarding/employee')
   const clearToast = useCallback(() => setToast(''), [])
 
-  const filtered = useMemo(() => employees.filter((emp) => matches(emp, filters)), [employees, filters])
+  const { organizationTabs, matchesOrg } = useOrganizationTabs(employees)
+  const orgEmployees = useMemo(
+    () => employees.filter((emp) => matchesOrg(emp, orgFilter)),
+    [employees, matchesOrg, orgFilter],
+  )
+  const filtered = useMemo(
+    () => orgEmployees.filter((emp) => matches(emp, filters)),
+    [orgEmployees, filters],
+  )
 
   const handleRemove = (emp) => setEmployeeToRemove(emp)
 
@@ -92,12 +103,20 @@ function EmployeesPage() {
       </TopbarActions>
 
       <TopbarActions slot="actions">
-        <Button size="sm" icon={UserPlus} onClick={openOnboarding}>
-          Add employee
+        <Button
+          size="sm"
+          icon={UserPlus}
+          onClick={openOnboarding}
+          aria-label="Add employee"
+          data-mobile-icon=""
+        >
+          <span>Add employee</span>
         </Button>
       </TopbarActions>
 
-      <EmployeeStats employees={employees} />
+      <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
+
+      <EmployeeStats employees={orgEmployees} />
 
       {loading || error ? (
         <DataStatus loading={loading} error={error} rows={5} label="Loading employees" />

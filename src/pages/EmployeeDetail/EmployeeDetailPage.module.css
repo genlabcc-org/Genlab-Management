@@ -1017,3 +1017,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 720px) {
+  .infoValue {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .topActions {
+    justify-content: flex-start;
+  }
+}

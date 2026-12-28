@@ -84,7 +84,12 @@
 }
 
 @media (max-width: 768px) {
-  .viewToggle {
+  .viewToggle,
+  .tableCardHead:not(:has(.clearFiltersBtn)) {
     display: none;
+  }
+
+  .tableCard {
+    padding: var(--space-2) var(--space-3);
   }
 }

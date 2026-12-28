@@ -7,7 +7,7 @@ export const TopbarSlotContext = createContext({})
 
 /**
  * Renders its children inside the top bar while the page is shown.
- * slot="search": right after the profile icon (replaces the general search).
+ * slot="search": the page's search. Pages without one show no search icon.
  * slot="filters": after the search. slot="actions": at the right end.
  */
 function TopbarActions({ slot = 'actions', children }) {

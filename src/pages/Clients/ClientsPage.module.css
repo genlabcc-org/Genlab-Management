@@ -566,12 +566,21 @@
   }
 }
 
-@media (max-width: 600px) {
-  .statsGrid {
-    grid-template-columns: 1fr;
+@media (max-width: 720px) {
+  .contactLink,
+  .contactPhone {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .topbarFilters {
     flex-wrap: wrap;
+  }
+}
+
+/* Phones: the list scrolls with the page instead of inside its own box. */
+@media (max-width: 720px) {
+  .tableWrap {
+    max-block-size: none;
   }
 }

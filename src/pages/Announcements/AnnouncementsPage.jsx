@@ -290,7 +290,7 @@ function AnnouncementsPage() {
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} mobile-cards`}>
               <thead>
                 <tr>
                   <th>Announcement</th>
@@ -319,16 +319,16 @@ function AnnouncementsPage() {
                           {ann.message && <span className={styles.annMessage}>{ann.message}</span>}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Priority">
                         <Badge tone={meta.tone}>{meta.label}</Badge>
                       </td>
-                      <td>
+                      <td data-label="Audience">
                         <span className={styles.audienceCell}>
                           <Users size={12} />
                           <span>{ann.audienceLabel || 'All employees'}</span>
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Posted">
                         <div className={styles.postedCell}>
                           <span className={styles.dateText}>
                             <CalendarDays size={12} />

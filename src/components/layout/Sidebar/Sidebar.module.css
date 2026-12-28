@@ -366,3 +366,15 @@
     pointer-events: auto;
   }
 }
+/* Phones: the drawer sits flush against the left edge, from top to bottom. */
+@media (max-width: 768px) {
+  .sidebar {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(280px, 84vw);
+    padding-top: max(var(--space-4), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+}

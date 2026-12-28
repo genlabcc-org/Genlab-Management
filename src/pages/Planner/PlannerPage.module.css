@@ -688,14 +688,34 @@
 
 @media (max-width: 1140px) {
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 720px) {
   .dayCell {
-    min-height: 74px;
+    min-height: 56px;
     padding: 5px;
+  }
+
+  /* Days are too narrow for names: show dots. Tapping a day lists its projects below. */
+  .dayCell .chipList {
+    flex-flow: row wrap;
+    gap: 4px;
+  }
+
+  .dayCell .chip {
+    width: auto;
+    padding: 0;
+  }
+
+  .dayCell .chipText,
+  .dayCell .quickAddBtn {
+    display: none;
+  }
+
+  .dayCell .moreChip {
+    padding-left: 0;
   }
 
   .weekGrid {

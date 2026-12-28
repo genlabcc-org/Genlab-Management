@@ -197,7 +197,7 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], query 
         </div>
       ) : (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} mobile-cards`}>
             <thead>
               <tr>
                 <th>Employee</th>
@@ -243,19 +243,19 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], query 
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Leave">
                       <div className={styles.leaveCell}>
                         <span className={styles.leaveType}>{req.leaveType}</span>
                         <span className={styles.subMeta}>{formatPeriod(req.leavePeriod)}</span>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Dates">
                       <span className={styles.dateCell}>
                         <CalendarDays size={12} />
                         {dateLabel}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Reason">
                       {req.reason ? (
                         <span className={styles.reason} title={req.reason}>
                           {req.reason}
@@ -264,7 +264,7 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], query 
                         <span className={styles.muted}>—</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge>
                     </td>
                     <td className={styles.actionsCol}>

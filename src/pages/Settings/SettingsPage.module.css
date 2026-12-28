@@ -762,7 +762,17 @@
   }
 
   .teamCell {
+    flex-flow: row wrap;
     text-align: right;
+  }
+
+  .table td.teamCell {
+    justify-content: flex-end;
+    gap: 2px var(--space-2);
+  }
+
+  .table td.teamCell::before {
+    margin-right: auto;
   }
 
   .email {

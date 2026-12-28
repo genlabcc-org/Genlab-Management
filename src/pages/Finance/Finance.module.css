@@ -403,3 +403,8 @@
 .formFooter p {
   flex-basis: 100%;
 }
+@media (max-width: 720px) {
+  .scroll {
+    padding: var(--space-3);
+  }
+}
