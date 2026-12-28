@@ -141,37 +141,6 @@
 .table th.filterThNum {
   padding: 8px 13px;
 }
-.thFilterSelect {
-  width: auto;
-  max-width: 100%;
-  display: inline-block;
-}
-.thFilterSelect > button {
-  height: 28px;
-  padding: 0 7px;
-  gap: 5px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-text-muted);
-  box-shadow: none;
-}
-.thFilterSelect > button:hover,
-.thFilterSelect > button:focus,
-.thFilterSelect > button:focus-visible {
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: none;
-}
-.thFilterSelect > button > svg {
-  width: 13px;
-  height: 13px;
-}
-.thFilterActive > button {
-  background: var(--color-surface);
-  color: var(--color-ink);
-}
 .thFilterBtn {
   display: inline-flex;
   align-items: center;
@@ -406,5 +375,71 @@
 @media (max-width: 720px) {
   .scroll {
     padding: var(--space-3);
+  }
+}
+
+.phoneAmount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.phoneStatus {
+  text-transform: capitalize;
+}
+
+/* Phones use the simple list; Export, archive and Refresh are in the top bar's menu. */
+@media (max-width: 640px) {
+  .barBtn.barBtn,
+  .closeBtn.closeBtn,
+  .scopeActions {
+    display: none;
+  }
+
+  .scope .orgTabs {
+    display: flex;
+    flex: 1;
+    overflow-x: auto;
+  }
+
+  .scope .orgTab {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 720px) {
+  .scroll {
+    padding: var(--space-2) var(--space-4);
+    overflow-x: visible;
+  }
+
+  .thFilterBtn:not(.thFilterBtnActive) {
+    background: transparent;
+    color: var(--color-text-subtle);
+  }
+
+  .facts > div {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 12px 0;
+  }
+}
+
+/* On larger screens these headings read like the plain ones beside them. */
+@media (min-width: 721px) {
+  .headSelect.headSelect > button {
+    font-size: inherit;
+    letter-spacing: inherit;
+    text-transform: none;
+  }
+
+  .headSelect.headSelect:not([class*='neutral'], [class*='success'], [class*='warning'], [class*='danger'], [class*='info'], [class*='purple']) > button {
+    color: inherit;
   }
 }

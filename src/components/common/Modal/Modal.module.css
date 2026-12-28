@@ -110,6 +110,12 @@
     padding-top: max(16px, env(safe-area-inset-top));
   }
 
+  .mobilePage .footer > button {
+    flex: 1;
+    justify-content: center;
+    height: 44px;
+  }
+
   .mobilePage .footer {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }

@@ -729,6 +729,16 @@ function EmployeeDetailPage() {
     },
   ]
 
+  const askLogout = () =>
+    setConfirmState({
+      title: 'Log out',
+      message: 'Are you sure you want to log out of GenLab Management?',
+      confirmLabel: 'Log out',
+      variant: 'danger',
+      icon: LogOut,
+      onConfirm: logout,
+    })
+
   return (
     <div className={styles.page}>
       {(employee.deviceConflict || duplicateHolder) && (
@@ -787,16 +797,8 @@ function EmployeeDetailPage() {
                   variant="danger"
                   size="sm"
                   icon={LogOut}
-                  onClick={() =>
-                    setConfirmState({
-                      title: 'Log out',
-                      message: 'Are you sure you want to log out of GenLab Management?',
-                      confirmLabel: 'Log out',
-                      variant: 'danger',
-                      icon: LogOut,
-                      onConfirm: logout,
-                    })
-                  }
+                  onClick={askLogout}
+                  className={styles.topLogout}
                 >
                   Log out
                 </Button>
@@ -856,6 +858,18 @@ function EmployeeDetailPage() {
           ))}
         </dl>
       </section>
+
+      {/* Phones: log out sits at the end of the page, away from accidental taps. */}
+      {isEmployeeRole && (
+        <Button
+          variant="danger"
+          icon={LogOut}
+          onClick={askLogout}
+          className={styles.bottomLogout}
+        >
+          Log out
+        </Button>
+      )}
 
       {!isEmployeeRole && (
         <section className={styles.kpiGrid} aria-label="Employee attendance summary">

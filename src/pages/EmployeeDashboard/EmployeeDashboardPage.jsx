@@ -5,6 +5,7 @@ import {
   BriefcaseBusiness,
   CalendarCheck,
   CalendarDays,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -17,6 +18,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useEmployeeMovements } from '../../hooks/useCollections.js'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useEmployeeTaskNotifications } from '../../hooks/useEmployeeTaskNotifications.js'
 import {
   createLeaveRequest,
@@ -43,9 +45,11 @@ import {
   resolveAttendanceCell,
   shiftMonthKey,
 } from '../../utils/attendanceStatus.js'
-import { formatDate, formatDuration, formatTime12h, minutesBetween, toISODate } from '../../utils/date.js'
+import { formatDate, formatDuration, formatTime12h, minutesBetween, timestampToISODate, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
+import heading from '../../styles/headingFilter.module.css'
+import phone from '../../styles/phoneList.module.css'
 import styles from './EmployeeDashboardPage.module.css'
 
 const DASHBOARD_ITEMS = [
@@ -56,8 +60,27 @@ const DASHBOARD_ITEMS = [
   { label: 'Tasks', icon: ListTodo, action: 'tasks' },
   { label: 'Reimbursements', icon: Receipt, action: 'reimbursement' },
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
+  { label: 'Task Calendar', icon: CalendarRange, action: 'task-calendar' },
 ]
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+const isAccepted = (request) => ['approved', 'accepted'].includes(request.status)
+
+function leaveStatus(request) {
+  if (isAccepted(request)) return { label: 'Approved', tone: 'success' }
+  const label = request.status.charAt(0).toUpperCase() + request.status.slice(1)
+  if (request.status === 'pending') return { label, tone: 'warning' }
+  return { label, tone: request.status === 'rejected' ? 'danger' : 'neutral' }
+}
+
+const canWithdrawLeave = (request, today) =>
+  request.status === 'pending' ||
+  (isAccepted(request) && Boolean(request.leaveDate && request.leaveDate > today))
+
+const leaveDates = (request) =>
+  request.endDate && request.endDate !== request.leaveDate
+    ? `${formatDate(request.leaveDate)} – ${formatDate(request.endDate)}`
+    : formatDate(request.leaveDate)
 
 function formatLeavePeriod(req) {
   const period = String(req?.leavePeriod || '').trim().toLowerCase()
@@ -286,6 +309,12 @@ function EmployeeDashboardPage() {
     })
   }, [sortedLeaveRequests, leaveTypeFilter, leaveStatusFilter])
 
+  // The open request is in the address, so the phone's Back button returns to the list.
+  const [openedLeaveId, setOpenedLeaveId] = useOpenedId('request')
+  const openedLeave = openedLeaveId
+    ? sortedLeaveRequests.find((r) => r.id === openedLeaveId) || null
+    : null
+
   const hasLeaveFilters = leaveTypeFilter !== 'all' || leaveStatusFilter !== 'all'
 
   const handleLeaveSave = async (data) => {
@@ -312,6 +341,10 @@ function EmployeeDashboardPage() {
       setWithdrawingId('')
     }
   }
+
+  const selectedBadge = selectedAttendance
+    ? statusMeta(selectedAttendance.status)
+    : selectedPill
 
   return (
     <div className={`${styles.page} ${showCalendar ? styles.attendancePage : ''}`}>
@@ -441,14 +474,14 @@ function EmployeeDashboardPage() {
                 <div className={styles.calSelectedDate}>
                   <strong>{formatDate(selectedDate, { weekday: 'long' })}</strong>
                   <span>{formatDate(selectedDate)}</span>
+                  {selectedBadge && (
+                    <Badge tone={selectedBadge.tone} className={styles.calSelectedBadge}>
+                      {selectedBadge.label}
+                    </Badge>
+                  )}
                 </div>
                 {selectedAttendance ? (
                   <div className={styles.calSelectedDetails}>
-                    {statusMeta(selectedAttendance.status) && (
-                      <Badge tone={statusMeta(selectedAttendance.status).tone}>
-                        {statusMeta(selectedAttendance.status).label}
-                      </Badge>
-                    )}
                     <span className={styles.calDetailItem}>
                       In: <strong>{formatTime12h(selectedAttendance.checkIn)}</strong>
                     </span>
@@ -461,7 +494,6 @@ function EmployeeDashboardPage() {
                   </div>
                 ) : selectedPill ? (
                   <div className={styles.calSelectedDetails}>
-                    <Badge tone={selectedPill.tone}>{selectedPill.label}</Badge>
                     <span className={styles.calSelectedEmpty}>
                       {selectedResolved.summaryStatus === 'absent'
                         ? 'No attendance, leave request, or permission recorded.'
@@ -482,8 +514,14 @@ function EmployeeDashboardPage() {
       ) : showLeaves ? (
         <>
           <TopbarActions>
-            <Button size="sm" icon={Plus} onClick={() => setApplyLeaveOpen(true)}>
-              Apply leave
+            <Button
+              size="sm"
+              icon={Plus}
+              onClick={() => setApplyLeaveOpen(true)}
+              aria-label="Apply leave"
+              data-mobile-icon=""
+            >
+              <span>Apply leave</span>
             </Button>
           </TopbarActions>
 
@@ -526,7 +564,7 @@ function EmployeeDashboardPage() {
               </div>
             ) : (
               <div className={styles.leaveTableWrap}>
-                <table className={styles.leaveTable}>
+                <table className={`${styles.leaveTable} ${phone.headOnly}`}>
                   <thead>
                     <tr>
                       <th className={styles.filterTh}>
@@ -536,7 +574,7 @@ function EmployeeDashboardPage() {
                           onChange={(e) => setLeaveTypeFilter(e.target.value)}
                           options={leaveTypeOptions}
                           triggerLabel={leaveTypeFilter === 'all' ? 'Leave' : undefined}
-                          className={`${styles.thFilterSelect} ${leaveTypeFilter !== 'all' ? styles.thFilterActive : ''}`}
+                          className={`${heading.filter} ${leaveTypeFilter !== 'all' ? heading.neutral : ''}`}
                         />
                       </th>
                       <th>Dates</th>
@@ -548,7 +586,7 @@ function EmployeeDashboardPage() {
                           onChange={(e) => setLeaveStatusFilter(e.target.value)}
                           options={leaveStatusOptions}
                           triggerLabel={leaveStatusFilter === 'all' ? 'Status' : undefined}
-                          className={`${styles.thFilterSelect} ${leaveStatusFilter !== 'all' ? styles.thFilterActive : ''}`}
+                          className={`${heading.filter} ${heading[leaveStatusOptions.find((o) => o.value === leaveStatusFilter)?.tone] || ''}`}
                         />
                       </th>
                       <th className={styles.leaveActionsCol} />
@@ -567,25 +605,8 @@ function EmployeeDashboardPage() {
                       </tr>
                     ) : (
                       visibleLeaveRequests.map((request) => {
-                      const accepted = ['approved', 'accepted'].includes(request.status)
-                      const canWithdraw =
-                        request.status === 'pending' ||
-                        (accepted && Boolean(request.leaveDate && request.leaveDate > todayIso))
-                      const statusLabel = accepted
-                        ? 'Approved'
-                        : request.status.charAt(0).toUpperCase() + request.status.slice(1)
-                      const statusTone =
-                        request.status === 'pending'
-                          ? 'warning'
-                          : accepted
-                            ? 'success'
-                            : request.status === 'rejected'
-                              ? 'danger'
-                              : 'neutral'
-                      const dateLabel =
-                        request.endDate && request.endDate !== request.leaveDate
-                          ? `${formatDate(request.leaveDate)} – ${formatDate(request.endDate)}`
-                          : formatDate(request.leaveDate)
+                      const status = leaveStatus(request)
+                      const canWithdraw = canWithdrawLeave(request, todayIso)
 
                       return (
                         <tr key={request.id}>
@@ -600,7 +621,7 @@ function EmployeeDashboardPage() {
                           <td>
                             <span className={styles.leaveDateCell}>
                               <CalendarDays size={12} />
-                              <span>{dateLabel}</span>
+                              <span>{leaveDates(request)}</span>
                             </span>
                           </td>
                           <td>
@@ -613,7 +634,7 @@ function EmployeeDashboardPage() {
                             )}
                           </td>
                           <td>
-                            <Badge tone={statusTone}>{statusLabel}</Badge>
+                            <Badge tone={status.tone}>{status.label}</Badge>
                           </td>
                           <td className={styles.leaveActionsCol}>
                             {canWithdraw ? (
@@ -635,9 +656,97 @@ function EmployeeDashboardPage() {
                     )}
                   </tbody>
                 </table>
+
+                {/* Phones: a simple list; tapping a request opens its details. */}
+                <div className={phone.list}>
+                  {visibleLeaveRequests.length === 0 ? (
+                    <EmptyState
+                      icon={CalendarDays}
+                      title="No matching leave requests"
+                      description="Try clearing the filters."
+                    />
+                  ) : (
+                    visibleLeaveRequests.map((request) => {
+                      const status = leaveStatus(request)
+                      return (
+                        <button
+                          key={request.id}
+                          type="button"
+                          className={phone.row}
+                          onClick={() => setOpenedLeaveId(request.id)}
+                        >
+                          <span className={phone.main}>
+                            <span className={phone.name}>{request.leaveType}</span>
+                            <span className={phone.sub}>{leaveDates(request)}</span>
+                            <span className={phone.sub}>{formatLeavePeriod(request)}</span>
+                          </span>
+                          <Badge tone={status.tone}>{status.label}</Badge>
+                          <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
               </div>
             )}
           </section>
+
+          <Modal
+            open={Boolean(openedLeave)}
+            onClose={() => setOpenedLeaveId('')}
+            title="Leave details"
+            width={420}
+            mobilePage
+            footer={
+              openedLeave && canWithdrawLeave(openedLeave, todayIso) ? (
+                <div className={phone.footer}>
+                  <button
+                    type="button"
+                    className={`${phone.button} ${phone.danger}`}
+                    disabled={withdrawingId === openedLeave.id}
+                    onClick={() => {
+                      setOpenedLeaveId('')
+                      setConfirmWithdraw(openedLeave)
+                    }}
+                  >
+                    {withdrawingId === openedLeave.id ? 'Withdrawing…' : 'Withdraw request'}
+                  </button>
+                </div>
+              ) : null
+            }
+          >
+            {openedLeave && (
+              <div className={phone.body}>
+                <div className={`${phone.card} ${phone.top}`}>
+                  <div className={phone.main}>
+                    <h3 className={phone.title}>{openedLeave.leaveType}</h3>
+                    <span className={phone.sub}>{formatLeavePeriod(openedLeave)}</span>
+                  </div>
+                  <Badge tone={leaveStatus(openedLeave).tone}>
+                    {leaveStatus(openedLeave).label}
+                  </Badge>
+                </div>
+                <dl className={`${phone.card} ${phone.facts}`}>
+                  <div>
+                    <dt>Dates</dt>
+                    <dd>{leaveDates(openedLeave)}</dd>
+                  </div>
+                  {openedLeave.createdAt > 0 && (
+                    <div>
+                      <dt>Requested on</dt>
+                      <dd>{formatDate(timestampToISODate(openedLeave.createdAt))}</dd>
+                    </div>
+                  )}
+                </dl>
+                {openedLeave.reason && (
+                  <div className={`${phone.card} ${phone.note}`}>
+                    <span>Reason</span>
+                    <p>{openedLeave.reason}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </Modal>
 
           <Modal
             open={applyLeaveOpen}
@@ -687,7 +796,7 @@ function EmployeeDashboardPage() {
                           className={styles.taskNoticeItem}
                           onClick={() => {
                             markTaskSeen(task.id)
-                            navigate('/employee-dashboard/tasks/list')
+                            navigate(`/employee-dashboard/tasks/list?task=${task.id}`)
                           }}
                         >
                           <span className={styles.taskNoticeDot} aria-hidden="true" />
@@ -738,7 +847,9 @@ function EmployeeDashboardPage() {
                               ? () => navigate('/employee-dashboard/tasks/list')
                               : action === 'reimbursement'
                                 ? () => navigate('/employee-dashboard/reimbursement')
-                                : showUnderProgress
+                                : action === 'task-calendar'
+                                  ? () => navigate('/employee-dashboard/tasks')
+                                  : showUnderProgress
                   }
                 >
                   {action === 'tasks' && unreadCount > 0 && (

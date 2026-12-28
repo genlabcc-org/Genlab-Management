@@ -122,6 +122,11 @@ async function resolveUserProfile(db, user) {
   }
 }
 
+/** An admin without a permission list has full access, as in the app. */
+const adminCanOpen = (profile, pageId) =>
+  profile?.role === 'admin' &&
+  (!Array.isArray(profile.permissions) || profile.permissions.includes(pageId))
+
 /** Devices of people who are admins right now and can open the page the alert is about. */
 async function adminDevices(db, pageId) {
   // The role saved with a device can be out of date, so roles come from the users table.
@@ -133,11 +138,7 @@ async function adminDevices(db, pageId) {
   if (usersError) throw new FinanceError('Could not check who should be notified.', 502)
   const allowed = new Set(
     (users || [])
-      .filter(({ data }) => {
-        if (data?.role !== 'admin') return false
-        // No list means full access, as in the app.
-        return !Array.isArray(data.permissions) || data.permissions.includes(pageId)
-      })
+      .filter(({ data }) => adminCanOpen(data, pageId))
       .map((row) => row.id),
   )
   return rows.filter((row) => row.token && allowed.has(row.user_id))
@@ -285,6 +286,41 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
       body: `${employeeName} applied for ${leaveType} · ${dateLabel}${periodNote}`,
       url: requestId ? `/leaves?request=${requestId}` : '/leaves',
       tag: `leave-${requestId || body.leaveDate || Date.now()}`,
+    })
+  }
+
+  if (action === 'notify-leave-decided') {
+    if (!creds.configured) return { ok: true, sent: 0, skipped: 'fcm-not-configured' }
+    const id = String(body.requestId || '')
+    check(/^[\w-]{1,64}$/.test(id), 'Invalid leave request.')
+    const actor = await db.from('users').select('id,data').eq('id', user.localId)
+    check(adminCanOpen(actor.data?.[0]?.data, 'people-leaves'), 'Access denied.', 403)
+
+    // The text comes from the saved request, so it always matches the real decision.
+    const { data, error } = await db.from('leave_requests').select('*').eq('id', id)
+    if (error) throw new FinanceError('Could not load the leave request.', 502)
+    const request = data?.[0]
+    const decision = { approved: 'approved', accepted: 'approved', rejected: 'rejected' }[
+      String(request?.status || '').toLowerCase()
+    ]
+    check(request?.employee_id && decision, 'This leave request has no decision yet.', 409)
+
+    const accounts = await db.from('users').select('id').eq('data->>employeeId', request.employee_id)
+    if (accounts.error) throw new FinanceError('Could not find the employee account.', 502)
+    const userIds = (accounts.data || []).map((row) => row.id)
+    if (userIds.length === 0) return { ok: true, sent: 0 }
+    const devices = await db.from(PUSH_TABLE).select('token,user_id').in('user_id', userIds)
+    if (devices.error || !devices.data?.length) return { ok: true, sent: 0 }
+
+    const halfDay = String(request.leave_period || '').startsWith('partial') ? ' (Half day)' : ''
+    return sendToDevices(db, creds, devices.data, {
+      title: decision === 'approved' ? 'Leave approved' : 'Leave rejected',
+      body: `Your ${request.leave_type || 'leave'} for ${formatLeaveDateLabel(
+        request.leave_date,
+        request.end_date,
+      )}${halfDay} was ${decision}.`,
+      url: `/employee-dashboard/leaves?request=${id}`,
+      tag: `leave-decision-${id}`,
     })
   }
 

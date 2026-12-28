@@ -218,3 +218,13 @@ export function notifyAdminsMovementLogged(movementId) {
     },
   )
 }
+
+/** Fire-and-forget push notification to the employee when their leave is approved or rejected. */
+export function notifyEmployeeLeaveDecided(requestId) {
+  return authenticatedPost('/api/push', { action: 'notify-leave-decided', requestId }).catch(
+    (err) => {
+      console.warn('[push] Could not send leave decision:', err?.message || err)
+      return null
+    },
+  )
+}

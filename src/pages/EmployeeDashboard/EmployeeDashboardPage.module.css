@@ -186,44 +186,6 @@
   padding: 6px 5px;
 }
 
-.thFilterSelect {
-  width: auto;
-  max-width: 100%;
-  display: inline-block;
-}
-
-.thFilterSelect > button {
-  height: 28px;
-  padding: 0 7px;
-  gap: 5px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-size: 11px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-subtle);
-  box-shadow: none;
-}
-
-.thFilterSelect > button:hover,
-.thFilterSelect > button:focus,
-.thFilterSelect > button:focus-visible {
-  background: var(--color-surface-alt);
-  color: var(--color-ink);
-  box-shadow: none;
-}
-
-.thFilterSelect > button > svg {
-  width: 13px;
-  height: 13px;
-}
-
-.thFilterActive > button {
-  background: var(--color-surface-alt);
-  color: var(--color-ink);
-}
-
 .leaveTable td.emptyCell {
   padding: var(--space-8) var(--space-4);
   border-bottom: none;
@@ -1007,7 +969,7 @@
   color: var(--color-ink);
 }
 
-.calSelectedDate span {
+.calSelectedDate > span:not(.calSelectedBadge) {
   color: var(--color-text-muted);
 }
 
@@ -1066,5 +1028,123 @@
   .monthStat:nth-child(-n + 2),
   .monthStat:nth-child(n + 6) {
     grid-column: span 3;
+  }
+}
+
+@media (max-width: 720px) {
+  /* Home: compact tiles, two in a row, with the name beside the icon. */
+  .tileGrid {
+    gap: 10px;
+  }
+
+  .tile {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 64px;
+    padding: 10px;
+    font-size: 12px;
+    text-align: left;
+  }
+
+  .tile > span:last-child {
+    min-width: 0;
+    line-height: 1.25;
+  }
+
+  .tileIcon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .tileBadge {
+    top: 6px;
+    right: 6px;
+  }
+
+  .taskNotice {
+    padding: var(--space-4);
+  }
+
+  .taskNoticeItem {
+    min-height: 48px;
+  }
+
+  .taskNoticeText {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  /* Attendance: the month between its arrows. The totals above already explain the colours. */
+  .calCard {
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .calNav {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .calNavBtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .calMonthTitle {
+    font-size: var(--font-size-lg);
+  }
+
+  .calLegend {
+    display: none;
+  }
+
+  .calWeekdays,
+  .calGrid {
+    gap: 6px;
+  }
+
+  .calSelectedBar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  /* Two lines: the day with its status, then the times. */
+  .calSelectedDate,
+  .calSelectedDetails {
+    width: 100%;
+  }
+
+  .calSelectedBadge {
+    margin-left: auto;
+  }
+
+  .calSelectedDetails {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Leaves */
+  .leaveCard {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .leaveTableWrap {
+    overflow-x: visible;
+  }
+}
+
+/* Small phones: "Reimbursements" still fits beside its icon. */
+@media (max-width: 374px) {
+  .tile {
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .tileIcon {
+    width: 32px;
+    height: 32px;
   }
 }

@@ -34,6 +34,8 @@ const labels = {
   notes: 'Notes',
   fileName: 'Document',
 }
+const dateFields = ['date', 'dueDate', 'paidDate']
+
 function Facts({ row }) {
   const currencyFields = [
     'amount',
@@ -53,7 +55,13 @@ function Facts({ row }) {
         .map(([key, label]) => (
           <div key={key}>
             <dt>{label}</dt>
-            <dd>{currencyFields.includes(key) ? money(row[key], row.currency) : row[key]}</dd>
+            <dd>
+              {currencyFields.includes(key)
+                ? money(row[key], row.currency)
+                : dateFields.includes(key)
+                  ? formatDate(row[key])
+                  : row[key]}
+            </dd>
           </div>
         ))}
       {row.allocations?.map((a) => (
@@ -97,6 +105,7 @@ export default function RecordDetail({ request, record, onClose, onEdit, onSaved
   return (
     <Modal
       open
+      mobilePage
       title={record.number || record.party}
       subtitle={record.archived ? 'Archived' : modules[record.kind][0]}
       onClose={busy ? undefined : onClose}
@@ -122,7 +131,7 @@ export default function RecordDetail({ request, record, onClose, onEdit, onSaved
                 Archive
               </Button>
             )}
-            <Button variant="soft" onClick={onClose}>
+            <Button variant="soft" onClick={onClose} className={styles.closeBtn}>
               Close
             </Button>
             {editable && (

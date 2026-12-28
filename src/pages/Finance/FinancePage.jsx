@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Download, FileText, Paperclip, Plus, RotateCcw } from 'lucide-react'
+import { Archive, ChevronDown, ChevronRight, Download, FileText, Paperclip, Plus, RotateCcw } from 'lucide-react'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
+import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
 import ExpandableSearch from '../../components/common/ExpandableSearch/ExpandableSearch.jsx'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import { useFinance } from '../../context/FinanceContext.jsx'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { downloadCsv } from '../../utils/csv.js'
 import { formatDate, toISODate } from '../../utils/date.js'
 import RecordForm from './RecordForm.jsx'
 import RecordDetail from './RecordDetail.jsx'
 import { decimal, filtered, modules, money, summary } from './model.js'
+import heading from '../../styles/headingFilter.module.css'
+import phone from '../../styles/phoneList.module.css'
 import styles from './Finance.module.css'
 
 const initial = { query: '', from: '', to: '', currency: '', status: '', archived: false, kind: '' }
@@ -211,6 +215,31 @@ function exportRows(rows, kind) {
   )
 }
 
+function PhoneRow({ row, title, detail, onOpen }) {
+  const Row = onOpen ? 'button' : 'div'
+  return (
+    <Row {...(onOpen ? { type: 'button', onClick: onOpen } : {})} className={phone.row}>
+      <span className={phone.main}>
+        <span className={phone.name}>
+          {title} {row.fileName && <Paperclip size={12} />}
+        </span>
+        <span className={phone.sub}>
+          {[...detail, row.kind === 'payroll' ? row.date.slice(0, 7) : formatDate(row.date)]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </span>
+      <span className={styles.phoneAmount}>
+        {money(row.amount, row.currency)}
+        <Badge tone={row.overdue ? 'danger' : tones[row.status]} className={styles.phoneStatus}>
+          {row.overdue ? 'overdue' : row.status}
+        </Badge>
+      </span>
+      {onOpen && <ChevronRight size={16} aria-hidden="true" className={phone.chevron} />}
+    </Row>
+  )
+}
+
 function Register({ kind }) {
   const { cache, self, selectOrganization } = useFinance()
   const revision = useSyncExternalStore(cache.subscribe, cache.revision)
@@ -219,7 +248,9 @@ function Register({ kind }) {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState(initial)
-  const [dialog, setDialog] = useState(null)
+  const [form, setForm] = useState(null) // { record } while adding or editing
+  // The open record is in the address, so the phone's Back button returns to the list.
+  const [openedId, setOpenedId] = useOpenedId('record')
   const [toast, setToast] = useState('')
   const report = kind === 'report'
   const request = { kind, self, org: workspace?.org }
@@ -248,6 +279,23 @@ function Register({ kind }) {
     }
   }, [kind, cache, org, revision, selectOrganization])
 
+  // Employees have no Refresh button: their claims reload when they come back to the app. Not while
+  // a form is open, since choosing a file also leaves and returns to the page.
+  const formOpen = Boolean(form)
+  const loadedOrg = workspace?.org
+  useEffect(() => {
+    if (!self || formOpen || !loadedOrg) return undefined
+    const reload = () => {
+      if (document.visibilityState === 'visible') cache.invalidate(loadedOrg)
+    }
+    window.addEventListener('focus', reload)
+    document.addEventListener('visibilitychange', reload)
+    return () => {
+      window.removeEventListener('focus', reload)
+      document.removeEventListener('visibilitychange', reload)
+    }
+  }, [self, formOpen, loadedOrg, cache])
+
   function refresh() {
     setError('')
     setRefreshing(true)
@@ -261,7 +309,8 @@ function Register({ kind }) {
     setOrg(nextOrg)
   }
   function saved(message) {
-    setDialog(null)
+    setForm(null)
+    setOpenedId('')
     setToast(message)
     setFilters(initial)
     setWorkspace(null)
@@ -276,6 +325,7 @@ function Register({ kind }) {
   }
   const all = workspace?.rows || []
   const rows = filtered(all, filters)
+  const opened = openedId && !report ? all.find((r) => r.id === openedId) || null : null
   const choiceOptions = (key) =>
     [...new Set(all.map((r) => r[key]).filter(Boolean))]
       .sort()
@@ -296,6 +346,8 @@ function Register({ kind }) {
       filters.kind ||
       filters.currency,
   )
+  const archiveLabel = filters.archived ? 'Show active' : 'View archive'
+  const toggleArchive = () => setFilters({ ...initial, archived: !filters.archived })
   const colSpan = ['invoice', 'payment'].includes(kind) ? 6 : 5
 
   return (
@@ -311,24 +363,50 @@ function Register({ kind }) {
       </TopbarActions>
 
       <TopbarActions slot="actions">
-        <Button
-          size="sm"
-          icon={Download}
-          variant="soft"
-          disabled={!rows.length}
-          onClick={() => exportRows(rows, kind)}
-        >
-          Export CSV
-        </Button>
+        {!self && (
+          <Button
+            size="sm"
+            icon={Download}
+            variant="soft"
+            disabled={!rows.length}
+            onClick={() => exportRows(rows, kind)}
+            className={styles.barBtn}
+          >
+            Export CSV
+          </Button>
+        )}
         {!report && (
           <Button
             size="sm"
             icon={Plus}
             disabled={!workspace}
-            onClick={() => setDialog({ edit: true })}
+            onClick={() => setForm({})}
+            aria-label={`Add ${modules[kind][1]}`}
+            data-mobile-icon=""
           >
-            Add {modules[kind][1]}
+            <span>Add {modules[kind][1]}</span>
           </Button>
+        )}
+        {!self && (
+          <OverflowMenu
+            items={[
+              {
+                label: 'Export CSV',
+                icon: Download,
+                onClick: () => exportRows(rows, kind),
+                disabled: !rows.length,
+              },
+              ...(report
+                ? []
+                : [{ label: archiveLabel, icon: Archive, onClick: toggleArchive, disabled: !workspace }]),
+              {
+                label: refreshing ? 'Refreshing…' : 'Refresh',
+                icon: RotateCcw,
+                onClick: refresh,
+                disabled: refreshing,
+              },
+            ]}
+          />
         )}
       </TopbarActions>
       {error && (
@@ -342,45 +420,47 @@ function Register({ kind }) {
       {!workspace && !error && <DataStatus loading label="Loading finance records" />}
       {workspace && (
         <>
-          <div className={styles.scope}>
-            <div className={styles.orgTabs} role="tablist" aria-label="Organization">
-              {(workspace.organizations || []).map((o) => {
-                const active = workspace.org === o.id
-                return (
+          {!self && (
+            <div className={styles.scope}>
+              <div className={styles.orgTabs} role="tablist" aria-label="Organization">
+                {(workspace.organizations || []).map((o) => {
+                  const active = workspace.org === o.id
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      disabled={refreshing}
+                      onClick={() => !active && switchOrganization(o.id)}
+                      className={`${styles.orgTab} ${active ? styles.orgTabActive : ''}`}
+                    >
+                      {o.name}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className={`${styles.line} ${styles.scopeActions}`}>
+                {!report && (
                   <button
-                    key={o.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    disabled={refreshing}
-                    onClick={() => !active && switchOrganization(o.id)}
-                    className={`${styles.orgTab} ${active ? styles.orgTabActive : ''}`}
+                    className={styles.toggle}
+                    onClick={toggleArchive}
                   >
-                    {o.name}
+                    {archiveLabel}
                   </button>
-                )
-              })}
-            </div>
-            <div className={styles.line}>
-              {!report && (
-                <button
-                  className={styles.toggle}
-                  onClick={() => setFilters({ ...initial, archived: !filters.archived })}
+                )}
+                <Button
+                  variant="surface"
+                  size="sm"
+                  icon={RotateCcw}
+                  onClick={refresh}
+                  disabled={refreshing}
                 >
-                  {filters.archived ? 'Show active' : 'View archive'}
-                </button>
-              )}
-              <Button
-                variant="surface"
-                size="sm"
-                icon={RotateCcw}
-                onClick={refresh}
-                disabled={refreshing}
-              >
-                {refreshing ? 'Refreshing…' : 'Refresh'}
-              </Button>
+                  {refreshing ? 'Refreshing…' : 'Refresh'}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
           {!filters.archived && <Totals rows={rows} kind={kind} payroll={workspace.payroll} />}
           <section className={styles.panel}>
             {(filters.archived || hasFilters) && (
@@ -403,7 +483,7 @@ function Register({ kind }) {
             )}
             {all.length ? (
               <div className={styles.scroll}>
-                <table className={`${styles.table} mobile-cards`}>
+                <table className={`${styles.table} ${phone.headOnly}`}>
                   <thead>
                     <tr>
                       <th className={report ? styles.filterTh : undefined}>
@@ -413,7 +493,7 @@ function Register({ kind }) {
                             name="kind"
                             options={kindOptions}
                             triggerLabel={filters.kind === '' ? 'Type / name' : undefined}
-                            className={`${styles.thFilterSelect} ${filters.kind ? styles.thFilterActive : ''}`}
+                            className={`${heading.filter} ${styles.headSelect} ${filters.kind ? heading.neutral : ''}`}
                             {...bind('kind')}
                           />
                         ) : kind === 'invoice' ? (
@@ -439,7 +519,7 @@ function Register({ kind }) {
                           name="status"
                           options={statusOptions}
                           triggerLabel={filters.status === '' ? 'Status' : undefined}
-                          className={`${styles.thFilterSelect} ${filters.status ? styles.thFilterActive : ''}`}
+                          className={`${heading.filter} ${styles.headSelect} ${filters.status ? heading[tones[filters.status]] || heading.neutral : ''}`}
                           {...bind('status')}
                         />
                       </th>
@@ -458,7 +538,7 @@ function Register({ kind }) {
                                   : 'Amount'
                                 : undefined
                             }
-                            className={`${styles.thFilterSelect} ${filters.currency ? styles.thFilterActive : ''}`}
+                            className={`${heading.filter} ${styles.headSelect} ${filters.currency ? heading.neutral : ''}`}
                             {...bind('currency')}
                           />
                         ) : kind === 'payroll' ? (
@@ -478,7 +558,7 @@ function Register({ kind }) {
                     {rows.length ? (
                       rows.map((r) => {
                         const name = r.number || r.party
-                        const open = () => setDialog({ record: r })
+                        const open = () => setOpenedId(r.id)
                         return (
                           <tr
                             key={r.kind + r.id}
@@ -507,10 +587,10 @@ function Register({ kind }) {
                                 </>
                               )}
                             </td>
-                            <td data-label={kind === 'payroll' ? 'Month' : 'Date'}>
+                            <td>
                               {r.kind === 'payroll' ? r.date.slice(0, 7) : formatDate(r.date)}
                             </td>
-                            <td data-label={kind === 'invoice' ? 'Due date' : 'Details'}>
+                            <td>
                               {kind === 'invoice'
                                 ? formatDate(r.dueDate)
                                 : r.category ||
@@ -521,13 +601,13 @@ function Register({ kind }) {
                                   (r.paidDate && 'Paid ' + formatDate(r.paidDate)) ||
                                   '—'}
                             </td>
-                            <td data-label="Status">
+                            <td>
                               <Badge tone={tones[r.status]}>{r.status}</Badge>{' '}
                               {r.overdue && <Badge tone="danger">overdue</Badge>}
                             </td>
-                            <td data-label={kind === 'payroll' ? 'Net pay' : 'Amount'} className={styles.num}>{money(r.amount, r.currency)}</td>
+                            <td className={styles.num}>{money(r.amount, r.currency)}</td>
                             {['invoice', 'payment'].includes(kind) && (
-                              <td data-label={kind === 'invoice' ? 'Outstanding' : 'Credit'} className={styles.num}>
+                              <td className={styles.num}>
                                 {money(r.balance ?? r.credit, r.currency)}
                               </td>
                             )}
@@ -547,6 +627,31 @@ function Register({ kind }) {
                     )}
                   </tbody>
                 </table>
+
+                {/* Phones: a simple list; tapping a record opens its details. */}
+                <div className={phone.list}>
+                  {rows.length === 0 && (
+                    <EmptyState
+                      icon={FileText}
+                      title="No matching records"
+                      description="Try clearing your search or the filters."
+                    />
+                  )}
+                  {rows.map((r) => (
+                    <PhoneRow
+                      key={r.kind + r.id}
+                      row={r}
+                      // Employees only see their own claims, so the claim is more useful than the name.
+                      title={self ? r.description || r.category || r.party : r.number || r.party}
+                      detail={
+                        report
+                          ? [modules[r.kind][0], r.number && r.party]
+                          : [self ? r.category : r.number ? r.party : r.category || r.source]
+                      }
+                      onOpen={report ? undefined : () => setOpenedId(r.id)}
+                    />
+                  ))}
+                </div>
               </div>
             ) : (
               <EmptyState
@@ -558,21 +663,24 @@ function Register({ kind }) {
               />
             )}
           </section>
-          {dialog?.edit && (
+          {form && (
             <RecordForm
               request={request}
               workspace={workspace}
-              record={dialog.record}
-              onClose={() => setDialog(null)}
+              record={form.record}
+              onClose={() => setForm(null)}
               onSaved={saved}
             />
           )}
-          {dialog && !dialog.edit && (
+          {opened && !form && (
             <RecordDetail
               request={request}
-              record={dialog.record}
-              onClose={() => setDialog(null)}
-              onEdit={() => setDialog({ ...dialog, edit: true })}
+              record={opened}
+              onClose={() => setOpenedId('')}
+              onEdit={() => {
+                setForm({ record: opened })
+                setOpenedId('')
+              }}
               onSaved={saved}
             />
           )}

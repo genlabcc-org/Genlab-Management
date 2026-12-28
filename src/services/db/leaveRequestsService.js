@@ -1,6 +1,6 @@
 import { supabase } from '../supabase.js'
 import { auth } from '../firebase.js'
-import { notifyAdminsLeaveSubmitted } from '../pushNotifications.js'
+import { notifyAdminsLeaveSubmitted, notifyEmployeeLeaveDecided } from '../pushNotifications.js'
 import { TABLES, assertOk, notifyTable, subscribeTable } from './supabaseDb.js'
 
 export function normalizeLeaveRequest(row) {
@@ -80,13 +80,10 @@ export async function createLeaveRequest(values, employeeId, employeeName = '') 
 }
 
 export async function updateLeaveRequestStatus(id, status) {
-  assertOk(
-    await supabase
-      .from(TABLES.leaveRequests)
-      .update({ status: String(status || 'pending').toLowerCase() })
-      .eq('id', id),
-  )
+  const nextStatus = String(status || 'pending').toLowerCase()
+  assertOk(await supabase.from(TABLES.leaveRequests).update({ status: nextStatus }).eq('id', id))
   notifyTable(TABLES.leaveRequests)
+  if (nextStatus === 'approved' || nextStatus === 'rejected') notifyEmployeeLeaveDecided(id)
 }
 
 export async function withdrawMyLeaveRequest(id) {

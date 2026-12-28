@@ -276,6 +276,37 @@
     justify-content: flex-start;
   }
 
+  .form {
+    gap: var(--space-4);
+  }
+
+  /* The three choices share one line. */
+  .radioList {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .radioOption {
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 var(--space-1);
+  }
+
+  .footer {
+    flex-wrap: wrap;
+  }
+
+  .footer > button {
+    flex: 1;
+    height: 44px;
+  }
+
+  .footer > p {
+    flex-basis: 100%;
+  }
+
   .tooltip {
     left: 0;
     transform: none;

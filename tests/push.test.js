@@ -78,21 +78,34 @@ const ADMINS = [
   { id: 'admin-3', data: { role: 'admin', permissions: ['finance-invoicing'] } },
   { id: 'former-admin', data: { role: 'employee' } },
 ]
-const DEVICES = ADMINS.map(({ id }) => ({ token: `${id}-token-0000000000000000`, user_id: id }))
+const DEVICES = [...ADMINS, { id: 'emp-uid' }, { id: 'other-uid' }].map(({ id }) => ({
+  token: `${id}-token-0000000000000000`,
+  user_id: id,
+}))
 
 /** A database with the devices above; `attendance` holds the saved movements. */
-function alertDb({ attendance = [], deleted = [] } = {}) {
+function alertDb({ attendance = [], leaves = [], deleted = [] } = {}) {
   const tables = {
-    users: [...ADMINS, { id: 'emp-uid', data: { role: 'employee', name: 'Kaviya' } }],
+    users: [
+      ...ADMINS,
+      { id: 'emp-uid', data: { role: 'employee', name: 'Kaviya', employeeId: 'e1' } },
+      { id: 'other-uid', data: { role: 'employee', employeeId: 'e2' } },
+    ],
     push_tokens: DEVICES,
     attendance,
+    leave_requests: leaves,
   }
   return {
     from: (table) => ({
       select: () => ({
         data: tables[table],
         error: null,
-        eq: (col, value) => ({ data: tables[table].filter((r) => r[col] === value), error: null }),
+        eq: (col, value) => ({
+          data: tables[table].filter(
+            (r) => (col === 'data->>employeeId' ? r.data.employeeId : r[col]) === value,
+          ),
+          error: null,
+        }),
         in: (col, list) => ({ data: tables[table].filter((r) => list.includes(r[col])), error: null }),
       }),
       delete: () => ({
@@ -201,5 +214,44 @@ test("nobody can announce someone else's, a missing or an old movement", async (
   await assert.rejects(announce([movement()], KAVIYA, { movementId: 'x' }), /Invalid/)
   const old = await announce([movement({ createdAt: Date.now() - 3600_000 })])
   assert.equal(old.skipped, 'old-entry')
+  assert.equal(sent.length, 0)
+})
+
+const leave = (data) => ({
+  id: 'req-1',
+  employee_id: 'e1',
+  leave_type: 'Casual Leave',
+  leave_period: 'multiple',
+  leave_date: '2026-12-30',
+  end_date: '2027-01-01',
+  status: 'approved',
+  ...data,
+})
+const decide = (leaves, uid = 'admin-1') =>
+  pushRequest(
+    alertDb({ leaves }),
+    { localId: uid, email: 'someone@genlab.in' },
+    { action: 'notify-leave-decided', requestId: 'req-1' },
+    false,
+    testEnv,
+  )
+
+test('an approved or rejected leave alerts only that employee', async (t) => {
+  const sent = mockFcm(t)
+  await decide([leave()])
+  await decide([leave({ status: 'rejected', end_date: null, leave_period: 'partial (first-half)' })])
+  assert.deepEqual(sent.map((m) => m.token), Array(2).fill('emp-uid-token-0000000000000000'))
+  assert.equal(sent[0].notification.title, 'Leave approved')
+  assert.equal(sent[0].notification.body, 'Your Casual Leave for 30 Dec – 1 Jan was approved.')
+  assert.equal(sent[0].data.url, '/employee-dashboard/leaves?request=req-1')
+  assert.equal(sent[1].notification.body, 'Your Casual Leave for 30 Dec (Half day) was rejected.')
+})
+
+test('a leave decision needs an admin with leave access and a real decision', async (t) => {
+  const sent = mockFcm(t)
+  await assert.rejects(decide([leave()], 'emp-uid'), /Access denied/)
+  await assert.rejects(decide([leave()], 'admin-3'), /Access denied/)
+  await assert.rejects(decide([leave({ status: 'pending' })]), /no decision/)
+  await assert.rejects(decide([]), /no decision/)
   assert.equal(sent.length, 0)
 })
