@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import process from 'node:process'
 import test from 'node:test'
 import { ensureDatabaseRole } from '../server/databaseRole.js'
-import { savePunches } from '../server/hikvisionCloudSync.js'
+import { savePunches, writePunchToSupabase } from '../server/hikvisionCloudSync.js'
 
 const { privateKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -51,4 +51,17 @@ test('saving a scan uses the private key and re-merges when the record changed m
   assert.equal(day.changed, false)
   assert.equal(day.data.checkOut, '17:00')
   assert.deepEqual([...keys], ['private'])
+})
+
+test('scans the terminal stored long ago are accepted without touching the database', async (t) => {
+  const calls = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
+  const day = (age) => new Date(Date.now() - age * 86_400_000).toISOString().slice(0, 10)
+  const scan = (age) => writePunchToSupabase({ employeeNo: '7', date: day(age), time: '09:00' })
+
+  assert.equal((await scan(180)).skipped, true)
+  assert.equal((await scan(9)).skipped, true)
+  assert.equal(calls.mock.callCount(), 0)
+  await scan(0)
+  await scan(5)
+  assert.equal(calls.mock.callCount(), 2)
 })

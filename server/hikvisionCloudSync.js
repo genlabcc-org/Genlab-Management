@@ -127,9 +127,18 @@ export async function savePunches(punches, savedBy) {
   return days
 }
 
-/** Saves one scan sent by the terminal's webhook. */
+/** When first connected, the terminal also sends every scan it has stored, some months old. */
+const MAX_SCAN_AGE_DAYS = 7
+
+function isOldScan(date) {
+  const oldest = new Date(Date.now() - MAX_SCAN_AGE_DAYS * 86_400_000)
+  return date < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(oldest)
+}
+
+/** Saves one scan sent by the terminal's webhook. Old stored scans are accepted but not saved. */
 export async function writePunchToSupabase(punch) {
   if (!punch || !punch.date || !punch.time) return failure('Invalid punch payload', false)
+  if (isOldScan(punch.date)) return { syncedToSupabase: true, skipped: true }
   try {
     const [day] = await savePunches([punch], 'hikvision-webhook')
     if (!day) return failure('No matching employee found in Supabase', false)
