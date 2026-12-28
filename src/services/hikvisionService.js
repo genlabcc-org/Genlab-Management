@@ -1,32 +1,27 @@
 import { matchPunchToEmployee, personIdOf } from '../utils/personIdentity.js'
+import { auth } from './firebase.js'
+
 const DEVICE_CONFIG_KEY = 'genlab.hikvision.config'
 
-export const DEFAULT_DEVICE_CONFIG = {
-  connectionMode: 'hik-cloud', // 'hik-cloud' | 'lan'
-  cloudApiDomain: 'https://iind.hikcentralconnect.com',
-  ip: '192.168.29.204',
-  port: '80',
-  protocol: 'http',
-  username: 'admin',
-  password: '',
-  bridgeUrl: '',
+/** Days of scans an admin's browser syncs when the app is opened or refreshed. */
+export const RECENT_SYNC_DAYS = 14
+
+const DEFAULT_DEVICE_CONFIG = {
   cloudDomain: '',
   webhookToken: '',
-  autoSync: true,
   deviceInfo: null,
   lastSyncAt: null,
 }
 
-/** In Hik-Connect Cloud mode, credentials live on the server (.env) so no LAN IP/password is needed in browser. */
-export function isDeviceConfigured(config) {
-  if (!config || config.connectionMode !== 'lan') return true
-  return Boolean(config.ip && config.password)
-}
-
 export function loadDeviceConfig() {
   try {
-    const raw = localStorage.getItem(DEVICE_CONFIG_KEY)
-    return raw ? { ...DEFAULT_DEVICE_CONFIG, ...JSON.parse(raw) } : DEFAULT_DEVICE_CONFIG
+    const saved = JSON.parse(localStorage.getItem(DEVICE_CONFIG_KEY) || '{}')
+    const config = Object.fromEntries(
+      Object.entries(DEFAULT_DEVICE_CONFIG).map(([key, fallback]) => [key, saved[key] ?? fallback]),
+    )
+    // Older versions kept the terminal's IP and password in the browser: remove them.
+    if (Object.keys(saved).some((key) => !(key in config))) saveDeviceConfig(config)
+    return config
   } catch {
     return DEFAULT_DEVICE_CONFIG
   }
@@ -59,61 +54,35 @@ function getLocalTzOffset() {
   return `${sign}${h}:${m}`
 }
 
-function apiUrl(config, endpoint) {
-  const base = (config?.bridgeUrl || '').trim().replace(/\/+$/, '')
-  return `${base}/api/hikvision/${endpoint}`
+/** The device API only answers signed-in accounts. */
+async function authHeaders() {
+  const token = await auth.currentUser?.getIdToken()
+  if (!token) throw new Error('Your session has expired. Please sign in again.')
+  return { Authorization: `Bearer ${token}` }
 }
 
-/**
- * In Hik-Connect Cloud mode (default), `/api/hikvision/*` talks directly to
- * https://iind.hikcentralconnect.com from both dev and deployed cloud servers.
- * In LAN mode, it requires the local office bridge.
- */
-export function isBridgeAvailable(config) {
-  if (!config || config.connectionMode !== 'lan') return true
-  if ((config?.bridgeUrl || '').trim()) return true
-  if (import.meta.env.DEV) return true
-  return typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
-}
-
-/** True when this browser can talk to the device / Hik-Connect Cloud right now. */
-export function canReachDevice(config) {
-  if (!config || config.connectionMode !== 'lan') return true
-  return Boolean(isBridgeAvailable(config) && config?.ip && config?.password)
-}
-
-async function postBridge(config, endpoint, payload) {
-  if (!isBridgeAvailable(config)) {
-    throw new Error('The device can only be reached directly from the office network.')
-  }
+async function callDevice(action, payload = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) }
   let response
   try {
-    response = await fetch(apiUrl(config, endpoint), {
+    response = await fetch(`/api/hikvision/${action}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     })
   } catch {
-    throw new Error(
-      'Could not reach the local Hikvision ISAPI bridge. Make sure `npm run dev` or `npm run bridge` is running.',
-    )
+    throw new Error('Could not reach the server. Check your internet connection and try again.')
   }
 
   const data = await response.json().catch(() => ({}))
   if (!response.ok || !data.ok) {
-    throw new Error(data.error || `Bridge error (HTTP ${response.status})`)
+    throw new Error(data.error || `The attendance device request failed (HTTP ${response.status}).`)
   }
   return data
 }
 
-export async function testHikvisionConnection(config) {
-  const data = await postBridge(config, 'ping', { config })
-  return data.deviceInfo
-}
-
-export async function pullHikvisionAttendance(config, { startDate, endDate, allHistory = false } = {}) {
-  const data = await postBridge(config, 'events', {
-    config,
+export async function pullHikvisionAttendance({ startDate, endDate, allHistory = false } = {}) {
+  const data = await callDevice('events', {
     startDate,
     endDate: endDate || startDate,
     tzOffset: getLocalTzOffset(),
@@ -122,21 +91,10 @@ export async function pullHikvisionAttendance(config, { startDate, endDate, allH
   return data.punches || []
 }
 
-/** Full device history for ONE employee (matched by their terminal Person ID or name). */
-export async function pullEmployeeHistoryFromHikvision(config, employee) {
-  const data = await postBridge(config, 'events', {
-    config,
-    allHistory: true,
-    tzOffset: getLocalTzOffset(),
-    employeeNo: getEmployeePersonId(employee),
-    name: employee.name,
-  })
-  return data.punches || []
-}
-
-export async function pullAllHikvisionData(config) {
-  const data = await postBridge(config, 'full-dump', {
-    config,
+/** Device people and scans: from `startDate`, or the full available history without it. */
+export async function pullAllHikvisionData({ startDate } = {}) {
+  const data = await callDevice('full-dump', {
+    startDate,
     tzOffset: getLocalTzOffset(),
   })
   return {
@@ -147,8 +105,8 @@ export async function pullAllHikvisionData(config) {
   }
 }
 
-export async function listHikvisionUsers(config) {
-  const data = await postBridge(config, 'users', { config })
+export async function listHikvisionUsers() {
+  const data = await callDevice('users')
   return data.users || []
 }
 
@@ -163,7 +121,7 @@ function requirePersonId(employee) {
  * `expectedName` is the name last synced, so the device can tell a rename from a
  * different person. Pass { force: true } only after a user confirmed an overwrite.
  */
-export async function pushEmployeesToHikvision(config, employees, { force = false } = {}) {
+export async function pushEmployeesToHikvision(employees, { force = false } = {}) {
   const payload = employees
     .filter((emp) => getEmployeePersonId(emp))
     .map((emp) => ({
@@ -177,7 +135,7 @@ export async function pushEmployeesToHikvision(config, employees, { force = fals
       password: emp.devicePin || '',
     }))
   if (!payload.length) return []
-  const data = await postBridge(config, 'push-users', { config, employees: payload })
+  const data = await callDevice('push-users', { employees: payload })
   return data.results || []
 }
 
@@ -192,9 +150,9 @@ export class DeviceConflictError extends Error {
 }
 
 /** Registers or updates one employee; returns { employeeNo, faceUploaded, deviceName }. */
-export async function pushSingleEmployeeToHikvision(config, employee, { faceBase64, force = false } = {}) {
+export async function pushSingleEmployeeToHikvision(employee, { faceBase64, force = false } = {}) {
   const employeeNo = requirePersonId(employee)
-  const [userResult] = await pushEmployeesToHikvision(config, [employee], { force })
+  const [userResult] = await pushEmployeesToHikvision([employee], { force })
   if (!userResult?.ok) {
     if (userResult?.conflict) throw new DeviceConflictError(userResult)
     throw new Error(userResult?.error || `The device did not accept ${employee.name} (#${employeeNo}).`)
@@ -202,7 +160,7 @@ export async function pushSingleEmployeeToHikvision(config, employee, { faceBase
 
   let faceUploaded = false
   if (faceBase64) {
-    await postBridge(config, 'upload-face', { config, employeeNo, faceBase64 })
+    await callDevice('upload-face', { employeeNo, faceBase64 })
     faceUploaded = true
   }
   // accessLevelError (cloud mode): saved in Hik-Connect, but it could not be put in the access
@@ -210,74 +168,27 @@ export async function pushSingleEmployeeToHikvision(config, employee, { faceBase
   return { employeeNo, faceUploaded, deviceName: userResult.name, accessLevelError: userResult.accessLevelError || '' }
 }
 
-/** Sends a face photo for an employee already on the device. Never renames anyone. */
-export async function uploadEmployeeFaceToHikvision(config, employee, faceBase64) {
-  const employeeNo = requirePersonId(employee)
-  await postBridge(config, 'upload-face', { config, employeeNo, faceBase64 })
-  return { employeeNo }
-}
-
-export async function captureFaceFromHikvisionTerminal(config) {
-  const data = await postBridge(config, 'capture-face', { config })
-  return data.result?.faceBase64 || ''
-}
-
 /** Removes the person with this employee's exact Person ID from the device. */
-export async function deleteEmployeeFromHikvision(config, employee) {
+export async function deleteEmployeeFromHikvision(employee) {
   const employeeNo = getEmployeePersonId(employee)
   if (!employeeNo) return { result: { skipped: true, reason: 'Not linked to the device.' } }
-  return postBridge(config, 'delete-user', { config, employeeNo })
+  return callDevice('delete-user', { employeeNo })
 }
 
-export async function pollWebhookPunches(config) {
-  if (!isBridgeAvailable(config)) return []
-  try {
-    const res = await fetch(apiUrl(config, 'webhook-events'))
-    if (!res.ok) return []
-    const data = await res.json()
-    return data.punches || []
-  } catch {
-    return []
-  }
-}
-
-export async function pollLatestDevicePunches(config) {
-  if (!isDeviceConfigured(config)) {
-    return pollWebhookPunches(config)
-  }
-  try {
-    const data = await postBridge(config, 'latest-punches', {
-      config,
-      tzOffset: getLocalTzOffset(),
-    })
-    return data.punches || []
-  } catch {
-    return pollWebhookPunches(config)
-  }
-}
-
-export async function syncBridgeAuthToken(config, idToken) {
-  if (!idToken || !isBridgeAvailable(config)) return
-  try {
-    await fetch(apiUrl(config, 'auth-token'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    })
-  } catch {
-    /* bridge optional when viewing remotely */
-  }
+/** The signed-in employee's own scans from the last few days (the server filters them). */
+export async function fetchMyRecentPunches() {
+  const data = await callDevice('latest-punches', { tzOffset: getLocalTzOffset() })
+  return data.punches || []
 }
 
 /**
  * Simulates a real Hikvision DS-K1T320EFWX HTTP Listening (AccessControllerEvent) POST
- * to /api/hikvision/webhook to verify Option 1 (Direct Cloud Push -> Firestore).
+ * to /api/hikvision/webhook. It saves a real attendance record for the chosen employee.
  */
-export async function sendTestCloudWebhookPunch(config, { employee, date, time, verifyMode = 'Face' }) {
+export async function sendTestCloudWebhookPunch({ employee, token = '', date, time, verifyMode = 'Face' }) {
   const minor = verifyMode === 'Fingerprint' ? 38 : verifyMode === 'Card' ? 1 : 75
   const personId = getEmployeePersonId(employee)
   const payload = {
-    ipAddress: config?.ip || '192.168.1.64',
     dateTime: `${date}T${time}:00${getLocalTzOffset()}`,
     eventType: 'AccessControllerEvent',
     eventState: 'active',
@@ -293,8 +204,8 @@ export async function sendTestCloudWebhookPunch(config, { employee, date, time, 
     },
   }
 
-  const token = (config?.webhookToken || '').trim()
-  const res = await fetch(apiUrl(config, 'webhook') + (token ? `?token=${encodeURIComponent(token)}` : ''), {
+  const query = token.trim() ? `?token=${encodeURIComponent(token.trim())}` : ''
+  const res = await fetch(`/api/hikvision/webhook${query}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

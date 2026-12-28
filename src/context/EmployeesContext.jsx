@@ -1,9 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from './AuthContext.jsx'
 import { useSubscription } from '../hooks/useSubscription.js'
-import { toISODate } from '../utils/date.js'
-import { groupPunches, punchKey } from '../utils/devicePunches.js'
+import { addDays, toISODate } from '../utils/date.js'
+import { groupPunches } from '../utils/devicePunches.js'
 import {
   compareWithDeviceUser,
   findEmployeeForDeviceUser,
@@ -28,11 +28,11 @@ import {
   saveDevicePunches,
 } from '../services/db/attendanceService.js'
 import {
-  canReachDevice,
-  loadDeviceConfig,
   matchPunchToEmployee,
-  pollLatestDevicePunches,
+  fetchMyRecentPunches,
+  pullAllHikvisionData,
   pushSingleEmployeeToHikvision,
+  RECENT_SYNC_DAYS,
 } from '../services/hikvisionService.js'
 
 /**
@@ -65,13 +65,10 @@ const ACTIONS = {
 }
 
 export function EmployeesProvider({ children }) {
-  const { isAuthenticated } = useAuth()
+  const { user, isAuthenticated, canAccessAdmin } = useAuth()
   // Only listen while someone is signed in — Firestore rules reject anonymous reads.
   const { data, loading, error } = useSubscription(isAuthenticated ? subscribeEmployees : null)
-  const [lastLivePunch, setLastLivePunch] = useState(null)
-  const seenPunchKeysRef = useRef(new Set())
-  const pendingPunchesRef = useRef(new Map())
-  const polledOnceRef = useRef(false)
+  const syncedForRef = useRef('')
 
   const employees = useMemo(() => [...data].sort(byCode), [data])
 
@@ -96,7 +93,7 @@ export function EmployeesProvider({ children }) {
     [employees],
   )
 
-  const importInFlightRef = useRef(null)
+  const importQueueRef = useRef(Promise.resolve())
 
   /**
    * Imports all existing users and attendance punches from the Hikvision DS-K1T320EFWX into Supabase:
@@ -105,37 +102,32 @@ export function EmployeesProvider({ children }) {
    *  3. Ingests all historical and current attendance punches across all dates.
    */
   const importAllDeviceData = useCallback(({ users = [], punches = [] }) => {
-    if (importInFlightRef.current) return importInFlightRef.current
-
     const run = async () => {
       const workingEmployees = await listEmployeesOnce().catch(() => [...employees])
       let importedEmployees = 0
       let linkedEmployees = 0
 
-      // First, send queued changes (added or edited away from the office) to the device.
-      const cfg = loadDeviceConfig()
-      if (canReachDevice(cfg)) {
-        for (const emp of workingEmployees) {
-          if (!emp.deviceSyncPending || !personIdOf(emp) || emp.deviceConflict) continue
-          try {
-            await pushSingleEmployeeToHikvision(cfg, emp, { faceBase64: emp.pendingFaceBase64 || '' })
-            const patch = {
-              deviceSyncPending: false,
-              pendingFaceBase64: '',
-              deviceName: emp.name,
-              deviceConflict: null,
-            }
-            await updateEmployee(emp.id, patch)
-            Object.assign(emp, patch)
-          } catch (err) {
-            if (err.conflict) {
-              // The ID belongs to someone else on the device: stop and let a person decide.
-              const patch = { deviceSyncPending: false, deviceConflict: { nameOnDevice: err.nameOnDevice } }
-              await updateEmployee(emp.id, patch).catch(() => {})
-              Object.assign(emp, patch)
-            }
-            /* otherwise the device is unreachable right now: keep it queued */
+      // First, send queued changes (saved while the device could not be reached) to the device.
+      for (const emp of workingEmployees) {
+        if (!emp.deviceSyncPending || !personIdOf(emp) || emp.deviceConflict) continue
+        try {
+          await pushSingleEmployeeToHikvision(emp, { faceBase64: emp.pendingFaceBase64 || '' })
+          const patch = {
+            deviceSyncPending: false,
+            pendingFaceBase64: '',
+            deviceName: emp.name,
+            deviceConflict: null,
           }
+          await updateEmployee(emp.id, patch)
+          Object.assign(emp, patch)
+        } catch (err) {
+          if (err.conflict) {
+            // The ID belongs to someone else on the device: stop and let a person decide.
+            const patch = { deviceSyncPending: false, deviceConflict: { nameOnDevice: err.nameOnDevice } }
+            await updateEmployee(emp.id, patch).catch(() => {})
+            Object.assign(emp, patch)
+          }
+          /* otherwise the device is unreachable right now: keep it queued */
         }
       }
 
@@ -280,61 +272,31 @@ export function EmployeesProvider({ children }) {
       }
     }
 
-    importInFlightRef.current = runExclusive(run).finally(() => {
-      importInFlightRef.current = null
-    })
-    return importInFlightRef.current
+    // Imports queue up instead of sharing a result: a full sync must not be answered by the
+    // smaller automatic import that happens to be running.
+    const next = importQueueRef.current.then(() => runExclusive(run))
+    importQueueRef.current = next.catch(() => {})
+    return next
   }, [employees])
 
-  // Optional office-network poller. Off-network, scans arrive through the cloud webhook
-  // and reach every screen via the normal Firestore listeners, so nothing is polled.
+  // Screens always read attendance from the database. Opening or refreshing the app syncs once,
+  // which fills in any scan the terminal's webhook did not deliver. There is no polling.
   useEffect(() => {
-    if (!isAuthenticated || loading || !employees.length) return undefined
+    if (!user?.id || loading || syncedForRef.current === user.id) return
+    syncedForRef.current = user.id
 
-    let cancelled = false
-    let running = false
-
-    const poll = async () => {
-      const cfg = loadDeviceConfig()
-      if (running || !canReachDevice(cfg)) return
-      running = true
-      try {
-        const recent = await pollLatestDevicePunches(cfg)
-        if (cancelled) return
-
-        // Scans whose save failed earlier stay pending until a save succeeds.
-        const pending = pendingPunchesRef.current
-        recent.forEach((p) => {
-          const key = punchKey(p)
-          if (!seenPunchKeysRef.current.has(key)) pending.set(key, p)
-        })
-
-        const ready = [...pending.values()].filter((p) => matchPunchToEmployee(p, employees))
-        if (ready.length) {
-          const { latestMatched } = await ingestDevicePunches(ready)
-          ready.forEach((p) => {
-            seenPunchKeysRef.current.add(punchKey(p))
-            pending.delete(punchKey(p))
-          })
-          if (polledOnceRef.current && latestMatched && !cancelled) {
-            setLastLivePunch({ ...latestMatched, at: Date.now() })
-          }
-        }
-        polledOnceRef.current = true
-      } catch {
-        /* save failed — the scans stay pending and are retried on the next poll */
-      } finally {
-        running = false
+    const sync = async () => {
+      if (canAccessAdmin) {
+        const startDate = addDays(toISODate(), -RECENT_SYNC_DAYS)
+        await importAllDeviceData(await pullAllHikvisionData({ startDate }))
+      } else {
+        await ingestDevicePunches(await fetchMyRecentPunches())
       }
     }
-
-    poll()
-    const timer = setInterval(poll, 5000)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [isAuthenticated, loading, employees, ingestDevicePunches])
+    sync().catch(() => {
+      /* device unreachable: saved attendance is still shown, and the next refresh tries again */
+    })
+  }, [user?.id, canAccessAdmin, loading, importAllDeviceData, ingestDevicePunches])
 
   const value = useMemo(
     () => ({
@@ -345,7 +307,6 @@ export function EmployeesProvider({ children }) {
       getNextPersonId,
       ingestDevicePunches,
       importAllDeviceData,
-      lastLivePunch,
     }),
     [
       employees,
@@ -354,7 +315,6 @@ export function EmployeesProvider({ children }) {
       getNextPersonId,
       ingestDevicePunches,
       importAllDeviceData,
-      lastLivePunch,
     ],
   )
 

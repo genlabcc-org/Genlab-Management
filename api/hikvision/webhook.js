@@ -1,4 +1,4 @@
-import { parseHikvisionWebhookPayload } from '../../server/hikvisionBridge.js'
+import { parseHikvisionWebhookPayload } from '../../server/hikvisionWebhook.js'
 import { writePunchToSupabase } from '../../server/hikvisionCloudSync.js'
 
 /**

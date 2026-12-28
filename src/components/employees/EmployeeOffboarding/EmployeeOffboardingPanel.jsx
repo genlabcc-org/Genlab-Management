@@ -2,11 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RotateCcw, UserCheck, UserMinus } from 'lucide-react'
 import { useEmployees } from '../../../context/EmployeesContext.jsx'
-import {
-  canReachDevice,
-  deleteEmployeeFromHikvision,
-  loadDeviceConfig,
-} from '../../../services/hikvisionService.js'
+import { deleteEmployeeFromHikvision } from '../../../services/hikvisionService.js'
 import { formatDate, toISODate } from '../../../utils/date.js'
 import { dbErrorMessage } from '../../../utils/dbError.js'
 import { errorToast } from '../../../utils/toast.js'
@@ -140,14 +136,11 @@ function EmployeeOffboardingPanel({ initialEmployeeId = '', onNotify }) {
         try {
           let deviceRemoved = false
           if (checklist.removeFromDevice) {
-            const cfg = loadDeviceConfig()
-            if (canReachDevice(cfg)) {
-              await deleteEmployeeFromHikvision(cfg, selectedEmployee)
-                .then(() => {
-                  deviceRemoved = true
-                })
-                .catch(() => {})
-            }
+            await deleteEmployeeFromHikvision(selectedEmployee)
+              .then(() => {
+                deviceRemoved = true
+              })
+              .catch(() => {})
           }
 
           await updateEmployee(selectedEmployee.id, {

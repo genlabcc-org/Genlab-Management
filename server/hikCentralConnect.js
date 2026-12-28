@@ -17,20 +17,19 @@ let tokenCache = {
   expireAt: 0,
 }
 
-export function resolveHccCredentials(config = {}) {
+/**
+ * Keys and cloud address come only from the server environment. Taking the address from a
+ * request would let the caller have the keys sent to a server of their choice.
+ */
+export function resolveHccCredentials() {
   loadLocalEnv()
   const appKey = String(
-    config.appKey || process.env.HIK_CLOUD_APP_KEY || process.env.HIKCLOUD_APP_KEY || '',
+    process.env.HIK_CLOUD_APP_KEY || process.env.HIKCLOUD_APP_KEY || '',
   ).trim()
   const secretKey = String(
-    config.secretKey || process.env.HIK_CLOUD_SECRET_KEY || process.env.HIKCLOUD_SECRET_KEY || '',
+    process.env.HIK_CLOUD_SECRET_KEY || process.env.HIKCLOUD_SECRET_KEY || '',
   ).trim()
-  const rawDomain = String(
-    config.cloudApiDomain ||
-      process.env.HIK_CLOUD_DOMAIN ||
-      process.env.HIKCLOUD_HOST ||
-      DEFAULT_HCC_DOMAIN,
-  )
+  const rawDomain = String(process.env.HIK_CLOUD_DOMAIN || DEFAULT_HCC_DOMAIN)
     .trim()
     .replace(/\/+$/, '')
   const domain =
@@ -44,13 +43,8 @@ export function resolveHccCredentials(config = {}) {
   }
 }
 
-export function shouldUseHcc(config = {}) {
-  if (config?.connectionMode === 'lan') return false
-  return resolveHccCredentials(config).enabled
-}
-
-async function getAccessToken(config = {}) {
-  const { appKey, secretKey, domain } = resolveHccCredentials(config)
+async function getAccessToken() {
+  const { appKey, secretKey, domain } = resolveHccCredentials()
   if (!appKey || !secretKey) {
     throw new Error('Missing Hik-Connect OpenAPI App Key or Secret Key.')
   }
@@ -106,8 +100,8 @@ async function getAccessToken(config = {}) {
   }
 }
 
-async function hccPost(config, path, payload = {}) {
-  const { accessToken, areaDomain } = await getAccessToken(config)
+async function hccPost(path, payload = {}) {
+  const { accessToken, areaDomain } = await getAccessToken()
   const res = await fetch(`${areaDomain}${path}`, {
     method: 'POST',
     headers: {
@@ -134,8 +128,8 @@ async function hccPost(config, path, payload = {}) {
 
 /* ---------- High-Level Cloud Operations ---------- */
 
-export async function hccPingDevice(config = {}) {
-  const data = await hccPost(config, '/api/hccgw/resource/v1/devices/get', {
+export async function hccPingDevice() {
+  const data = await hccPost('/api/hccgw/resource/v1/devices/get', {
     pageIndex: 1,
     pageSize: 20,
   })
@@ -181,12 +175,12 @@ async function fetchPhotoAsDataUrl(url) {
   }
 }
 
-export async function hccListPersons(config = {}, { includePhotos = false } = {}) {
+export async function hccListPersons({ includePhotos = false } = {}) {
   const all = []
   const pageSize = 50
 
   for (let pageIndex = 1; pageIndex <= 20; pageIndex += 1) {
-    const data = await hccPost(config, '/api/hccgw/person/v1/persons/list', {
+    const data = await hccPost('/api/hccgw/person/v1/persons/list', {
       pageIndex,
       pageSize,
     })
@@ -275,14 +269,17 @@ function normalizeHccEvent(ev) {
     timestamp: rawTime,
     eventType: ev.eventType,
     verifyMode: verifyModeFromHccEvent(ev),
-    attendanceStatus:
-      ev.attendanceStatus === 1 ? 'checkIn' : ev.attendanceStatus === 2 ? 'checkOut' : '',
     serialNo: ev.recordGuid || ev.devSerialNo || '',
   }
 }
 
-export async function hccFetchAttendanceEvents(
-  config = {},
+/** Limits for one history read, so it always ends before the 60 s server limit. */
+const EVENTS_PAGE_SIZE = 200
+const EVENTS_MAX_PAGES = 200
+const EVENTS_TIME_BUDGET_MS = 40_000
+
+/** Scans in a date range. `complete` is false when a limit stopped the read early. */
+export async function hccFetchAttendanceHistory(
   { startDate, endDate, tzOffset = '+05:30', allHistory = false } = {},
 ) {
   const now = new Date()
@@ -296,16 +293,20 @@ export async function hccFetchAttendanceEvents(
       ? iso(new Date(now.getTime() - 90 * 86400000))
       : resolvedEnd)
 
+  // The cloud silently ignores unknown names here (such as startTime) and returns everything.
   const searchCriteria = {
-    startTime: `${resolvedStart}T00:00:00${tzOffset}`,
+    beginTime: `${resolvedStart}T00:00:00${tzOffset}`,
     endTime: `${resolvedEnd}T23:59:59${tzOffset}`,
   }
 
   const punches = []
-  const pageSize = 50
+  const pageSize = EVENTS_PAGE_SIZE
+  const startedAt = Date.now()
+  let complete = false
 
-  for (let pageIndex = 1; pageIndex <= 30; pageIndex += 1) {
-    const data = await hccPost(config, '/api/hccgw/acs/v1/event/certificaterecords/search', {
+  for (let pageIndex = 1; pageIndex <= EVENTS_MAX_PAGES; pageIndex += 1) {
+    if (Date.now() - startedAt > EVENTS_TIME_BUDGET_MS) break
+    const data = await hccPost('/api/hccgw/acs/v1/event/certificaterecords/search', {
       pageIndex,
       pageSize,
       searchCriteria,
@@ -317,17 +318,23 @@ export async function hccFetchAttendanceEvents(
     })
 
     const total = Number(data.totalNum ?? data.totalCount ?? 0)
-    if (list.length < pageSize || (total > 0 && pageIndex * pageSize >= total)) {
+    if (total > 0 ? pageIndex * pageSize >= total : list.length < pageSize) {
+      complete = true
       break
     }
+    if (!list.length) break
   }
 
-  return punches
+  return { punches, complete }
 }
 
-async function hccListAccessLevels(config = {}) {
+export async function hccFetchAttendanceEvents(options) {
+  return (await hccFetchAttendanceHistory(options)).punches
+}
+
+async function hccListAccessLevels() {
   try {
-    const data = await hccPost(config, '/api/hccgw/acspm/v1/accesslevel/list', {
+    const data = await hccPost('/api/hccgw/acspm/v1/accesslevel/list', {
       pageIndex: 1,
       pageSize: 50,
       accessLevelSearchRequest: {},
@@ -361,7 +368,7 @@ function pickDefaultAccessLevel(levels) {
  * change) to the device. Adding someone who is already in it is accepted. Returns an
  * error message instead of hiding it.
  */
-async function hccEnsureAccessLevel(config, hccPersonId, level) {
+async function hccEnsureAccessLevel(hccPersonId, level) {
   if (!hccPersonId) return { ok: false, error: 'No cloud person id.' }
   if (!level) {
     return {
@@ -370,7 +377,7 @@ async function hccEnsureAccessLevel(config, hccPersonId, level) {
     }
   }
   try {
-    await hccPost(config, '/api/hccgw/acspm/v1/accesslevel/person/add', {
+    await hccPost('/api/hccgw/acspm/v1/accesslevel/person/add', {
       personList: [{ personId: String(hccPersonId), accessLevelIdList: [String(level.id || level.accessLevelId)] }],
     })
     return { ok: true }
@@ -379,13 +386,13 @@ async function hccEnsureAccessLevel(config, hccPersonId, level) {
   }
 }
 
-async function hccUploadPersonPhoto(config = {}, hccPersonId, faceBase64) {
+async function hccUploadPersonPhoto(hccPersonId, faceBase64) {
   if (!hccPersonId || !faceBase64) return { uploaded: false }
   const cleanPhoto = String(faceBase64)
     .replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '')
     .replace(/\s+/g, '')
   if (!cleanPhoto) return { uploaded: false }
-  await hccPost(config, '/api/hccgw/person/v1/persons/photo', {
+  await hccPost('/api/hccgw/person/v1/persons/photo', {
     personId: String(hccPersonId),
     photoData: cleanPhoto,
   })
@@ -436,9 +443,9 @@ function splitName(fullName) {
  * nothing is changed — unless `force` is set because a user confirmed it.
  * Each employee: { employeeNo, name, expectedName?, force?, phone?, email?, faceBase64? }
  */
-export async function hccPushUsers(config = {}, employees = []) {
-  const existingPersons = await hccListPersons(config)
-  const defaultLevel = pickDefaultAccessLevel(await hccListAccessLevels(config))
+export async function hccPushUsers(employees = []) {
+  const existingPersons = await hccListPersons()
+  const defaultLevel = pickDefaultAccessLevel(await hccListAccessLevels())
   const results = []
 
   for (const emp of employees) {
@@ -482,13 +489,13 @@ export async function hccPushUsers(config = {}, employees = []) {
 
     const sendPerson = async (path, payload) => {
       try {
-        return await hccPost(config, path, payload)
+        return await hccPost(path, payload)
       } catch (err) {
         // CCF038020 = Invalid person's phone No. — retry without optional phone
         if (String(err?.message || '').includes('CCF038020') && payload.phone) {
           const retryPayload = { ...payload }
           delete retryPayload.phone
-          return await hccPost(config, path, retryPayload)
+          return await hccPost(path, retryPayload)
         }
         throw err
       }
@@ -515,9 +522,9 @@ export async function hccPushUsers(config = {}, employees = []) {
             ...(validEmail ? { email: validEmail } : {}),
           })
         }
-        if (cleanFace) await hccUploadPersonPhoto(config, existing.hccPersonId, cleanFace)
+        if (cleanFace) await hccUploadPersonPhoto(existing.hccPersonId, cleanFace)
         // Keep them in the default level: without it, cloud changes never reach the device.
-        const access = await hccEnsureAccessLevel(config, existing.hccPersonId, defaultLevel)
+        const access = await hccEnsureAccessLevel(existing.hccPersonId, defaultLevel)
         results.push({
           accessLevelError: access.ok ? '' : access.error,
           employeeNo: existing.employeeNo,
@@ -540,8 +547,8 @@ export async function hccPushUsers(config = {}, employees = []) {
           ...(validEmail ? { email: validEmail } : {}),
         })
         const newPersonId = String(added.personId || '')
-        if (cleanFace && newPersonId) await hccUploadPersonPhoto(config, newPersonId, cleanFace)
-        const access = await hccEnsureAccessLevel(config, newPersonId, defaultLevel)
+        if (cleanFace && newPersonId) await hccUploadPersonPhoto(newPersonId, cleanFace)
+        const access = await hccEnsureAccessLevel(newPersonId, defaultLevel)
         const person = { hccPersonId: newPersonId, employeeNo: personCode, name: fullName }
         existingPersons.push(person)
         results.push({
@@ -563,18 +570,18 @@ export async function hccPushUsers(config = {}, employees = []) {
 }
 
 /** Uploads a face photo for an existing person. Never creates or renames anyone. */
-export async function hccUploadFace(config = {}, employeeNo, faceBase64) {
-  const person = findPersonById(await hccListPersons(config), employeeNo)
+export async function hccUploadFace(employeeNo, faceBase64) {
+  const person = findPersonById(await hccListPersons(), employeeNo)
   if (!person?.hccPersonId) {
     throw new Error(`Person ID ${employeeNo} is not on the device yet. Register the employee first.`)
   }
-  await hccUploadPersonPhoto(config, person.hccPersonId, faceBase64)
+  await hccUploadPersonPhoto(person.hccPersonId, faceBase64)
   return { ok: true, employeeNo: person.employeeNo, hccPersonId: person.hccPersonId }
 }
 
 /** Deletes the person with exactly this Person ID. Never matched by number or name. */
-export async function hccDeletePerson(config = {}, employeeNo) {
-  const match = findPersonById(await hccListPersons(config), employeeNo)
+export async function hccDeletePerson(employeeNo) {
+  const match = findPersonById(await hccListPersons(), employeeNo)
   if (!match?.hccPersonId) {
     return {
       ok: true,
@@ -583,6 +590,6 @@ export async function hccDeletePerson(config = {}, employeeNo) {
       reason: `No person with ID "${employeeNo}" on the device.`,
     }
   }
-  await hccPost(config, '/api/hccgw/person/v1/persons/delete', { personId: match.hccPersonId })
+  await hccPost('/api/hccgw/person/v1/persons/delete', { personId: match.hccPersonId })
   return { ok: true, deleted: true, hccPersonId: match.hccPersonId, employeeNo: match.employeeNo, name: match.name }
 }

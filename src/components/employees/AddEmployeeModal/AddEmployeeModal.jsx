@@ -6,10 +6,6 @@ import {
   EMPLOYMENT_TYPES,
   WORK_LOCATIONS,
 } from '../../../constants/employees.js'
-import {
-  captureFaceFromHikvisionTerminal,
-  loadDeviceConfig,
-} from '../../../services/hikvisionService.js'
 import { toISODate } from '../../../utils/date.js'
 import { isValidEmail } from '../../../utils/validators.js'
 import Button from '../../common/Button/Button.jsx'
@@ -90,7 +86,6 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
   const [faceBase64, setFaceBase64] = useState('')
   const [faceFileName, setFaceFileName] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
-  const [capturingTerminal, setCapturingTerminal] = useState(false)
   const faceInputRef = useRef(null)
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -147,32 +142,6 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
     setFaceBase64(jpegDataUrl)
     setFaceFileName('Camera snapshot')
     stopCamera()
-  }
-
-  const handleCaptureFromTerminal = async () => {
-    const cfg = loadDeviceConfig()
-    if (!cfg.ip || !cfg.password) {
-      setErrors((prev) => ({
-        ...prev,
-        face: 'Configure terminal IP & password in Attendance → Biometric device first, or use Camera.',
-      }))
-      return
-    }
-    setCapturingTerminal(true)
-    setErrors((prev) => ({ ...prev, face: undefined }))
-    try {
-      const captured = await captureFaceFromHikvisionTerminal(cfg)
-      if (captured) {
-        setFaceBase64(captured)
-        setFaceFileName('Captured on DS-K1T320EFWX')
-      }
-    } catch (err) {
-      setErrors((prev) => ({
-        ...prev,
-        face: err.message || 'Could not capture from terminal camera.',
-      }))
-    }
-    setCapturingTerminal(false)
   }
 
   const handleChange = (event) => {
@@ -339,7 +308,7 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
               <FormField
                 label="Face recognition photo (sent to DS-K1T320EFWX)"
                 htmlFor="emp-face-upload"
-                hint={faceFileName || 'Capture with camera, snap on device, or upload a photo'}
+                hint={faceFileName || 'Capture with camera or upload a photo'}
                 error={errors.face}
                 className={styles.wide}
               >
@@ -385,15 +354,6 @@ function AddEmployeeModal({ open, onClose, onSubmit, existingEmails }) {
                       )}
                       <Button variant="soft" size="sm" icon={Camera} onClick={startCamera}>
                         {faceBase64 ? 'Retake with camera' : 'Capture photo'}
-                      </Button>
-                      <Button
-                        variant="soft"
-                        size="sm"
-                        icon={ScanFace}
-                        onClick={handleCaptureFromTerminal}
-                        disabled={capturingTerminal}
-                      >
-                        {capturingTerminal ? 'Capturing on device…' : 'Capture on device'}
                       </Button>
                       <Button
                         variant="soft"

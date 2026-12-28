@@ -117,6 +117,32 @@ export async function saveAttendanceBatch(date, entries) {
   notifyTable(TABLES.attendance)
 }
 
+/** Above this many day records, saved rows are compared in bulk before writing. */
+const BULK_CHECK_MIN = 20
+const BULK_PAGE_SIZE = 1000
+
+/** Drops days that are already up to date, so a full sync only touches what changed. */
+async function groupsNeedingSave(groups) {
+  const dates = groups.map((group) => group.date).sort()
+  const saved = new Map()
+  for (let from = 0; ; from += BULK_PAGE_SIZE) {
+    const rows = assertOk(
+      await supabase
+        .from(TABLES.attendance)
+        .select('id, data')
+        .gte('date', dates[0])
+        .lte('date', dates.at(-1))
+        .order('id')
+        .range(from, from + BULK_PAGE_SIZE - 1),
+    )
+    rows.forEach((row) => saved.set(row.id, row.data))
+    if (rows.length < BULK_PAGE_SIZE) break
+  }
+  return groups.filter((group) =>
+    mergeDevicePunches(saved.get(attendanceId(group.date, group.employeeId)) || null, group),
+  )
+}
+
 /**
  * Merges device scans into attendance (see mergeDevicePunches for the rules).
  * Each record is re-checked right before writing, so a manual edit made at the same
@@ -124,7 +150,8 @@ export async function saveAttendanceBatch(date, entries) {
  */
 export async function saveDevicePunches(groups) {
   let changed = 0
-  await forEachLimited(groups, 6, async (group) => {
+  const pending = groups.length > BULK_CHECK_MIN ? await groupsNeedingSave(groups) : groups
+  await forEachLimited(pending, 6, async (group) => {
     const result = await mergeRow(
       TABLES.attendance,
       attendanceId(group.date, group.employeeId),

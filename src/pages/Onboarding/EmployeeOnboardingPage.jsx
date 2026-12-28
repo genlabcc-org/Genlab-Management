@@ -4,7 +4,6 @@ import {
   Camera,
   CheckCircle2,
   RotateCcw,
-  ScanFace,
   Trash2,
   Upload,
   UserMinus,
@@ -15,12 +14,7 @@ import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useOrganizations } from '../../hooks/useOrganizations.js'
 import { DEPARTMENTS, EMPLOYMENT_TYPES, WORK_LOCATIONS } from '../../constants/employees.js'
 import { nextEmployeeCodeFromList } from '../../services/db/employeesService.js'
-import {
-  canReachDevice,
-  captureFaceFromHikvisionTerminal,
-  loadDeviceConfig,
-  pushSingleEmployeeToHikvision,
-} from '../../services/hikvisionService.js'
+import { pushSingleEmployeeToHikvision } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
   buildEmploymentTransition,
@@ -191,7 +185,6 @@ function EmployeeOnboardingPage() {
   const [photoLabel, setPhotoLabel] = useState('')
   const [loadedEditId, setLoadedEditId] = useState(null)
   const [cameraOpen, setCameraOpen] = useState(false)
-  const [capturingTerminal, setCapturingTerminal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
 
@@ -298,29 +291,6 @@ function EmployeeOnboardingPage() {
     stopCamera()
   }
 
-  const handleCaptureOnDevice = async () => {
-    const cfg = loadDeviceConfig()
-    if (!cfg.ip || !cfg.password) {
-      setErrors((prev) => ({
-        ...prev,
-        photo: 'Configure your Hikvision terminal in Attendance → Biometric device first, or use Camera / Upload.',
-      }))
-      return
-    }
-    setCapturingTerminal(true)
-    setErrors((prev) => ({ ...prev, photo: undefined }))
-    try {
-      const captured = await captureFaceFromHikvisionTerminal(cfg)
-      if (captured) {
-        setPhotoBase64(captured)
-        setPhotoLabel('Captured on DS-K1T320EFWX')
-      }
-    } catch (err) {
-      setErrors((prev) => ({ ...prev, photo: err.message || 'Could not capture on device.' }))
-    }
-    setCapturingTerminal(false)
-  }
-
   const handleReset = () => {
     stopCamera()
     setValues(emptyForm())
@@ -380,11 +350,9 @@ function EmployeeOnboardingPage() {
 
         await updateEmployee(editingEmployee.id, patch)
 
-        const cfg = loadDeviceConfig()
-        if (values.syncToDevice && canReachDevice(cfg)) {
+        if (values.syncToDevice) {
           try {
             await pushSingleEmployeeToHikvision(
-              cfg,
               { ...editingEmployee, ...patch },
               photoChanged && photoBase64 ? { faceBase64: photoBase64 } : {},
             )
@@ -443,10 +411,9 @@ function EmployeeOnboardingPage() {
       let savedEmployee = created
       let nextToast = `${created.name} (${created.code}) onboarded successfully.`
 
-      const cfg = loadDeviceConfig()
-      if (values.syncToDevice && canReachDevice(cfg)) {
+      if (values.syncToDevice) {
         try {
-          const { employeeNo, faceUploaded } = await pushSingleEmployeeToHikvision(cfg, created, {
+          const { employeeNo, faceUploaded } = await pushSingleEmployeeToHikvision(created, {
             faceBase64: photoBase64,
           })
           const syncPatch = {
@@ -599,15 +566,6 @@ function EmployeeOnboardingPage() {
             </Button>
             <Button variant="soft" size="sm" icon={Camera} onClick={startCamera}>
               Capture camera
-            </Button>
-            <Button
-              variant="soft"
-              size="sm"
-              icon={ScanFace}
-              onClick={handleCaptureOnDevice}
-              disabled={capturingTerminal}
-            >
-              {capturingTerminal ? 'Capturing…' : 'Capture on device'}
             </Button>
             <input
               ref={fileInputRef}

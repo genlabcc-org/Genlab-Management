@@ -6,8 +6,6 @@ import { ATTENDED, LATE_AFTER } from '../constants/attendance.js'
 
 export const DEVICE_SOURCE = 'DS-K1T320EFWX'
 
-export const punchKey = (punch) => `${punch.employeeNo}::${punch.date}::${punch.time}`
-
 /**
  * Groups scans into one entry per employee per day.
  * `findEmployee(punch)` returns the matching employee or null.
@@ -44,16 +42,12 @@ export function groupPunches(punches, findEmployee) {
         date: punch.date,
         employeeId: employee.id,
         times: [],
-        checkIns: [],
-        checkOuts: [],
         verifyMode,
       })
     }
     const group = groups.get(key)
     group.times.push(punch.time)
     group.verifyMode = verifyMode
-    if (punch.attendanceStatus === 'checkIn') group.checkIns.push(punch.time)
-    if (punch.attendanceStatus === 'checkOut') group.checkOuts.push(punch.time)
   })
 
   return { groups: [...groups.values()], matchedPunches, latestMatched }
@@ -61,6 +55,8 @@ export function groupPunches(punches, findEmployee) {
 
 /**
  * The fields to save for a day's scans, or null when nothing should change.
+ * The first scan of the day is the check-in and the last is the check-out; scans in between
+ * are not stored.
  *
  * Anything a person entered wins: for such records only the check-out can still come
  * from the device, and only while nobody has typed a check-out themselves.
@@ -76,17 +72,14 @@ export function mergeDevicePunches(existing, group) {
     const deviceOwnsCheckOut =
       record.checkOutSource === 'device' || (!record.checkOut && record.checkOutSource !== 'manual')
     if (!deviceOwnsCheckOut) return null
-    const scans = group.checkOuts.length ? group.checkOuts : group.times
-    const checkOut = last([...scans, record.checkOut])
+    const checkOut = last([...group.times, record.checkOut])
     if (!checkOut || checkOut === record.checkOut || checkOut <= (record.checkIn || '')) return null
     return { checkOut, checkOutSource: 'device' }
   }
 
   const allTimes = [...group.times, record.checkIn, record.checkOut]
-  const checkIn = first(group.checkIns.length ? [...group.checkIns, record.checkIn] : allTimes)
-  let checkOut = group.checkOuts.length
-    ? last([...group.checkOuts, record.checkOut])
-    : last(allTimes)
+  const checkIn = first(allTimes)
+  let checkOut = last(allTimes)
   if (checkOut <= checkIn) checkOut = ''
 
   const status =

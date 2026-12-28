@@ -72,34 +72,40 @@ export function isVerifiedGmailLogin(user, claims) {
   )
 }
 
+/** Verifies the Firebase sign-in on a request and opens the private database client. */
+export async function authenticateRequest(req, env) {
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
+  check(token, 'Sign in again.', 401)
+  const { key, url, apiKey } = financeConfig(env)
+  const response = await fetch(
+    'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: token }),
+    },
+  )
+  const user = response.ok && (await response.json()).users?.[0]
+  check(user?.localId && user.email && !user.disabled, 'Session expired. Sign in again.', 401)
+  const claims = verifiedClaims(token)
+  if (new URL(url).hostname === sharedDatabase) {
+    check(
+      claims?.aud === sharedFirebaseProject &&
+        claims.iss === 'https://securetoken.google.com/' + sharedFirebaseProject,
+      'This sign-in uses a different Firebase project. Check the Firebase settings for the shared database.',
+      503,
+    )
+  }
+  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  return { db, user, claims }
+}
+
 export async function handleAuthenticatedRequest(req, res, env, handler) {
   res.setHeader('Cache-Control', 'private, no-store')
   res.setHeader('Content-Type', 'application/json')
   try {
     check(req.method === 'POST', 'Use POST.', 405)
-    const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
-    check(token, 'Sign in again.', 401)
-    const { key, url, apiKey } = financeConfig(env)
-    const response = await fetch(
-      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: token }),
-      },
-    )
-    const user = response.ok && (await response.json()).users?.[0]
-    check(user?.localId && user.email && !user.disabled, 'Session expired. Sign in again.', 401)
-    const claims = verifiedClaims(token)
-    if (new URL(url).hostname === sharedDatabase) {
-      check(
-        claims?.aud === sharedFirebaseProject &&
-          claims.iss === 'https://securetoken.google.com/' + sharedFirebaseProject,
-        'This sign-in uses a different Firebase project. Check the Firebase settings for the shared database.',
-        503,
-      )
-    }
-    const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+    const { db, user, claims } = await authenticateRequest(req, env)
     const body = await parseBody(req)
     const verifiedGmail = body?.action === 'login' && isVerifiedGmailLogin(user, claims)
     res.end(JSON.stringify(await handler(db, user, body, verifiedGmail)))

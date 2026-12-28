@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  attendanceDayPill,
   buildLeaveRequestIndex,
   buildMovementIndex,
   resolveAttendanceCell,
@@ -84,4 +85,25 @@ test('does not mark Sundays, future dates, before-joining dates, or ex-employees
   const exEmp = { id: 'emp-2', status: 'Inactive', joinDate: '2026-01-01', lastWorkingDay: '2026-12-10' }
   assert.equal(resolveAttendanceCell(exEmp, '2026-12-11', { today }).label, 'NA')
   assert.equal(resolveAttendanceCell(exEmp, '2026-12-09', { today }).label, 'A')
+})
+
+test('calendar pills cover absent, leave, leave request, permission and week off', () => {
+  const pillFor = (iso, options = {}) =>
+    attendanceDayPill(resolveAttendanceCell(emp, iso, { today, ...options }), iso)
+
+  assert.deepEqual(pillFor('2026-12-21'), { label: 'Absent', tone: 'danger' })
+  assert.deepEqual(pillFor('2026-12-21', { record: { status: 'late' } }), { label: 'Late', tone: 'warning' })
+  assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { status: 'approved' } }), { label: 'On leave', tone: 'purple' })
+  assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { status: 'pending' } }), { label: 'Leave req', tone: 'warning' })
+  assert.deepEqual(pillFor('2026-12-21', { movement: { purpose: 'Work' } }), { label: 'Permission', tone: 'info' })
+  assert.deepEqual(pillFor('2026-12-20'), { label: 'Week off', tone: 'neutral' })
+  assert.equal(pillFor('2026-12-23'), null)
+  assert.equal(pillFor('2026-11-30'), null)
+})
+
+test('leave rows without an employee id are only indexed once the id is attached', () => {
+  const rows = [{ employeeId: '', leaveDate: '2026-12-21', endDate: '2026-12-22', status: 'approved' }]
+  assert.equal(buildLeaveRequestIndex(rows).size, 0)
+  const index = buildLeaveRequestIndex(rows.map((row) => ({ ...row, employeeId: emp.id })))
+  assert.deepEqual([...index.keys()], ['emp-1_2026-12-21', 'emp-1_2026-12-22'])
 })

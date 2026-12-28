@@ -4,13 +4,11 @@ import {
   CheckCircle2,
   Cloud,
   Copy,
-  Fingerprint,
   RefreshCw,
   ScanFace,
   Send,
   Upload,
   Users,
-  Wifi,
 } from 'lucide-react'
 import {
   getEmployeePersonId,
@@ -21,7 +19,6 @@ import {
   pushEmployeesToHikvision,
   saveDeviceConfig,
   sendTestCloudWebhookPunch,
-  testHikvisionConnection,
 } from '../../../services/hikvisionService.js'
 import { currentTime, formatTime12h } from '../../../utils/date.js'
 import Badge from '../../common/Badge/Badge.jsx'
@@ -33,7 +30,6 @@ import styles from './BiometricDeviceModal.module.css'
 const TABS = [
   { id: 'cloud', label: 'Cloud Push (Outside Access)', icon: Cloud },
   { id: 'sync', label: 'Sync / Import', icon: RefreshCw },
-  { id: 'connection', label: 'LAN Connection', icon: Wifi },
   { id: 'users', label: 'Employee IDs', icon: Users },
 ]
 
@@ -69,7 +65,7 @@ function BiometricDeviceModal({
     ? `/api/hikvision/webhook?token=${encodeURIComponent(config.webhookToken.trim())}`
     : '/api/hikvision/webhook'
   const fullWebhookUrl = `${
-    defaultHost.includes('localhost') || defaultHost.startsWith('192.168.') ? 'http' : 'https'
+    defaultHost.includes('localhost') ? 'http' : 'https'
   }://${defaultHost}${webhookPath}`
 
   const copyValue = (label, text) => {
@@ -86,8 +82,9 @@ function BiometricDeviceModal({
     setBusy(true)
     setError('')
     try {
-      const res = await sendTestCloudWebhookPunch(config, {
+      const res = await sendTestCloudWebhookPunch({
         employee: emp,
+        token: config.webhookToken,
         date: selectedDate,
         time: testTime || currentTime(),
         verifyMode: testMode,
@@ -105,35 +102,11 @@ function BiometricDeviceModal({
   }
 
   const updateField = (e) => {
-    const { name, value, type, checked } = e.target
-    const next = { ...config, [name]: type === 'checkbox' ? checked : value }
+    const { name, value } = e.target
+    const next = { ...config, [name]: value }
     onConfigChange(next)
     saveDeviceConfig(next)
     if (error) setError('')
-  }
-
-  const handleTestConnection = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      const info = await testHikvisionConnection(config)
-      const next = { ...config, deviceInfo: info }
-      onConfigChange(next)
-      saveDeviceConfig(next)
-      if (onFullDeviceImport) {
-        const { dump, summary } = await onFullDeviceImport(next)
-        setDeviceUsers(dump.users)
-        setPreviewPunches(dump.punches)
-        onNotify?.(
-          `Connected to ${info.model} & imported ${dump.users.length} user${dump.users.length === 1 ? '' : 's'} (${summary.importedEmployees} new) + ${summary.matchedPunches} punch${summary.matchedPunches === 1 ? '' : 'es'}!`,
-        )
-      } else {
-        onNotify?.(`Connected to ${info.model} (${info.serialNumber}).`)
-      }
-    } catch (err) {
-      setError(err.message)
-    }
-    setBusy(false)
   }
 
   const handleImportAllFromDevice = async () => {
@@ -141,7 +114,7 @@ function BiometricDeviceModal({
     setBusy(true)
     setError('')
     try {
-      const { dump, summary } = await onFullDeviceImport(config)
+      const { dump, summary } = await onFullDeviceImport()
       setDeviceUsers(dump.users)
       setPreviewPunches(dump.punches)
       onNotify?.(
@@ -157,7 +130,7 @@ function BiometricDeviceModal({
     setBusy(true)
     setError('')
     try {
-      const punches = await pullHikvisionAttendance(config, {
+      const punches = await pullHikvisionAttendance({
         startDate: startDate || selectedDate,
         endDate: endDate || startDate || selectedDate,
       })
@@ -214,7 +187,7 @@ function BiometricDeviceModal({
     setBusy(true)
     setError('')
     try {
-      const users = await listHikvisionUsers(config)
+      const users = await listHikvisionUsers()
       setDeviceUsers(users)
     } catch (err) {
       setError(err.message)
@@ -230,7 +203,7 @@ function BiometricDeviceModal({
       const candidates = employees.filter(
         (e) => e.status !== 'Inactive' && getEmployeePersonId(e) && !e.deviceConflict,
       )
-      const results = await pushEmployeesToHikvision(config, candidates)
+      const results = await pushEmployeesToHikvision(candidates)
       for (const result of results) {
         const emp = candidates.find((e) => getEmployeePersonId(e) === result.employeeNo)
         if (!emp) continue
@@ -284,18 +257,13 @@ function BiometricDeviceModal({
       open={open}
       onClose={onClose}
       title="Hikvision MinMoe DS-K1T320EFWX"
-      subtitle="Face & Fingerprint Attendance Terminal Integration (ISAPI)"
+      subtitle="Face & Fingerprint Attendance Terminal (Hik-Connect cloud)"
       width={720}
       footer={
         <>
           <Button variant="soft" onClick={onClose}>
             Close
           </Button>
-          {tab === 'connection' && (
-            <Button icon={Wifi} onClick={handleTestConnection} disabled={busy}>
-              {busy ? 'Connecting…' : 'Test connection'}
-            </Button>
-          )}
           {tab === 'sync' && previewPunches?.length > 0 && (
             <Button
               icon={CheckCircle2}
@@ -320,7 +288,7 @@ function BiometricDeviceModal({
               </p>
               <div className={styles.bannerRight}>
                 <Badge tone={config.deviceInfo ? 'success' : 'neutral'}>
-                  {config.deviceInfo ? 'Verified on LAN' : `${config.ip}:${config.port}`}
+                  {config.deviceInfo ? 'Connected via Hik-Connect' : 'Not synced yet'}
                 </Badge>
                 <Button
                   size="sm"
@@ -607,122 +575,6 @@ function BiometricDeviceModal({
                 )}
               </div>
             )}
-          </div>
-        )}
-
-        {tab === 'connection' && (
-          <div className={styles.section}>
-            <div className={styles.grid}>
-              <FormField
-                label="Terminal IP address"
-                htmlFor="hik-ip"
-                hint="Check on device: Device Info → Network"
-                required
-              >
-                <TextInput
-                  id="hik-ip"
-                  name="ip"
-                  placeholder="192.168.1.64"
-                  value={config.ip}
-                  onChange={updateField}
-                />
-              </FormField>
-
-              <FormField label="HTTP Port" htmlFor="hik-port" hint="Default is 80">
-                <TextInput
-                  id="hik-port"
-                  name="port"
-                  placeholder="80"
-                  value={config.port}
-                  onChange={updateField}
-                />
-              </FormField>
-
-              <FormField label="Protocol" htmlFor="hik-protocol">
-                <SelectInput
-                  id="hik-protocol"
-                  name="protocol"
-                  value={config.protocol || 'http'}
-                  onChange={updateField}
-                  options={['http', 'https']}
-                />
-              </FormField>
-
-              <FormField label="Admin username" htmlFor="hik-username" required>
-                <TextInput
-                  id="hik-username"
-                  name="username"
-                  placeholder="admin"
-                  value={config.username}
-                  onChange={updateField}
-                />
-              </FormField>
-
-              <FormField
-                label="Activation password"
-                htmlFor="hik-password"
-                hint="Set during SADP / Web activation"
-                required
-              >
-                <TextInput
-                  id="hik-password"
-                  name="password"
-                  type="password"
-                  placeholder="Enter terminal admin password"
-                  value={config.password}
-                  onChange={updateField}
-                />
-              </FormField>
-
-              <FormField
-                label="Custom Bridge URL (optional)"
-                htmlFor="hik-bridge"
-                hint="Leave blank when running npm run dev"
-              >
-                <TextInput
-                  id="hik-bridge"
-                  name="bridgeUrl"
-                  placeholder="http://localhost:4000"
-                  value={config.bridgeUrl || ''}
-                  onChange={updateField}
-                />
-              </FormField>
-            </div>
-
-            <label className={styles.checkboxRow}>
-              <input
-                type="checkbox"
-                name="autoSync"
-                checked={Boolean(config.autoSync)}
-                onChange={updateField}
-              />
-              <span>
-                Automatically listen for real-time punches pushed by the terminal (HTTP Listening /
-                Webhook)
-              </span>
-            </label>
-
-            <div className={styles.guideBox}>
-              <p className={styles.guideTitle}>
-                <Fingerprint size={15} />
-                Quick setup guide for Hikvision DS-K1T320EFWX
-              </p>
-              <ol className={styles.guideList}>
-                <li>
-                  Connect the <strong>DS-K1T320EFWX</strong> to your office Wi-Fi or Ethernet LAN and
-                  find its IP address on the device screen (<em>Menu → System → Network</em>).
-                </li>
-                <li>
-                  Enter the IP, username (<code>admin</code>), and device activation password above,
-                  then click <strong>Test connection</strong>.
-                </li>
-                <li>
-                  For instant real-time punches, open the device web page →{' '}
-                  <em>Network → Advanced → Alarm Server (HTTP Listening)</em> and set the URL to{' '}
-                  <code>/api/hikvision/webhook</code> on your computer&apos;s LAN IP.
-                </li>
-              </ol>
-            </div>
           </div>
         )}
 

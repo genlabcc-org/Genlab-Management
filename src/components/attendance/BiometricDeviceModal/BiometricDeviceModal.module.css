@@ -182,54 +182,12 @@
   gap: var(--space-3);
 }
 
-.checkboxRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-ink);
-  cursor: pointer;
-}
-
-.checkboxRow input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--color-ink);
-}
-
-.guideBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-alt);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
-
 .guideTitle {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   font-weight: var(--font-weight-semibold);
   color: var(--color-ink);
-}
-
-.guideList {
-  padding-left: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.guideList code {
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font-weight: var(--font-weight-semibold);
 }
 
 .syncRow {

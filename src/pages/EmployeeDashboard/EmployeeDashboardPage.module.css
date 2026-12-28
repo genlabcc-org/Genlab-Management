@@ -783,6 +783,42 @@
   border-radius: var(--radius-xl);
 }
 
+/* Month totals above the calendar */
+.monthStats {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.monthStat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface-alt);
+  border-radius: var(--radius-md);
+}
+
+.monthStatLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.monthStatValue {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
 .calHeader {
   display: flex;
   align-items: center;
@@ -820,21 +856,6 @@
   color: var(--color-ink);
 }
 
-.calTodayBtn {
-  height: 34px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-alt);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-  transition: background var(--transition);
-}
-
-.calTodayBtn:hover {
-  background: var(--color-surface-hover);
-}
-
 .calLegend {
   display: flex;
   align-items: center;
@@ -857,6 +878,7 @@
   flex-shrink: 0;
 }
 
+.dot_primary { background: var(--color-primary); }
 .dot_success { background: var(--color-success); }
 .dot_warning { background: var(--color-warning); }
 .dot_info { background: var(--color-info); }
@@ -916,6 +938,7 @@
 .calTone_info { background: var(--color-info-soft); }
 .calTone_purple { background: var(--color-purple-soft); }
 .calTone_danger { background: var(--color-danger-soft); }
+.calTone_neutral { background: var(--color-surface-hover); }
 
 .calCellTop {
   display: flex;
@@ -943,6 +966,7 @@
 .pill_info { background: var(--color-info); color: #fff; }
 .pill_purple { background: var(--color-purple); color: #fff; }
 .pill_danger { background: var(--color-danger); color: #fff; }
+.pill_neutral { background: var(--color-text-muted); color: #fff; }
 
 .calTimes {
   display: flex;
@@ -1014,5 +1038,28 @@
   .calStatusPill,
   .calTimes {
     display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .monthStats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  /* Rows of 2, 3 and 2 so all seven totals fill the width. */
+  .monthStats {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .monthStat {
+    grid-column: span 2;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .monthStat:nth-child(-n + 2),
+  .monthStat:nth-child(n + 6) {
+    grid-column: span 3;
   }
 }

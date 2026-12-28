@@ -8,7 +8,6 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "bridge": "node server/hikvisionBridge.js",
     "check:hikcloud": "node scripts/check-hikvision-cloud.mjs"
   },
   "dependencies": {

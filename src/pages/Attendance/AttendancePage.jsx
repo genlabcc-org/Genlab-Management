@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarX2, Download, RefreshCw } from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
+import { CalendarX2, Download, RefreshCw, Settings2 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
 import { useAllMovements, useLeaveRequests } from '../../hooks/useCollections.js'
@@ -15,13 +15,10 @@ import { formatDate, formatTime12h, toISODate } from '../../utils/date.js'
 import { downloadCsv } from '../../utils/csv.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import {
-  canReachDevice,
   loadDeviceConfig,
   pullAllHikvisionData,
   saveDeviceConfig,
-  syncBridgeAuthToken,
 } from '../../services/hikvisionService.js'
-import { auth } from '../../services/firebase.js'
 import Button from '../../components/common/Button/Button.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
@@ -57,7 +54,6 @@ function AttendancePage() {
     clearAttendance,
     ingestDevicePunches,
     importAllDeviceData,
-    lastLivePunch,
   } = useEmployees()
   const today = toISODate()
   const [month, setMonth] = useState(() => today.slice(0, 7))
@@ -68,8 +64,6 @@ function AttendancePage() {
   const [deviceOpen, setDeviceOpen] = useState(false)
   const [deviceConfig, setDeviceConfig] = useState(loadDeviceConfig)
   const [syncingDevice, setSyncingDevice] = useState(false)
-  const autoImportedOnceRef = useRef(false)
-  const [seenLivePunch, setSeenLivePunch] = useState(lastLivePunch)
   const [manualModal, setManualModal] = useState(null)
   const [manualError, setManualError] = useState('')
   const [savingManual, setSavingManual] = useState(false)
@@ -131,70 +125,32 @@ function AttendancePage() {
     return map
   }, [allRecords])
 
-  if (lastLivePunch !== seenLivePunch) {
-    setSeenLivePunch(lastLivePunch)
-    if (lastLivePunch) {
-      setToast(
-        `Live ${lastLivePunch.verifyMode} scan: ${lastLivePunch.employeeName} (${lastLivePunch.employeeCode}) at ${formatTime12h(lastLivePunch.time)}.`,
-      )
-    }
-  }
-
   const handleIngestPunches = useCallback(
     (punches) => ingestDevicePunches(punches),
     [ingestDevicePunches],
   )
 
-  const handleFullDeviceImport = useCallback(
-    async (cfg = deviceConfig) => {
-      const dump = await pullAllHikvisionData(cfg)
-      const summary = await importAllDeviceData({ users: dump.users, punches: dump.punches })
-      const nextCfg = {
-        ...cfg,
-        deviceInfo: dump.deviceInfo || cfg.deviceInfo,
-        lastSyncAt: new Date().toISOString(),
-      }
-      setDeviceConfig(nextCfg)
-      saveDeviceConfig(nextCfg)
-      return { dump, summary }
-    },
-    [deviceConfig, importAllDeviceData],
-  )
-
-  useEffect(() => {
-    auth.currentUser
-      ?.getIdToken()
-      .then((token) => syncBridgeAuthToken(deviceConfig, token))
-      .catch(() => { })
-  }, [deviceConfig])
-
-  // Auto-pull all existing users & attendance history once when the verified terminal config is present
-  useEffect(() => {
-    if (autoImportedOnceRef.current || employeesLoading || !canReachDevice(deviceConfig)) return
-    autoImportedOnceRef.current = true
-    handleFullDeviceImport(deviceConfig)
-      .then(({ dump, summary }) => {
-        if (dump.users.length || dump.punches.length) {
-          setToast(
-            `Synced device: ${dump.users.length} user${dump.users.length === 1 ? '' : 's'} (${summary.importedEmployees} new) & ${summary.matchedPunches} punch${summary.matchedPunches === 1 ? '' : 'es'}.`,
-          )
-        }
-      })
-      .catch(() => { })
-  }, [employeesLoading, deviceConfig, handleFullDeviceImport])
+  const handleFullDeviceImport = useCallback(async () => {
+    const dump = await pullAllHikvisionData()
+    const summary = await importAllDeviceData({ users: dump.users, punches: dump.punches })
+    const nextCfg = {
+      ...loadDeviceConfig(),
+      ...(dump.deviceInfo ? { deviceInfo: dump.deviceInfo } : {}),
+      lastSyncAt: new Date().toISOString(),
+    }
+    setDeviceConfig(nextCfg)
+    saveDeviceConfig(nextCfg)
+    return { dump, summary }
+  }, [importAllDeviceData])
 
   const handleQuickDeviceSync = async () => {
-    if (!canReachDevice(deviceConfig)) {
-      setDeviceOpen(true)
-      return
-    }
     setSyncingDevice(true)
     try {
-      const { dump, summary } = await handleFullDeviceImport(deviceConfig)
+      const { dump, summary } = await handleFullDeviceImport()
       if (!dump.historyComplete) {
         setToast(
           errorToast(
-            `Saved ${summary.matchedPunches} scans, but the terminal did not return its full history. Try the sync again.`,
+            `Saved ${summary.matchedPunches} scans, but the terminal did not return its full history. Load older dates in Device settings.`,
           ),
         )
       } else if (!dump.users.length && !dump.punches.length) {
@@ -360,10 +316,20 @@ function AttendancePage() {
           onClick={handleQuickDeviceSync}
           disabled={syncingDevice || loading}
           className={styles.barBtn}
-          title="Sync terminal"
+          title="Load up to 90 days of scans and any new people from the device"
           aria-label="Sync terminal"
         >
           <span className={styles.barBtnLabel}>{syncingDevice ? 'Syncing…' : 'Sync terminal'}</span>
+        </Button>
+        <Button
+          variant="soft"
+          icon={Settings2}
+          onClick={() => setDeviceOpen(true)}
+          className={styles.barBtn}
+          title="Device settings"
+          aria-label="Device settings"
+        >
+          <span className={styles.barBtnLabel}>Device settings</span>
         </Button>
         <Button
           variant="soft"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -20,7 +20,6 @@ import {
   MapPin,
   Pencil,
   Phone,
-  RefreshCw,
   ScanFace,
   Trash2,
   TrendingUp,
@@ -34,17 +33,15 @@ import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useEmployeeMovements, useLeaveRequests } from '../../hooks/useCollections.js'
 import {
+  attendanceDayPill,
   buildLeaveRequestIndex,
   buildMovementIndex,
   isSundayISO,
   resolveAttendanceCell,
 } from '../../utils/attendanceStatus.js'
 import {
-  canReachDevice,
   deleteEmployeeFromHikvision,
   getEmployeePersonId,
-  loadDeviceConfig,
-  pullEmployeeHistoryFromHikvision,
   pushSingleEmployeeToHikvision,
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
@@ -135,7 +132,6 @@ function EmployeeDetailPage() {
     removeEmployee,
     saveAttendance,
     clearAttendance,
-    ingestDevicePunches,
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
   const { leaves } = useLeaveRequests()
@@ -161,8 +157,6 @@ function EmployeeDetailPage() {
 
   const [confirmState, setConfirmState] = useState(null)
   const [syncingTerminal, setSyncingTerminal] = useState(false)
-  const [syncingHistory, setSyncingHistory] = useState(false)
-  const autoSyncedForIdRef = useRef(null)
   const [activeTab, setActiveTab] = useState('attendance')
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date()
@@ -201,51 +195,6 @@ function EmployeeDetailPage() {
       })?.id ?? null
     )
   }, [employee, reversedStages, today])
-
-  const handleSyncEmployeeHistory = useCallback(
-    async (silent = false) => {
-      if (!employee) return
-      const cfg = loadDeviceConfig()
-      if (!canReachDevice(cfg)) {
-        if (!silent) {
-          setToast(
-            errorToast(
-              'Configure your Hikvision terminal password in Attendance → Biometric device first.',
-            ),
-          )
-        }
-        return
-      }
-      setSyncingHistory(true)
-      try {
-        const punches = await pullEmployeeHistoryFromHikvision(cfg, employee)
-        if (punches.length > 0) {
-          const tagged = punches.map((p) => ({ ...p, employeeId: employee.id }))
-          const { updatedRecords } = await ingestDevicePunches(tagged)
-          if (!silent) {
-            setToast(
-              `Synced ${punches.length} punch${punches.length === 1 ? '' : 'es'} (${updatedRecords} day${updatedRecords === 1 ? '' : 's'}) from DS-K1T320EFWX.`,
-            )
-          }
-        } else if (!silent) {
-          setToast(`No attendance punches found on DS-K1T320EFWX for ${employee.name} (#${getEmployeePersonId(employee)}).`)
-        }
-      } catch {
-        if (!silent) {
-          setToast('Showing saved attendance log from Firebase DB.')
-        }
-      }
-      setSyncingHistory(false)
-    },
-    [employee, ingestDevicePunches],
-  )
-
-  useEffect(() => {
-    if (!employee || historyLoading || autoSyncedForIdRef.current === employee.id) return
-    if (!canReachDevice(loadDeviceConfig())) return
-    autoSyncedForIdRef.current = employee.id
-    Promise.resolve().then(() => handleSyncEmployeeHistory(true))
-  }, [employee, historyLoading, handleSyncEmployeeHistory])
 
   const history = useMemo(() => {
     if (!employee) return []
@@ -535,10 +484,7 @@ function EmployeeDetailPage() {
       onConfirm: async () => {
         try {
           await removeEmployee(employee.id)
-          const cfg = loadDeviceConfig()
-          if (canReachDevice(cfg)) {
-            await deleteEmployeeFromHikvision(cfg, employee).catch(() => {})
-          }
+          await deleteEmployeeFromHikvision(employee).catch(() => {})
           navigate('/employees')
         } catch (err) {
           showError(err)
@@ -578,14 +524,9 @@ function EmployeeDetailPage() {
       confirmLabel: 'Rename on device',
       variant: 'danger',
       onConfirm: async () => {
-        const cfg = loadDeviceConfig()
-        if (!canReachDevice(cfg)) {
-          setToast(errorToast('The device cannot be reached from here right now.'))
-          return
-        }
         setSyncingTerminal(true)
         try {
-          await pushSingleEmployeeToHikvision(cfg, employee, { force: true })
+          await pushSingleEmployeeToHikvision(employee, { force: true })
           await updateEmployee(employee.id, {
             deviceName: employee.name,
             deviceConflict: null,
@@ -621,14 +562,9 @@ function EmployeeDetailPage() {
   }
 
   const handlePushToTerminal = async () => {
-    const cfg = loadDeviceConfig()
-    if (!canReachDevice(cfg)) {
-      setToast(errorToast('Configure your Hikvision terminal password in Attendance → Biometric device first.'))
-      return
-    }
     setSyncingTerminal(true)
     try {
-      const { employeeNo, accessLevelError } = await pushSingleEmployeeToHikvision(cfg, employee)
+      const { employeeNo, accessLevelError } = await pushSingleEmployeeToHikvision(employee)
       await updateEmployee(employee.id, {
         deviceSyncPending: false,
         deviceName: employee.name,
@@ -975,17 +911,6 @@ function EmployeeDetailPage() {
           <SectionHeader
             title="Attendance calendar"
             subtitle="Daily check-ins, check-outs and biometric history"
-            action={
-              <Button
-                variant="soft"
-                size="sm"
-                icon={RefreshCw}
-                onClick={() => handleSyncEmployeeHistory(false)}
-                disabled={syncingHistory}
-              >
-                {syncingHistory ? 'Syncing…' : 'Sync history'}
-              </Button>
-            }
           />
 
           {historyLoading ? (
@@ -1037,25 +962,8 @@ function EmployeeDetailPage() {
               <div className={styles.calGrid}>
                 {calendarCells.map((cell, idx) => {
                   if (!cell) return <div key={`empty-${idx}`} className={styles.calCellEmpty} />
-                  const explicitMeta = cell.record ? statusMeta(cell.record.status) : null
                   const resolved = cell.resolved
-                  const isWeekOff =
-                    !explicitMeta &&
-                    resolved?.label !== 'NA' &&
-                    (resolved?.label === 'WO' || isSundayISO(cell.iso))
-                  const pill = explicitMeta
-                    ? { label: explicitMeta.label, tone: explicitMeta.tone }
-                    : isWeekOff
-                      ? { label: 'Week off', tone: 'neutral' }
-                      : resolved?.summaryStatus === 'absent'
-                        ? { label: 'Absent', tone: 'danger' }
-                        : resolved?.summaryStatus === 'leave'
-                          ? { label: 'On leave', tone: 'purple' }
-                          : resolved?.label === 'LR'
-                            ? { label: 'Leave req', tone: 'warning' }
-                            : resolved?.label === 'PM'
-                              ? { label: 'Permission', tone: 'info' }
-                              : null
+                  const pill = attendanceDayPill(resolved, cell.iso)
                   const isTodayCell = cell.iso === today
                   const isSelected = cell.iso === selectedCalDate
                   const isEditable = canEditAttendance && cell.iso <= today

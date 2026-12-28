@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LayoutGrid, List, RefreshCw, Trash2, UserPlus, Users } from 'lucide-react'
+import { LayoutGrid, List, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { DEPARTMENTS, EMPLOYEE_STATUSES } from '../../constants/employees.js'
 import Button from '../../components/common/Button/Button.jsx'
@@ -14,14 +14,7 @@ import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
 import { dbErrorMessage } from '../../utils/dbError.js'
-import { formatTime12h } from '../../utils/date.js'
-import {
-  canReachDevice,
-  deleteEmployeeFromHikvision,
-  loadDeviceConfig,
-  pullAllHikvisionData,
-  saveDeviceConfig,
-} from '../../services/hikvisionService.js'
+import { deleteEmployeeFromHikvision } from '../../services/hikvisionService.js'
 import EmployeeStats from '../../components/employees/EmployeeStats/EmployeeStats.jsx'
 import EmployeeTable from '../../components/employees/EmployeeTable/EmployeeTable.jsx'
 import EmployeeGrid from '../../components/employees/EmployeeGrid/EmployeeGrid.jsx'
@@ -48,76 +41,17 @@ function EmployeesPage() {
     loading,
     error,
     removeEmployee,
-    importAllDeviceData,
-    lastLivePunch,
   } = useEmployees()
   const navigate = useNavigate()
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const [view, setView] = useState('table')
-  const [syncingDevice, setSyncingDevice] = useState(false)
-  const [autoSyncedOnce, setAutoSyncedOnce] = useState(false)
   const [employeeToRemove, setEmployeeToRemove] = useState(null)
   const [toast, setToast] = useState('')
 
   const openOnboarding = () => navigate('/onboarding/employee')
   const clearToast = useCallback(() => setToast(''), [])
 
-  const handleSyncFromTerminal = useCallback(
-    async (silent = false) => {
-      const cfg = loadDeviceConfig()
-      if (!canReachDevice(cfg)) {
-        if (!silent) {
-          setToast(
-            errorToast(
-              'Configure your Hikvision terminal in Attendance → Biometric device first.',
-            ),
-          )
-        }
-        return
-      }
-      setSyncingDevice(true)
-      try {
-        const dump = await pullAllHikvisionData(cfg)
-        const summary = await importAllDeviceData({
-          users: dump.users,
-          punches: dump.punches,
-        })
-        saveDeviceConfig({
-          ...cfg,
-          deviceInfo: dump.deviceInfo || cfg.deviceInfo,
-          lastSyncAt: new Date().toISOString(),
-        })
-        if (!silent || summary.importedEmployees > 0) {
-          setToast(
-            `Synced ${dump.users.length} device employee${dump.users.length === 1 ? '' : 's'} (${summary.importedEmployees} new) & ${summary.matchedPunches} attendance punch${summary.matchedPunches === 1 ? '' : 'es'}.`,
-          )
-        }
-      } catch {
-        if (!silent) {
-          setToast(
-            'Showing all employees from Firebase DB. (Terminal is on the office network — any changes made outside are saved in DB and auto-synced to the device.)',
-          )
-        }
-      }
-      setSyncingDevice(false)
-    },
-    [importAllDeviceData],
-  )
-
-  useEffect(() => {
-    if (autoSyncedOnce || loading) return
-    setAutoSyncedOnce(true)
-    handleSyncFromTerminal(true)
-  }, [autoSyncedOnce, loading, handleSyncFromTerminal])
-
   const filtered = useMemo(() => employees.filter((emp) => matches(emp, filters)), [employees, filters])
-
-  useEffect(() => {
-    if (!lastLivePunch) return
-    setToast(
-      `Live ${lastLivePunch.verifyMode} scan: ${lastLivePunch.employeeName} (${lastLivePunch.employeeCode}) at ${formatTime12h(lastLivePunch.time)}.`,
-    )
-  }, [lastLivePunch])
 
   const handleRemove = (emp) => setEmployeeToRemove(emp)
 
@@ -126,26 +60,18 @@ function EmployeesPage() {
     if (!emp) return
     try {
       await removeEmployee(emp.id)
-      const deviceConfig = loadDeviceConfig()
-      if (canReachDevice(deviceConfig)) {
-        try {
-          const res = await deleteEmployeeFromHikvision(deviceConfig, emp)
-          if (res?.result?.skipped) {
-            setToast(`${emp.name} was removed from DB (not found on biometric device).`)
-          } else {
-            setToast(`${emp.name} was removed from DB & biometric device.`)
-          }
-          return
-        } catch (devErr) {
-          setToast(
-            errorToast(
-              `${emp.name} was removed from DB, but device delete failed: ${devErr.message}`,
-            ),
-          )
-          return
-        }
+      try {
+        const res = await deleteEmployeeFromHikvision(emp)
+        setToast(
+          res?.result?.skipped
+            ? `${emp.name} was removed from DB (not found on biometric device).`
+            : `${emp.name} was removed from DB & biometric device.`,
+        )
+      } catch (devErr) {
+        setToast(
+          errorToast(`${emp.name} was removed from DB, but device delete failed: ${devErr.message}`),
+        )
       }
-      setToast(`${emp.name} was removed.`)
     } catch (err) {
       setToast(errorToast(dbErrorMessage(err)))
     }
@@ -166,15 +92,6 @@ function EmployeesPage() {
       </TopbarActions>
 
       <TopbarActions slot="actions">
-        <Button
-          variant="soft"
-          size="sm"
-          icon={RefreshCw}
-          onClick={() => handleSyncFromTerminal(false)}
-          disabled={syncingDevice || loading}
-        >
-          {syncingDevice ? 'Syncing…' : 'Sync terminal'}
-        </Button>
         <Button size="sm" icon={UserPlus} onClick={openOnboarding}>
           Add employee
         </Button>

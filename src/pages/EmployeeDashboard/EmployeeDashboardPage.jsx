@@ -16,6 +16,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
+import { useEmployeeMovements } from '../../hooks/useCollections.js'
 import { useEmployeeTaskNotifications } from '../../hooks/useEmployeeTaskNotifications.js'
 import {
   createLeaveRequest,
@@ -32,7 +33,13 @@ import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
-import { ATTENDANCE_STATUSES, statusMeta } from '../../constants/attendance.js'
+import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
+import {
+  attendanceDayPill,
+  buildLeaveRequestIndex,
+  buildMovementIndex,
+  resolveAttendanceCell,
+} from '../../utils/attendanceStatus.js'
 import { formatDate, formatDuration, formatTime12h, minutesBetween, toISODate } from '../../utils/date.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { errorToast } from '../../utils/toast.js'
@@ -75,6 +82,7 @@ function EmployeeDashboardPage() {
   const [toast, setToast] = useState('')
   const [employeeLeaveRequests, setEmployeeLeaveRequests] = useState([])
   const [leaveRequestsLoading, setLeaveRequestsLoading] = useState(false)
+  const [leaveRequestsReady, setLeaveRequestsReady] = useState(false)
   const [leaveRequestsError, setLeaveRequestsError] = useState('')
   const [leaveTypeFilter, setLeaveTypeFilter] = useState('all')
   const [leaveStatusFilter, setLeaveStatusFilter] = useState('all')
@@ -98,6 +106,7 @@ function EmployeeDashboardPage() {
     if (showSpinner) setLeaveRequestsLoading(true)
     try {
       setEmployeeLeaveRequests(await getMyLeaveRequests())
+      setLeaveRequestsReady(true)
       setLeaveRequestsError('')
     } catch (error) {
       setLeaveRequestsError(dbErrorMessage(error))
@@ -107,7 +116,7 @@ function EmployeeDashboardPage() {
   }, [])
 
   useEffect(() => {
-    if (!showLeaves) return undefined
+    if (!showLeaves && !showCalendar) return undefined
 
     const initialRefresh = setTimeout(() => refreshLeaveRequests(true), 0)
     const interval = setInterval(() => {
@@ -120,12 +129,17 @@ function EmployeeDashboardPage() {
       clearInterval(interval)
       window.removeEventListener('focus', onFocus)
     }
-  }, [refreshLeaveRequests, showLeaves])
+  }, [refreshLeaveRequests, showCalendar, showLeaves])
   const {
     records: attendanceRecords,
     loading: attendanceLoading,
     error: attendanceError,
   } = useEmployeeAttendance(employee?.id)
+  const {
+    movements,
+    loading: movementsLoading,
+    error: movementsError,
+  } = useEmployeeMovements(employee?.id)
   const todayIso = toISODate()
   const attendanceByDate = useMemo(() => {
     const map = new Map()
@@ -138,11 +152,40 @@ function EmployeeDashboardPage() {
   }, [attendanceRecords])
   const selectedAttendance = attendanceByDate.get(selectedDate) || null
 
-  const jumpToToday = () => {
-    const now = new Date()
-    setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1))
-    setSelectedDate(todayIso)
+  // The leave API only returns the signed-in employee's requests and omits their id.
+  const leaveByEmpDate = useMemo(
+    () =>
+      buildLeaveRequestIndex(
+        employeeLeaveRequests.map((req) => ({ ...req, employeeId: employee?.id })),
+      ),
+    [employeeLeaveRequests, employee?.id],
+  )
+  const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
+  const leavesUnavailable = !leaveRequestsReady && Boolean(leaveRequestsError)
+  const absencesUnknown = leavesUnavailable || Boolean(movementsError)
+  const calendarLoading =
+    employeesLoading ||
+    attendanceLoading ||
+    movementsLoading ||
+    (Boolean(employee) && !leaveRequestsReady && !leaveRequestsError)
+
+  /** Same day rules as the admin calendar (leave, permission, week off, absent). */
+  const resolveDay = (iso) => {
+    const key = `${employee?.id}_${iso}`
+    const resolved = resolveAttendanceCell(employee, iso, {
+      record: attendanceByDate.get(iso) || null,
+      leaveRequest: leaveByEmpDate.get(key) || null,
+      movement: movementByEmpDate.get(key) || null,
+      today: todayIso,
+    })
+    // Without leave/permission data a day can't be called absent.
+    if (absencesUnknown && resolved.derived && resolved.summaryStatus === 'absent') {
+      return { ...resolved, label: '', title: 'No attendance recorded for this date.', summaryStatus: null }
+    }
+    return resolved
   }
+  const selectedResolved = resolveDay(selectedDate)
+  const selectedPill = attendanceDayPill(selectedResolved, selectedDate)
 
   const calendarDays = useMemo(() => {
     const firstOfMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1)
@@ -158,6 +201,31 @@ function EmployeeDashboardPage() {
       ),
     ]
   }, [visibleMonth])
+
+  // Totals for the month on screen, counted from the same day statuses the calendar shows.
+  const monthCounts = { present: 0, late: 0, 'half-day': 0, leave: 0, absent: 0 }
+  let workedMinutes = null
+  calendarDays.filter(Boolean).forEach((iso) => {
+    const status = resolveDay(iso).summaryStatus
+    if (status) monthCounts[status] += 1
+    const minutes = attendanceByDate.get(iso)?.minutes
+    if (minutes != null) workedMinutes = (workedMinutes || 0) + minutes
+  })
+  const attendedDays = ATTENDED.reduce((sum, status) => sum + monthCounts[status], 0)
+  const countedDays = attendedDays + monthCounts.leave + monthCounts.absent
+  const monthStats = [
+    {
+      label: 'Attendance rate',
+      value: absencesUnknown || !countedDays ? '—' : `${Math.round((attendedDays / countedDays) * 100)}%`,
+      tone: 'primary',
+    },
+    { label: 'Worked hours', value: formatDuration(workedMinutes), tone: 'primary' },
+    { label: 'Present', value: monthCounts.present, tone: 'success' },
+    { label: 'Late', value: monthCounts.late, tone: 'warning' },
+    { label: 'Half day', value: monthCounts['half-day'], tone: 'info' },
+    { label: 'On leave', value: leavesUnavailable ? '—' : monthCounts.leave, tone: 'purple' },
+    { label: 'Absent', value: absencesUnknown ? '—' : monthCounts.absent, tone: 'danger' },
+  ]
 
   const moveMonth = (amount) => {
     setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + amount, 1))
@@ -242,9 +310,9 @@ function EmployeeDashboardPage() {
     <div className={`${styles.page} ${showCalendar ? styles.attendancePage : ''}`}>
       {showCalendar ? (
         <section className={styles.calCard} aria-label="Attendance calendar">
-          {employeesLoading || attendanceLoading || employeesError || attendanceError ? (
+          {calendarLoading || employeesError || attendanceError ? (
             <DataStatus
-              loading={employeesLoading || attendanceLoading}
+              loading={calendarLoading}
               error={employeesError || attendanceError}
               label="Loading attendance calendar"
             />
@@ -254,6 +322,25 @@ function EmployeeDashboardPage() {
             </p>
           ) : (
             <>
+              <dl
+                className={styles.monthStats}
+                aria-label={`Attendance totals for ${visibleMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`}
+              >
+                {monthStats.map((stat) => (
+                  <div key={stat.label} className={styles.monthStat}>
+                    <dt className={styles.monthStatLabel}>
+                      <span className={`${styles.calDot} ${styles[`dot_${stat.tone}`]}`} />
+                      {stat.label}
+                    </dt>
+                    <dd className={styles.monthStatValue}>{stat.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {absencesUnknown && (
+                <p className={styles.leaveNoticeError} role="alert">
+                  Leave or permission details could not be loaded, so absent days are not shown.
+                </p>
+              )}
               <div className={styles.calHeader}>
                 <div className={styles.calNav}>
                   <button
@@ -274,9 +361,6 @@ function EmployeeDashboardPage() {
                     aria-label="Next month"
                   >
                     <ChevronRight size={16} />
-                  </button>
-                  <button type="button" className={styles.calTodayBtn} onClick={jumpToToday}>
-                    Today
                   </button>
                 </div>
 
@@ -302,7 +386,8 @@ function EmployeeDashboardPage() {
                 {calendarDays.map((iso, index) => {
                   if (!iso) return <div key={`empty-${index}`} className={styles.calCellEmpty} />
                   const rec = attendanceByDate.get(iso) || null
-                  const meta = rec ? statusMeta(rec.status) : null
+                  const resolved = resolveDay(iso)
+                  const pill = attendanceDayPill(resolved, iso)
                   const isTodayCell = iso === todayIso
                   const isSelected = iso === selectedDate
                   return (
@@ -310,17 +395,18 @@ function EmployeeDashboardPage() {
                       key={iso}
                       type="button"
                       onClick={() => setSelectedDate(iso)}
-                      className={`${styles.calCell} ${meta ? styles[`calTone_${meta.tone}`] : ''
+                      title={`${formatDate(iso)}${resolved.title ? ` · ${resolved.title}` : ''}`}
+                      className={`${styles.calCell} ${pill ? styles[`calTone_${pill.tone}`] : ''
                         } ${isTodayCell ? styles.calCellToday : ''} ${isSelected ? styles.calCellSelected : ''
                         }`}
                     >
                       <div className={styles.calCellTop}>
                         <span className={styles.calDayNum}>{Number(iso.slice(-2))}</span>
-                        {meta && (
+                        {pill && (
                           <span
-                            className={`${styles.calStatusPill} ${styles[`pill_${meta.tone}`]}`}
+                            className={`${styles.calStatusPill} ${styles[`pill_${pill.tone}`]}`}
                           >
-                            {meta.label}
+                            {pill.label}
                           </span>
                         )}
                       </div>
@@ -364,9 +450,20 @@ function EmployeeDashboardPage() {
                       Worked: <strong>{formatDuration(selectedAttendance.minutes)}</strong>
                     </span>
                   </div>
+                ) : selectedPill ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone={selectedPill.tone}>{selectedPill.label}</Badge>
+                    <span className={styles.calSelectedEmpty}>
+                      {selectedResolved.summaryStatus === 'absent'
+                        ? 'No attendance, leave request, or permission recorded.'
+                        : selectedPill.label === 'Week off'
+                          ? 'Sunday · Weekly off'
+                          : selectedResolved.title}
+                    </span>
+                  </div>
                 ) : (
                   <span className={styles.calSelectedEmpty}>
-                    No attendance recorded for this date.
+                    {selectedResolved.title || 'No attendance recorded for this date.'}
                   </span>
                 )}
               </div>

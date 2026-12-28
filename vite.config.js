@@ -4,7 +4,8 @@ import { handleUsers } from './server/usersApi.js'
 import { handleFinance } from './server/financeApi.js'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
-import { createHikvisionMiddleware } from './server/hikvisionBridge.js'
+import * as deviceWebhook from './api/hikvision/webhook.js'
+import { handleDevice } from './server/deviceApi.js'
 import { createLeaveRequestsMiddleware } from './server/leaveRequestsApi.js'
 
 function serverRoutesPlugin(env) {
@@ -14,15 +15,32 @@ function serverRoutesPlugin(env) {
   const users = (req, res) => handleUsers(req, res, env)
   const employeePhoto = (req, res) => handleEmployeePhoto(req, res, env)
   const push = (req, res) => handlePush(req, res, env)
-  const middleware = createHikvisionMiddleware()
+  const device = async (req, res, next) => {
+    const { pathname } = new URL(req.url, 'http://localhost')
+    if (!pathname.startsWith('/api/hikvision/')) return next()
+    if (pathname !== '/api/hikvision/webhook') return handleDevice(req, res, env)
+
+    // The webhook uses web-standard handlers on Vercel, so adapt the Node request here.
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const reply =
+      req.method === 'POST'
+        ? await deviceWebhook.POST(
+            new Request(`http://localhost${req.url}`, { method: 'POST', body: Buffer.concat(chunks) }),
+          )
+        : deviceWebhook.GET()
+    res.statusCode = reply.status
+    res.setHeader('Content-Type', 'application/json')
+    res.end(await reply.text())
+  }
   return {
-    name: 'genlab-hikvision-isapi-bridge',
+    name: 'genlab-server-routes',
     configureServer(server) {
       server.middlewares.use('/api/finance', finance)
       server.middlewares.use('/api/users', users)
       server.middlewares.use('/api/employee-photo', employeePhoto)
       server.middlewares.use('/api/push', push)
-      server.middlewares.use(middleware)
+      server.middlewares.use(device)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
     configurePreviewServer(server) {
@@ -30,13 +48,13 @@ function serverRoutesPlugin(env) {
       server.middlewares.use('/api/users', users)
       server.middlewares.use('/api/employee-photo', employeePhoto)
       server.middlewares.use('/api/push', push)
-      server.middlewares.use(middleware)
+      server.middlewares.use(device)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
   }
 }
 
-// https://vite.dev/config/ — Hikvision ISAPI bridge (live 5s scan sync)
+// https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   process.env.FIREBASE_API_KEY =

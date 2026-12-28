@@ -167,3 +167,15 @@ export function resolveAttendanceCell(
     derived: true,
   }
 }
+
+/** Calendar pill ({ label, tone }) for a resolved day, or null when there is nothing to show. */
+export function attendanceDayPill(resolved, iso) {
+  const meta = statusMeta(resolved?.summaryStatus)
+  if (meta) return { label: meta.label, tone: meta.tone }
+  if (resolved?.label === 'WO' || (resolved?.label !== 'NA' && isSundayISO(iso))) {
+    return { label: 'Week off', tone: 'neutral' }
+  }
+  if (resolved?.label === 'LR') return { label: 'Leave req', tone: 'warning' }
+  if (resolved?.label === 'PM') return { label: 'Permission', tone: 'info' }
+  return null
+}
