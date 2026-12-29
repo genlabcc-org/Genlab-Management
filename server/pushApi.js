@@ -1,6 +1,7 @@
 import { handleAuthenticatedRequest } from './authenticatedRequest.js'
 import { check, FinanceError } from './financeRules.js'
 import { getGoogleAccessToken } from './googleAccessToken.js'
+import { matchesAudience } from '../src/utils/announcementAudience.js'
 import { formatTime12h } from '../src/utils/date.js'
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
@@ -140,6 +141,36 @@ async function adminDevices(db, pageId) {
     (users || [])
       .filter(({ data }) => adminCanOpen(data, pageId))
       .map((row) => row.id),
+  )
+  return rows.filter((row) => row.token && allowed.has(row.user_id))
+}
+
+/** Devices of employee logins whose employee is active and in the announcement's audience. */
+async function audienceDevices(db, announcement) {
+  const { data: rows, error } = await db.from(PUSH_TABLE).select('token,user_id')
+  if (error || !Array.isArray(rows) || rows.length === 0) return []
+
+  const failure = 'Could not check who should be notified.'
+  const ids = [...new Set(rows.map((row) => row.user_id))]
+  const users = await db.from('users').select('id,data').in('id', ids)
+  if (users.error) throw new FinanceError(failure, 502)
+  const logins = (users.data || []).filter(
+    ({ data }) => data?.role !== 'admin' && data?.employeeId,
+  )
+  if (logins.length === 0) return []
+
+  const employees = await db
+    .from('employees')
+    .select('id,data')
+    .in('id', [...new Set(logins.map(({ data }) => data.employeeId))])
+  if (employees.error) throw new FinanceError(failure, 502)
+  const reached = new Set(
+    (employees.data || [])
+      .filter(({ data }) => data?.status !== 'Inactive' && matchesAudience(announcement, data))
+      .map((row) => row.id),
+  )
+  const allowed = new Set(
+    logins.filter(({ data }) => reached.has(data.employeeId)).map((row) => row.id),
   )
   return rows.filter((row) => row.token && allowed.has(row.user_id))
 }
@@ -343,6 +374,33 @@ export async function pushRequest(db, user, body, _verifiedGmail, env = process.
       title: 'Movement Register',
       body: movementMessage(entry),
       url: `/movement?entry=${id}`,
+      tag: id,
+    })
+  }
+
+  if (action === 'notify-announcement') {
+    if (!creds.configured) return { ok: true, sent: 0, skipped: 'fcm-not-configured' }
+    const id = String(body.announcementId || '')
+    check(/^ann_[\w-]{1,64}$/.test(id), 'Invalid announcement.')
+    const actor = await db.from('users').select('id,data').eq('id', user.localId)
+    check(adminCanOpen(actor.data?.[0]?.data, 'people-announcements'), 'Access denied.', 403)
+
+    // The server has no access to the table announcements are saved in, so the text comes with
+    // the request. Only admins who may publish announcements get this far.
+    const announcement = {
+      audience: String(body.audience || 'all').slice(0, 200),
+      audienceLabel: String(body.audienceLabel || '').slice(0, 200),
+    }
+    const title = String(body.title || '').trim().slice(0, 100)
+    check(title, 'The announcement needs a title.')
+    const message = String(body.message || '').replace(/\s+/g, ' ').trim()
+    const label = { urgent: 'Urgent: ', important: 'Important: ' }[body.priority] || ''
+    const rows = await audienceDevices(db, announcement)
+    if (rows.length === 0) return { ok: true, sent: 0 }
+    return sendToDevices(db, creds, rows, {
+      title: `${label}${title}`,
+      body: message.length > 180 ? `${message.slice(0, 179).trimEnd()}…` : message,
+      url: `/employee-dashboard?announcement=${id}`,
       tag: id,
     })
   }

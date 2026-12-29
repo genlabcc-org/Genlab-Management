@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { groupDay } from '../src/utils/attendanceDay.js'
 import {
   attendanceDayPill,
   attendanceMonthRange,
   buildLeaveRequestIndex,
-  buildMovementIndex,
+  isPermission,
   clampMonth,
   resolveAttendanceCell,
   shiftMonthKey,
@@ -67,17 +68,40 @@ test('approved and pending leave requests prevent auto-absent; rejected/withdraw
   assert.equal(withdrawnCell.label, 'A')
 })
 
-test('logged movement / permission prevents auto-absent', () => {
-  const movements = buildMovementIndex([
-    { employeeId: 'emp-1', date: '2026-12-22', purpose: 'Client Visit', outTime: '10:00' },
-  ])
-  const cell = resolveAttendanceCell(emp, '2026-12-22', {
-    movement: movements.get('emp-1_2026-12-22'),
+const partial = { leavePeriod: 'partial (second-half)', leaveType: 'Casual Leave' }
+
+test('an approved part-day leave request is a permission; a pending one is still a request', () => {
+  const day = (leaveRequest, record) =>
+    resolveAttendanceCell(emp, '2026-12-22', { leaveRequest, record, today })
+  const cell = day({ ...partial, status: 'approved' })
+  assert.equal(cell.label, 'PM')
+  assert.equal(cell.title, 'Permission · Second half · Casual Leave')
+  assert.equal(cell.summaryStatus, null)
+  assert.equal(day({ ...partial, status: 'pending' }).label, 'LR')
+  assert.equal(day({ ...partial, status: 'approved' }, { status: 'present' }).label, 'P')
+  assert.equal(isPermission({ status: 'approved', leavePeriod: 'single' }), false)
+  assert.equal(isPermission(null), false)
+})
+
+test('the movement register has no effect on attendance', () => {
+  const movement = { purpose: 'Client Visit', outTime: '10:00' }
+  assert.equal(resolveAttendanceCell(emp, '2026-12-22', { movement, today }).label, 'A')
+})
+
+test('a day lists permission from leave requests, also for someone who came to work', () => {
+  const people = [emp, { ...emp, id: 'emp-2' }, { ...emp, id: 'emp-3' }]
+  const iso = '2026-12-22'
+  const groups = groupDay(people, iso, {
+    recordByEmpDate: new Map([[`emp-1_${iso}`, { status: 'present' }]]),
+    leaveByEmpDate: new Map([
+      [`emp-1_${iso}`, { ...partial, status: 'approved' }],
+      [`emp-2_${iso}`, { ...partial, status: 'approved' }],
+    ]),
     today,
   })
-  assert.equal(cell.label, 'PM')
-  assert.equal(cell.tone, 'info')
-  assert.equal(cell.summaryStatus, null)
+  const ids = Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map((p) => p.emp.id)]))
+  assert.deepEqual(ids, { present: ['emp-1'], permission: ['emp-1', 'emp-2'], absent: ['emp-3'] })
+  assert.equal(groups.permission[0].note, 'Second half · Casual Leave')
 })
 
 test('does not mark Sundays, future dates, before-joining dates, or ex-employees after last working day as Absent', () => {
@@ -98,7 +122,7 @@ test('calendar pills cover absent, leave, leave request, permission and week off
   assert.deepEqual(pillFor('2026-12-21', { record: { status: 'late' } }), { label: 'Late', tone: 'warning' })
   assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { status: 'approved' } }), { label: 'On leave', tone: 'purple' })
   assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { status: 'pending' } }), { label: 'Leave req', tone: 'warning' })
-  assert.deepEqual(pillFor('2026-12-21', { movement: { purpose: 'Work' } }), { label: 'Permission', tone: 'info' })
+  assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { ...partial, status: 'approved' } }), { label: 'Permission', tone: 'info' })
   assert.deepEqual(pillFor('2026-12-20'), { label: 'Week off', tone: 'neutral' })
   assert.equal(pillFor('2026-12-23'), null)
   assert.equal(pillFor('2026-11-30'), null)
@@ -117,7 +141,7 @@ test('future days show planned leave and permission without counting them yet', 
   assert.deepEqual(attendanceDayPill(approved, '2027-01-05'), { label: 'On leave', tone: 'purple' })
   assert.equal(approved.summaryStatus, null)
   assert.equal(future('2027-01-05', { leaveRequest: { status: 'pending' } }).label, 'LR')
-  assert.equal(future('2027-01-05', { movement: { purpose: 'Work' } }).label, 'PM')
+  assert.equal(future('2027-01-05', { leaveRequest: { ...partial, status: 'approved' } }).label, 'PM')
   assert.equal(future('2027-01-03', { leaveRequest: { status: 'approved' } }).label, '') // Sunday
   assert.equal(future('2027-01-05').label, '')
 })

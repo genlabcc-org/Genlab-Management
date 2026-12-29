@@ -1,0 +1,150 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.weekday {
+  padding: var(--space-1) 0;
+  text-align: center;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 112px;
+  padding: 8px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  text-align: left;
+  text-decoration: none;
+  transition: border-color var(--transition);
+}
+
+a.day:hover,
+.today {
+  border-color: var(--color-ink);
+}
+
+.off {
+  background: var(--color-surface-hover);
+}
+
+.dayTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.dayNum {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-ink);
+}
+
+.offLabel {
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.success { color: var(--color-success); }
+.warning { color: var(--color-warning); }
+.info { color: var(--color-info); }
+.purple { color: var(--color-purple); }
+.danger { color: var(--color-danger); }
+
+.short,
+.legend {
+  display: none;
+}
+
+/* Narrow days: short codes, with a key above the calendar. */
+@media (max-width: 1080px) {
+  .long,
+  .offLabel {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px var(--space-3);
+  }
+
+  .legendItem {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .legendCode {
+    font-size: 11px;
+    font-weight: var(--font-weight-bold);
+  }
+}
+
+@media (max-width: 640px) {
+  .card {
+    gap: var(--space-3);
+    padding: var(--space-3);
+  }
+
+  .grid {
+    gap: 4px;
+  }
+
+  .day {
+    gap: 3px;
+    min-height: 76px;
+    padding: 5px 3px;
+    border-radius: var(--radius-sm);
+  }
+
+  .dayTop {
+    margin: 0;
+    padding: 0 3px;
+  }
+
+  .count {
+    gap: 2px;
+    padding: 0 3px;
+    font-size: 11px;
+  }
+}

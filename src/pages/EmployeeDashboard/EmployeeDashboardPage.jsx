@@ -17,7 +17,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
-import { useEmployeeMovements } from '../../hooks/useCollections.js'
 import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useEmployeeTaskNotifications } from '../../hooks/useEmployeeTaskNotifications.js'
 import {
@@ -40,7 +39,7 @@ import {
   attendanceDayPill,
   attendanceMonthRange,
   buildLeaveRequestIndex,
-  buildMovementIndex,
+  isPermission,
   clampMonth,
   resolveAttendanceCell,
   shiftMonthKey,
@@ -84,8 +83,8 @@ const leaveDates = (request) =>
 
 function formatLeavePeriod(req) {
   const period = String(req?.leavePeriod || '').trim().toLowerCase()
-  if (period === 'partial') {
-    return req.partialSession === 'second-half' ? 'Half day · Afternoon' : 'Half day · Morning'
+  if (period.startsWith('partial')) {
+    return period.includes('second') ? 'Half day · Afternoon' : 'Half day · Morning'
   }
   if (req?.leaveDate && req?.endDate && req.endDate !== req.leaveDate) {
     const start = new Date(`${req.leaveDate}T00:00:00`)
@@ -158,11 +157,6 @@ function EmployeeDashboardPage() {
     loading: attendanceLoading,
     error: attendanceError,
   } = useEmployeeAttendance(employee?.id)
-  const {
-    movements,
-    loading: movementsLoading,
-    error: movementsError,
-  } = useEmployeeMovements(employee?.id)
   const todayIso = toISODate()
   const attendanceByDate = useMemo(() => {
     const map = new Map()
@@ -183,13 +177,11 @@ function EmployeeDashboardPage() {
       ),
     [employeeLeaveRequests, employee?.id],
   )
-  const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
   const leavesUnavailable = !leaveRequestsReady && Boolean(leaveRequestsError)
-  const absencesUnknown = leavesUnavailable || Boolean(movementsError)
+  const absencesUnknown = leavesUnavailable
   const calendarLoading =
     employeesLoading ||
     attendanceLoading ||
-    movementsLoading ||
     (Boolean(employee) && !leaveRequestsReady && !leaveRequestsError)
 
   /** Same day rules as the admin calendar (leave, permission, week off, absent). */
@@ -198,10 +190,9 @@ function EmployeeDashboardPage() {
     const resolved = resolveAttendanceCell(employee, iso, {
       record: attendanceByDate.get(iso) || null,
       leaveRequest: leaveByEmpDate.get(key) || null,
-      movement: movementByEmpDate.get(key) || null,
       today: todayIso,
     })
-    // Without leave/permission data a day can't be called absent.
+    // Without leave data a day can't be called absent.
     if (absencesUnknown && resolved.derived && resolved.summaryStatus === 'absent') {
       return { ...resolved, label: '', title: 'No attendance recorded for this date.', summaryStatus: null }
     }
@@ -212,7 +203,6 @@ function EmployeeDashboardPage() {
 
   const monthRange = attendanceMonthRange(employee, todayIso, [
     ...[...leaveByEmpDate.keys()].map((key) => key.slice(`${employee?.id}_`.length)),
-    ...movements.map((mov) => mov.date),
     ...attendanceByDate.keys(),
   ])
   const calendarMonth = clampMonth(pickedMonth, monthRange)
@@ -230,7 +220,7 @@ function EmployeeDashboardPage() {
   ]
 
   // Totals for the month on screen, counted from the same day statuses the calendar shows.
-  const monthCounts = { present: 0, late: 0, 'half-day': 0, leave: 0, absent: 0 }
+  const monthCounts = { present: 0, late: 0, 'half-day': 0, leave: 0, absent: 0, permission: 0 }
   let workedMinutes = null
   // Leave planned for later days is counted as leave, but does not lower the rate yet.
   let attendedDays = 0
@@ -239,6 +229,12 @@ function EmployeeDashboardPage() {
     const resolved = resolveDay(iso)
     const status = resolved.summaryStatus || (resolved.label === 'LV' ? 'leave' : null)
     if (status) monthCounts[status] += 1
+    if (
+      isPermission(leaveByEmpDate.get(`${employee?.id}_${iso}`)) &&
+      (status || resolved.label === 'PM')
+    ) {
+      monthCounts.permission += 1
+    }
     if (status && iso <= todayIso) {
       countedDays += 1
       if (ATTENDED.includes(status)) attendedDays += 1
@@ -257,6 +253,7 @@ function EmployeeDashboardPage() {
     { label: 'Late', value: monthCounts.late, tone: 'warning' },
     { label: 'Half day', value: monthCounts['half-day'], tone: 'info' },
     { label: 'On leave', value: leavesUnavailable ? '—' : monthCounts.leave, tone: 'purple' },
+    { label: 'Permission', value: leavesUnavailable ? '—' : monthCounts.permission, tone: 'info' },
     { label: 'Absent', value: absencesUnknown ? '—' : monthCounts.absent, tone: 'danger' },
   ]
 
@@ -378,7 +375,7 @@ function EmployeeDashboardPage() {
               </dl>
               {absencesUnknown && (
                 <p className={styles.leaveNoticeError} role="alert">
-                  Leave or permission details could not be loaded, so absent days are not shown.
+                  Leave details could not be loaded, so absent days are not shown.
                 </p>
               )}
               <div className={styles.calHeader}>
@@ -496,7 +493,7 @@ function EmployeeDashboardPage() {
                   <div className={styles.calSelectedDetails}>
                     <span className={styles.calSelectedEmpty}>
                       {selectedResolved.summaryStatus === 'absent'
-                        ? 'No attendance, leave request, or permission recorded.'
+                        ? 'No attendance or leave request recorded.'
                         : selectedPill.label === 'Week off'
                           ? 'Sunday · Weekly off'
                           : selectedResolved.title}

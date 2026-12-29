@@ -23,6 +23,18 @@ function useNow() {
   return now
 }
 
+/** The day of an /attendance/2026-12-28 page, or ''. */
+const attendanceDayOf = (pathname) =>
+  pathname.match(/^\/attendance\/(\d{4}-\d{2}-\d{2})$/)?.[1] || ''
+
+/** The calendar a day page was opened from: same month, company and team. */
+function attendanceCalendarLink(day, search) {
+  const params = new URLSearchParams(search)
+  params.set('view', 'calendar')
+  params.set('month', day.slice(0, 7))
+  return `/attendance?${params}`
+}
+
 function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, projects = []) {
   if (isEmployeeRole) {
     if (pathname === '/employee-dashboard') {
@@ -103,6 +115,22 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
       { label: 'People (HRM)' },
       { label: 'Employee Directory', to: '/employees' },
       { label: emp?.name || 'Profile' },
+    ]
+  }
+
+  const attendanceDay = attendanceDayOf(pathname)
+  if (attendanceDay) {
+    return [
+      { label: 'People (HRM)' },
+      { label: 'Attendance', to: attendanceCalendarLink(attendanceDay, search) },
+      {
+        label: formatDate(attendanceDay, {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }),
+      },
     ]
   }
 
@@ -305,7 +333,9 @@ function Topbar({
       : ''
   const isProjectClientView = Boolean(projectClientParam)
   const isEmployeeDetail = /^\/employees\/[^/]+$/.test(pathname) || Boolean(editMatch)
-  const showBackBtn = isEmployeeDetail || isProjectDetail || isProjectClientView
+  const attendanceDay = attendanceDayOf(pathname)
+  const showBackBtn =
+    isEmployeeDetail || isProjectDetail || isProjectClientView || Boolean(attendanceDay)
   const detailProject = projectDetailMatch
     ? projects.find((p) => p.id === projectDetailMatch[1])
     : null
@@ -313,26 +343,30 @@ function Topbar({
     ? String(detailProject.client || '').trim() || '__internal__'
     : ''
   const projectsRoot = isEmployeeRole ? '/employee-dashboard/projects' : '/projects'
-  const backTo = isProjectDetail
-    ? detailProjectClientParam
-      ? `${projectsRoot}?client=${encodeURIComponent(detailProjectClientParam)}`
-      : projectsRoot
-    : isProjectClientView
-      ? projectsRoot
-      : editMatch
-        ? `/employees/${editMatch[1]}`
-        : isEmployeeRole
-          ? '/employee-dashboard'
-          : '/employees'
-  const backLabel = isProjectDetail
-    ? 'Back to client projects'
-    : isProjectClientView
-      ? 'Back to all clients'
-      : editMatch
-        ? 'Back to profile'
-        : isEmployeeRole
-          ? 'Back to dashboard'
-          : 'Back to employees'
+  const backTo = attendanceDay
+    ? attendanceCalendarLink(attendanceDay, search)
+    : isProjectDetail
+      ? detailProjectClientParam
+        ? `${projectsRoot}?client=${encodeURIComponent(detailProjectClientParam)}`
+        : projectsRoot
+      : isProjectClientView
+        ? projectsRoot
+        : editMatch
+          ? `/employees/${editMatch[1]}`
+          : isEmployeeRole
+            ? '/employee-dashboard'
+            : '/employees'
+  const backLabel = attendanceDay
+    ? 'Back to attendance'
+    : isProjectDetail
+      ? 'Back to client projects'
+      : isProjectClientView
+        ? 'Back to all clients'
+        : editMatch
+          ? 'Back to profile'
+          : isEmployeeRole
+            ? 'Back to dashboard'
+            : 'Back to employees'
 
   const breadcrumbs = useMemo(
     () => resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, projects),

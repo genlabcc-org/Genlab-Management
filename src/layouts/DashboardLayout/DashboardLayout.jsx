@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Outlet } from 'react-router-dom'
+import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployeeAnnouncements } from '../../hooks/useEmployeeAnnouncements.js'
 import AnnouncementModal from '../../components/common/AnnouncementModal/AnnouncementModal.jsx'
@@ -15,6 +16,7 @@ const SHOW_FLOATING_BOT = false
 function DashboardLayout() {
   const { isEmployeeRole } = useAuth()
   const {
+    announcements,
     unreadAnnouncements,
     unreadAnnouncementCount,
     popupQueue,
@@ -22,7 +24,12 @@ function DashboardLayout() {
     dismissAnnouncementPopup,
     markAllAnnouncementsSeen,
   } = useEmployeeAnnouncements()
-  const [manualAnnouncement, setManualAnnouncement] = useState(null)
+  const [pickedAnnouncement, setPickedAnnouncement] = useState(null)
+  // A push alert opens the employee dashboard with ?announcement=…
+  const [linkedId, setLinkedId] = useOpenedId('announcement')
+  const linkedAnnouncement =
+    (isEmployeeRole && linkedId && announcements.find((ann) => ann.id === linkedId)) || null
+  const manualAnnouncement = pickedAnnouncement || linkedAnnouncement
   const activeAutoPopup =
     isEmployeeRole && !manualAnnouncement && popupQueue.length > 0 ? popupQueue[0] : null
   const [collapsed, setCollapsed] = useState(false)
@@ -59,7 +66,7 @@ function DashboardLayout() {
           unreadAnnouncements={unreadAnnouncements}
           unreadAnnouncementCount={unreadAnnouncementCount}
           onOpenAnnouncement={(ann) => {
-            setManualAnnouncement(ann)
+            setPickedAnnouncement(ann)
             markAnnouncementSeen(ann)
           }}
           onMarkAllAnnouncementsSeen={markAllAnnouncementsSeen}
@@ -75,7 +82,14 @@ function DashboardLayout() {
       {manualAnnouncement ? (
         <AnnouncementModal
           announcement={manualAnnouncement}
-          onClose={() => setManualAnnouncement(null)}
+          onClose={() => {
+            if (pickedAnnouncement) {
+              setPickedAnnouncement(null)
+              return
+            }
+            markAnnouncementSeen(linkedAnnouncement)
+            setLinkedId('')
+          }}
         />
       ) : activeAutoPopup ? (
         <AnnouncementModal

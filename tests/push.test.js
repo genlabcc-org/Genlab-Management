@@ -84,7 +84,7 @@ const DEVICES = [...ADMINS, { id: 'emp-uid' }, { id: 'other-uid' }].map(({ id })
 }))
 
 /** A database with the devices above; `attendance` holds the saved movements. */
-function alertDb({ attendance = [], leaves = [], deleted = [] } = {}) {
+function alertDb({ attendance = [], leaves = [], employees = [], deleted = [] } = {}) {
   const tables = {
     users: [
       ...ADMINS,
@@ -94,6 +94,7 @@ function alertDb({ attendance = [], leaves = [], deleted = [] } = {}) {
     push_tokens: DEVICES,
     attendance,
     leave_requests: leaves,
+    employees,
   }
   return {
     from: (table) => ({
@@ -253,5 +254,62 @@ test('a leave decision needs an admin with leave access and a real decision', as
   await assert.rejects(decide([leave()], 'admin-3'), /Access denied/)
   await assert.rejects(decide([leave({ status: 'pending' })]), /no decision/)
   await assert.rejects(decide([]), /no decision/)
+  assert.equal(sent.length, 0)
+})
+
+const STAFF = [
+  { id: 'e1', data: { status: 'Active', organizationId: 'o1', organization: 'Genlab' } },
+  { id: 'e2', data: { status: 'Active', organizationId: 'o2', organization: 'Mark 9' } },
+]
+const publish = (body = {}, { uid = 'admin-1', employees = STAFF } = {}) =>
+  pushRequest(
+    alertDb({ employees }),
+    { localId: uid, email: 'someone@genlab.in' },
+    {
+      action: 'notify-announcement',
+      announcementId: 'ann_1',
+      title: 'Office closed',
+      message: 'The office is closed\non Friday.',
+      priority: 'normal',
+      audience: 'all',
+      audienceLabel: 'All employees',
+      ...body,
+    },
+    false,
+    testEnv,
+  )
+const EMP = 'emp-uid-token-0000000000000000'
+const OTHER = 'other-uid-token-0000000000000000'
+
+test('an announcement alerts every active employee, and no admins', async (t) => {
+  const sent = mockFcm(t)
+  await publish()
+  assert.deepEqual(sent.map((m) => m.token), [EMP, OTHER])
+  assert.equal(sent[0].notification.title, 'Office closed')
+  assert.equal(sent[0].notification.body, 'The office is closed on Friday.')
+  assert.equal(sent[0].data.url, '/employee-dashboard?announcement=ann_1')
+})
+
+test('an announcement for one company, or with an ex-employee, skips the others', async (t) => {
+  const sent = mockFcm(t)
+  await publish({ audience: 'org:o2', audienceLabel: 'Mark 9', priority: 'urgent' })
+  assert.deepEqual(sent.map((m) => m.token), [OTHER])
+  assert.equal(sent[0].notification.title, 'Urgent: Office closed')
+  await publish({ audience: 'name:genlab', audienceLabel: 'Genlab', message: 'x'.repeat(500) })
+  assert.deepEqual(sent.map((m) => m.token), [OTHER, EMP])
+  assert.equal(sent[1].notification.body.length, 180)
+  sent.length = 0
+  await publish({}, {
+    employees: [STAFF[0], { id: 'e2', data: { ...STAFF[1].data, status: 'Inactive' } }],
+  })
+  assert.deepEqual(sent.map((m) => m.token), [EMP])
+})
+
+test('only an admin with access to announcements can send one', async (t) => {
+  const sent = mockFcm(t)
+  await assert.rejects(publish({}, { uid: 'emp-uid' }), /Access denied/)
+  await assert.rejects(publish({}, { uid: 'admin-3' }), /Access denied/)
+  await assert.rejects(publish({ announcementId: 'x' }), /Invalid/)
+  await assert.rejects(publish({ title: ' ' }), /title/)
   assert.equal(sent.length, 0)
 })

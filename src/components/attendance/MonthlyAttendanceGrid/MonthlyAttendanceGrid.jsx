@@ -29,7 +29,6 @@ function MonthlyAttendanceGrid({
   employees,
   allRecords,
   leaveByEmpDate,
-  movementByEmpDate,
   month,
   onCellClick,
 }) {
@@ -116,7 +115,6 @@ function MonthlyAttendanceGrid({
                     const cell = resolveAttendanceCell(emp, d.iso, {
                       record: rec || null,
                       leaveRequest: leaveByEmpDate?.get(key) || null,
-                      movement: movementByEmpDate?.get(key) || null,
                       today,
                       isSunday: d.isSunday,
                     })

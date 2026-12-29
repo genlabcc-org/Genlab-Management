@@ -31,12 +31,11 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
-import { useEmployeeMovements, useLeaveRequests } from '../../hooks/useCollections.js'
+import { useLeaveRequests } from '../../hooks/useCollections.js'
 import {
   attendanceDayPill,
   attendanceMonthRange,
   buildLeaveRequestIndex,
-  buildMovementIndex,
   clampMonth,
   isSundayISO,
   resolveAttendanceCell,
@@ -140,7 +139,6 @@ function EmployeeDetailPage() {
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
   const { leaves } = useLeaveRequests()
-  const { movements } = useEmployeeMovements(id)
 
   const stateEmployee = location.state?.employee?.id === id ? location.state.employee : null
   const employee = useMemo(
@@ -214,7 +212,6 @@ function EmployeeDetailPage() {
   }, [attendanceRecords, employee])
 
   const leaveByEmpDate = useMemo(() => buildLeaveRequestIndex(leaves), [leaves])
-  const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
 
   const historyByDate = useMemo(() => {
     const map = new Map()
@@ -229,11 +226,10 @@ function EmployeeDetailPage() {
       return resolveAttendanceCell(employee, iso, {
         record,
         leaveRequest: empKey ? leaveByEmpDate.get(empKey) || null : null,
-        movement: empKey ? movementByEmpDate.get(empKey) || null : null,
         today,
       })
     },
-    [employee, historyByDate, leaveByEmpDate, movementByEmpDate, today],
+    [employee, historyByDate, leaveByEmpDate, today],
   )
 
   const monthRange = useMemo(() => {
@@ -243,10 +239,9 @@ function EmployeeDetailPage() {
       .map((key) => key.slice(leaveKey.length))
     return attendanceMonthRange(employee, today, [
       ...leaveDates,
-      ...movements.map((mov) => mov.date),
       ...historyByDate.keys(),
     ])
-  }, [employee, leaveByEmpDate, movements, historyByDate, today])
+  }, [employee, leaveByEmpDate, historyByDate, today])
   const calendarMonth = clampMonth(pickedMonth, monthRange)
 
   const calendarCells = useMemo(() => {
@@ -1057,7 +1052,7 @@ function EmployeeDetailPage() {
                   <div className={styles.calSelectedDetails}>
                     <Badge tone="danger">Absent</Badge>
                     <span className={styles.calSelectedEmpty}>
-                      No attendance, leave request, or permission recorded.
+                      No attendance or leave request recorded.
                     </span>
                   </div>
                 ) : selectedCalResolved?.summaryStatus === 'leave' || selectedCalResolved?.label === 'LV' ? (

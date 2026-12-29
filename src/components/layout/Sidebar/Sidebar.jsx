@@ -214,6 +214,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       return (
         target === pathname ||
         (target === '/employees' && pathname.startsWith('/employees/')) ||
+        (target === '/attendance' && pathname.startsWith('/attendance/')) ||
         (target === '/projects' && pathname.startsWith('/projects/')) ||
         (target === '/employee-dashboard/projects' &&
           pathname.startsWith('/employee-dashboard/projects/'))

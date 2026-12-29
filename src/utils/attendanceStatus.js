@@ -54,56 +54,49 @@ export function buildLeaveRequestIndex(leaves = []) {
   return map
 }
 
-/**
- * Indexes permission / movement register entries by `${employeeId}_${iso}`.
- */
-export function buildMovementIndex(movements = []) {
-  const map = new Map()
-  movements.forEach((mov) => {
-    if (!mov?.employeeId || !mov?.date) return
-    const key = `${mov.employeeId}_${mov.date}`
-    if (!map.has(key)) map.set(key, mov)
-  })
-  return map
+/** A permission is an approved part-day ("Partial") leave request. */
+export function isPermission(leaveRequest) {
+  return (
+    APPROVED_LEAVE_STATUSES.has(String(leaveRequest?.status || '').toLowerCase()) &&
+    String(leaveRequest.leavePeriod || '').startsWith('partial')
+  )
 }
 
-/** Cell for a leave request or logged permission, or null when the day has neither. */
-function leaveOrPermissionCell(leaveRequest, movement) {
-  if (leaveRequest) {
-    const reqStatus = String(leaveRequest.status || '').toLowerCase()
-    const leaveLabel = leaveRequest.leaveType || 'Leave'
-    if (APPROVED_LEAVE_STATUSES.has(reqStatus)) {
-      return {
-        label: 'LV',
-        tone: 'purple',
-        title: `On leave · ${leaveLabel}`,
-        summaryStatus: 'leave',
-        derived: true,
-      }
-    }
-    return {
-      label: 'LR',
-      tone: 'warning',
-      title: `Leave requested (Pending) · ${leaveLabel}`,
-      summaryStatus: null,
-      derived: true,
-    }
-  }
+/** "First half · Casual Leave" */
+export function permissionText(leaveRequest) {
+  const half = String(leaveRequest.leavePeriod).includes('second') ? 'Second half' : 'First half'
+  return `${half} · ${leaveRequest.leaveType || 'Leave'}`
+}
 
-  if (movement) {
-    const timeRange = movement.outTime
-      ? ` · ${formatTime12h(movement.outTime)}${movement.returnTime ? ` – ${formatTime12h(movement.returnTime)}` : ''}`
-      : ''
+/** Cell for a day with an active leave request, or null without one. */
+function leaveCell(leaveRequest) {
+  if (!leaveRequest) return null
+  if (isPermission(leaveRequest)) {
     return {
       label: 'PM',
       tone: 'info',
-      title: `Permission · ${movement.purpose || 'Movement'}${timeRange}`,
+      title: `Permission · ${permissionText(leaveRequest)}`,
       summaryStatus: null,
       derived: true,
     }
   }
-
-  return null
+  const leaveLabel = leaveRequest.leaveType || 'Leave'
+  if (APPROVED_LEAVE_STATUSES.has(String(leaveRequest.status || '').toLowerCase())) {
+    return {
+      label: 'LV',
+      tone: 'purple',
+      title: `On leave · ${leaveLabel}`,
+      summaryStatus: 'leave',
+      derived: true,
+    }
+  }
+  return {
+    label: 'LR',
+    tone: 'warning',
+    title: `Leave requested (Pending) · ${leaveLabel}`,
+    summaryStatus: null,
+    derived: true,
+  }
 }
 
 /**
@@ -112,16 +105,16 @@ function leaveOrPermissionCell(leaveRequest, movement) {
  * Rules:
  * 1. Explicit attendance record always wins (Present / Late / Half day / On leave / Absent).
  * 2. Before join date, after last working day, future dates, and Sundays are non-working/NA.
- *    Future dates still show a leave request or permission planned for them.
+ *    Future dates still show a leave request planned for them.
  * 3. Active leave request (approved or pending) prevents auto-marking Absent.
- * 4. Logged movement / permission for that day prevents auto-marking Absent.
- * 5. Otherwise (working day <= today with no attendance, no leave request, and no permission),
- *    the employee is marked Absent ('A').
+ * 4. An approved part-day leave request shows as Permission.
+ * 5. Otherwise (working day <= today with no attendance and no leave request), the employee is
+ *    marked Absent ('A'). The Movement Register has no effect on attendance.
  */
 export function resolveAttendanceCell(
   emp,
   iso,
-  { record = null, leaveRequest = null, movement = null, today = '', isSunday } = {},
+  { record = null, leaveRequest = null, today = '', isSunday } = {},
 ) {
   const meta = statusMeta(record?.status)
   if (meta) {
@@ -159,8 +152,8 @@ export function resolveAttendanceCell(
   const sunday = typeof isSunday === 'boolean' ? isSunday : isSundayISO(iso)
 
   if (today && iso > today) {
-    // Planned leave and permissions show ahead of time, but only count once the day arrives.
-    const upcoming = sunday ? null : leaveOrPermissionCell(leaveRequest, movement)
+    // Planned leave shows ahead of time, but only counts once the day arrives.
+    const upcoming = sunday ? null : leaveCell(leaveRequest)
     if (upcoming) return { ...upcoming, summaryStatus: null }
     return { label: '', tone: 'future', title: 'Upcoming', summaryStatus: null, derived: false }
   }
@@ -169,13 +162,13 @@ export function resolveAttendanceCell(
     return { label: 'WO', tone: 'off', title: 'Weekly off', summaryStatus: null, derived: false }
   }
 
-  const planned = leaveOrPermissionCell(leaveRequest, movement)
+  const planned = leaveCell(leaveRequest)
   if (planned) return planned
 
   return {
     label: 'A',
     tone: 'danger',
-    title: 'Absent (no attendance, leave, or permission)',
+    title: 'Absent (no attendance or leave request)',
     summaryStatus: 'absent',
     derived: true,
   }
@@ -196,8 +189,8 @@ export function attendanceDayPill(resolved, iso) {
 
 /**
  * Months an attendance calendar may show, as { min, max } in 'YYYY-MM'. It starts at the
- * joining month and ends at the current month, or later when `dates` (leave, permissions and
- * records) reach further. `min` is '' when the joining date is not known.
+ * joining month and ends at the current month, or later when `dates` (leave and records)
+ * reach further. `min` is '' when the joining date is not known.
  */
 export function attendanceMonthRange(emp, today, dates = []) {
   const min = String(emp?.joinDate || '').slice(0, 7)

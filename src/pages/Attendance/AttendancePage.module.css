@@ -5,6 +5,25 @@
   padding-bottom: var(--space-6);
 }
 
+.tabsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tabsRow > :first-child {
+  min-width: 0;
+}
+
+.viewToggle {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .notice {
   display: flex;
   align-items: center;

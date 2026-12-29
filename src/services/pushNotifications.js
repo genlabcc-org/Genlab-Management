@@ -228,3 +228,26 @@ export function notifyEmployeeLeaveDecided(requestId) {
     },
   )
 }
+
+/** Fire-and-forget push notification to the employees a new announcement is for. */
+export function notifyEmployeesAnnouncement({
+  id,
+  title,
+  message,
+  priority,
+  audience,
+  audienceLabel,
+}) {
+  return authenticatedPost('/api/push', {
+    action: 'notify-announcement',
+    announcementId: id,
+    title,
+    message,
+    priority,
+    audience,
+    audienceLabel,
+  }).catch((err) => {
+    console.warn('[push] Could not send announcement:', err?.message || err)
+    return null
+  })
+}

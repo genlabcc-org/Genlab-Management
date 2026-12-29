@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CalendarX2, Download, RefreshCw } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { CalendarDays, CalendarX2, Download, List, RefreshCw } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
-import { useAllMovements, useLeaveRequests } from '../../hooks/useCollections.js'
+import { useLeaveRequests } from '../../hooks/useCollections.js'
 import { useOrganizationTabs } from '../../hooks/useOrganizationTabs.js'
 import { ATTENDED } from '../../constants/attendance.js'
+import { employeesInMonth } from '../../utils/attendanceDay.js'
 import {
   buildLeaveRequestIndex,
-  buildMovementIndex,
   isSundayISO,
   resolveAttendanceCell,
 } from '../../utils/attendanceStatus.js'
@@ -21,10 +22,12 @@ import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import OrganizationTabs from '../../components/common/OrganizationTabs/OrganizationTabs.jsx'
 import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
 import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
+import IconButton from '../../components/common/IconButton/IconButton.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
+import AttendanceDayCounts from '../../components/attendance/AttendanceDayCounts/AttendanceDayCounts.jsx'
 import AttendanceToolbar from '../../components/attendance/AttendanceToolbar/AttendanceToolbar.jsx'
 import AttendanceSummary from '../../components/attendance/AttendanceSummary/AttendanceSummary.jsx'
 import MonthlyAttendanceGrid from '../../components/attendance/MonthlyAttendanceGrid/MonthlyAttendanceGrid.jsx'
@@ -52,10 +55,35 @@ function AttendancePage() {
     importAllDeviceData,
   } = useEmployees()
   const today = toISODate()
-  const [month, setMonth] = useState(() => today.slice(0, 7))
-  const [orgFilter, setOrgFilter] = useState('all')
+  // Kept in the address, so coming back from a day's page (or a refresh) shows the same thing.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const setParam = (name, value, usual) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value === usual) next.delete(name)
+        else next.set(name, value)
+        return next
+      },
+      { replace: true },
+    )
+  const thisMonth = today.slice(0, 7)
+  const monthParam = searchParams.get('month') || ''
+  const month = /^\d{4}-\d{2}$/.test(monthParam) && monthParam < thisMonth ? monthParam : thisMonth
+  const calendarView = searchParams.get('view') === 'calendar'
+  const orgFilter = searchParams.get('org') || 'all'
+  const department = searchParams.get('team') || 'all'
+  const setMonth = (value) => setParam('month', value, thisMonth)
+  const setOrgFilter = (value) => setParam('org', value, 'all')
+  const setDepartment = (value) => setParam('team', value, 'all')
+  const setView = (value) => setParam('view', value, 'table')
+  const dayLink = (iso) => {
+    const filters = new URLSearchParams()
+    if (orgFilter !== 'all') filters.set('org', orgFilter)
+    if (department !== 'all') filters.set('team', department)
+    return { pathname: `/attendance/${iso}`, search: filters.toString() }
+  }
   const [query, setQuery] = useState('')
-  const [department, setDepartment] = useState('all')
   const [toast, setToast] = useState('')
   const [syncingDevice, setSyncingDevice] = useState(false)
   const [manualModal, setManualModal] = useState(null)
@@ -64,16 +92,22 @@ function AttendancePage() {
   const clearToast = useCallback(() => setToast(''), [])
 
   const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(today)
-  const { allRecords } = useAllAttendance()
-  const { leaves, loading: leavesLoading } = useLeaveRequests()
-  const { movements } = useAllMovements()
-  const loading = employeesLoading || recordsLoading || leavesLoading
-  const loadError = employeesError || recordsError
+  const { allRecords, loading: allLoading, error: allError } = useAllAttendance()
+  const { leaves, loading: leavesLoading, error: leavesError } = useLeaveRequests()
+  // The calendar waits for everything, so nobody is counted as absent by mistake.
+  const loading =
+    employeesLoading ||
+    recordsLoading ||
+    leavesLoading ||
+    (calendarView && allLoading)
+  const loadError =
+    employeesError ||
+    recordsError ||
+    (calendarView && (allError || leavesError))
 
   const { organizationTabs, matchesOrg } = useOrganizationTabs(employees)
 
   const leaveByEmpDate = useMemo(() => buildLeaveRequestIndex(leaves), [leaves])
-  const movementByEmpDate = useMemo(() => buildMovementIndex(movements), [movements])
 
   const recordByEmpDate = useMemo(() => {
     const map = new Map()
@@ -117,23 +151,17 @@ function AttendancePage() {
     [employees, today, matchesOrg, orgFilter],
   )
 
-  // Monthly grid: everyone who had joined by the end of the month
-  // (ex-employees only when they have attendance that month).
+  // Table and calendar: everyone who had joined by the end of the month
+  // (ex-employees only when they have attendance that month). Search is for the table only.
   const monthVisible = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const monthEnd = `${month}-31`
-    const withRecords = new Set(
-      allRecords.filter((r) => r.date?.startsWith(month)).map((r) => r.employeeId),
-    )
-    return employees.filter(
+    const q = calendarView ? '' : query.trim().toLowerCase()
+    return employeesInMonth(employees, allRecords, month).filter(
       (emp) =>
-        (emp.status !== 'Inactive' || withRecords.has(emp.id)) &&
-        (!emp.joinDate || emp.joinDate <= monthEnd) &&
         matchesOrg(emp, orgFilter) &&
         (department === 'all' || emp.department === department) &&
         (!q || [emp.name, emp.code, emp.role].some((v) => String(v || '').toLowerCase().includes(q))),
     )
-  }, [employees, allRecords, month, matchesOrg, orgFilter, query, department])
+  }, [employees, allRecords, month, matchesOrg, orgFilter, calendarView, query, department])
 
   const counts = useMemo(() => {
     const result = {}
@@ -143,7 +171,6 @@ function AttendancePage() {
       const cell = resolveAttendanceCell(emp, today, {
         record: records[emp.id] || null,
         leaveRequest: leaveByEmpDate.get(key) || null,
-        movement: movementByEmpDate.get(key) || null,
         today,
         isSunday: todayIsSunday,
       })
@@ -152,7 +179,7 @@ function AttendancePage() {
       }
     })
     return result
-  }, [eligible, records, leaveByEmpDate, movementByEmpDate, today])
+  }, [eligible, records, leaveByEmpDate, today])
 
   const { rate } = rateFor(eligible, records)
 
@@ -236,7 +263,6 @@ function AttendancePage() {
           return resolveAttendanceCell(emp, d, {
             record: byKey.get(key) || null,
             leaveRequest: leaveByEmpDate.get(key) || null,
-            movement: movementByEmpDate.get(key) || null,
             today,
           }).label
         })
@@ -293,17 +319,37 @@ function AttendancePage() {
         />
       </TopbarActions>
 
-      <TopbarActions slot="search">
-        <ExpandableSearch
-          value={query}
-          onChange={setQuery}
-          placeholder="Search employee"
-          label="Search employee"
-          width={180}
-        />
-      </TopbarActions>
+      {!calendarView && (
+        <TopbarActions slot="search">
+          <ExpandableSearch
+            value={query}
+            onChange={setQuery}
+            placeholder="Search employee"
+            label="Search employee"
+            width={180}
+          />
+        </TopbarActions>
+      )}
 
-      <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
+      <div className={styles.tabsRow}>
+        <OrganizationTabs tabs={organizationTabs} value={orgFilter} onChange={setOrgFilter} />
+        <div className={styles.viewToggle}>
+          <IconButton
+            icon={List}
+            label="Table view"
+            aria-pressed={!calendarView}
+            variant={calendarView ? 'surface' : 'primary'}
+            onClick={() => setView('table')}
+          />
+          <IconButton
+            icon={CalendarDays}
+            label="Calendar view"
+            aria-pressed={calendarView}
+            variant={calendarView ? 'primary' : 'surface'}
+            onClick={() => setView('calendar')}
+          />
+        </div>
+      </div>
 
       <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
 
@@ -316,13 +362,20 @@ function AttendancePage() {
 
       {loading || loadError ? (
         <DataStatus loading={loading} error={loadError} rows={5} label="Loading attendance" />
+      ) : monthVisible.length && calendarView ? (
+        <AttendanceDayCounts
+          employees={monthVisible}
+          recordByEmpDate={recordByEmpDate}
+          leaveByEmpDate={leaveByEmpDate}
+          month={month}
+          dayLink={dayLink}
+        />
       ) : monthVisible.length ? (
         <MonthlyAttendanceGrid
           key={`${month}|${orgFilter}|${department}|${query}`}
           employees={monthVisible}
           allRecords={allRecords}
           leaveByEmpDate={leaveByEmpDate}
-          movementByEmpDate={movementByEmpDate}
           month={month}
           onCellClick={(emp, dayIso, rec) => openManualAttendance(emp, dayIso, rec)}
         />

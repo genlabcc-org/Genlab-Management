@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js'
+import { notifyEmployeesAnnouncement } from '../pushNotifications.js'
 import { logActivity } from './activityLogsService.js'
 import {
   TABLES,
@@ -83,6 +84,7 @@ export async function createAnnouncement(data) {
   )
 
   notifyTable(TABLES.tasks)
+  if (payload.active) notifyEmployeesAnnouncement({ ...payload, id })
   logActivity({
     action: 'Published announcement',
     module: 'Announcements',
