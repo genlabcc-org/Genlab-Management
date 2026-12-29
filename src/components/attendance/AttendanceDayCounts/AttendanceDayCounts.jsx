@@ -5,8 +5,10 @@ import { isSundayISO } from '../../../utils/attendanceStatus.js'
 import { formatDate, toISODate } from '../../../utils/date.js'
 import styles from './AttendanceDayCounts.module.css'
 
+const COUNTS = [PRESENT_GROUP, ...DAY_GROUPS]
+
 /**
- * The month as a calendar for everyone: how many are absent, late, on leave and so on each day.
+ * The month as a calendar for everyone: how many are present, absent, late, on leave and so on each day.
  * A day opens `dayLink(iso)`, the page with the names.
  */
 function AttendanceDayCounts({
@@ -37,7 +39,7 @@ function AttendanceDayCounts({
   return (
     <section className={styles.card} aria-label="Attendance calendar">
       <div className={styles.legend}>
-        {DAY_GROUPS.map((g) => (
+        {COUNTS.map((g) => (
           <span key={g.id} className={styles.legendItem}>
             <span className={`${styles.legendCode} ${styles[g.tone]}`}>{g.short}</span>
             {g.label}
@@ -55,11 +57,8 @@ function AttendanceDayCounts({
           <span key={`blank-${i}`} />
         ))}
         {days.map(({ iso, day, isSunday, people }) => {
-          const shown = DAY_GROUPS.filter((g) => people[g.id])
-          const present = people.present?.length || 0
-          if (isSunday && present) shown.push(PRESENT_GROUP)
-          const allPresent = !shown.length && present > 0
-          const Day = Object.keys(people).length ? Link : 'div'
+          const shown = COUNTS.filter((g) => people[g.id])
+          const Day = shown.length ? Link : 'div'
           return (
             <Day
               key={iso}
@@ -69,7 +68,6 @@ function AttendanceDayCounts({
                 formatDate(iso),
                 isSunday && 'Week off',
                 ...shown.map((g) => `${people[g.id].length} ${g.label}`),
-                allPresent && 'All present',
               ]
                 .filter(Boolean)
                 .join(', ')}
@@ -85,13 +83,6 @@ function AttendanceDayCounts({
                   <strong>{people[g.id].length}</strong>
                 </span>
               ))}
-              {allPresent && (
-                <span className={`${styles.count} ${styles.success}`}>
-                  <span className={styles.long}>All present</span>
-                  <span className={styles.short}>P</span>
-                  <strong>{present}</strong>
-                </span>
-              )}
             </Day>
           )
         })}
