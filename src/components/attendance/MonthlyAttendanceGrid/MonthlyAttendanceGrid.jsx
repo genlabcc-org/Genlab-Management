@@ -79,7 +79,7 @@ function MonthlyAttendanceGrid({
                   <span className={styles.dayName}>{d.weekday}</span>
                 </th>
               ))}
-              <th className={`${styles.headCell} ${styles.totalHead}`} title="Present, late and half days">
+              <th className={`${styles.headCell} ${styles.totalHead}`} title="Present, on duty, late and half days">
                 Total
               </th>
             </tr>

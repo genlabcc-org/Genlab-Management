@@ -49,7 +49,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
@@ -79,6 +79,10 @@
 
 .info {
   background: var(--color-info);
+}
+
+.teal {
+  background: var(--color-teal);
 }
 
 .purple {
@@ -112,8 +116,17 @@
 }
 
 @media (max-width: 760px) {
+  /* Rows of 4 and 3 so all seven fill the width. */
   .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .card {
+    grid-column: span 3;
+  }
+
+  .card:nth-child(n + 5) {
+    grid-column: span 4;
   }
 }
 

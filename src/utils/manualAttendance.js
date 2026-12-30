@@ -25,7 +25,8 @@ export function manualAttendance({ date, checkIn, checkOut, record, shiftTiming,
   const checkOutChanged = checkOut !== (record?.checkOut || '')
   return {
     patch: {
-      status: checkInStatus(checkIn, shiftTiming),
+      // Correcting the times keeps the employee's own entry as On duty.
+      status: record?.status === 'on-duty' ? 'on-duty' : checkInStatus(checkIn, shiftTiming),
       checkIn,
       checkOut,
       ...(checkOutChanged

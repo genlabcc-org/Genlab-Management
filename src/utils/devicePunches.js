@@ -64,6 +64,7 @@ export function groupPunches(punches, findEmployee) {
  *
  * Anything a person entered wins: for such records only the check-out can still come
  * from the device, and only while nobody has typed a check-out themselves.
+ * An employee's own check-out moves later when they scan again after it.
  * (Records without a device source, including old ones with no source, count as manual.)
  */
 export function mergeDevicePunches(existing, group) {
@@ -79,7 +80,8 @@ export function mergeDevicePunches(existing, group) {
       return real > (record.checkIn || '') ? { checkOut: real, checkOutSource: 'device' } : null
     }
     const deviceOwnsCheckOut =
-      record.checkOutSource === 'device' || (!record.checkOut && record.checkOutSource !== 'manual')
+      ['device', 'self'].includes(record.checkOutSource) ||
+      (!record.checkOut && record.checkOutSource !== 'manual')
     if (!deviceOwnsCheckOut) return null
     const checkOut = last([...group.times, record.checkOut])
     if (!checkOut || checkOut === record.checkOut || checkOut <= (record.checkIn || '')) return null

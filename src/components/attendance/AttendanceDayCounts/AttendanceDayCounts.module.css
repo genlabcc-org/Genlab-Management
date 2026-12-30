@@ -81,6 +81,7 @@ a.day:hover,
 .success { color: var(--color-success); }
 .warning { color: var(--color-warning); }
 .info { color: var(--color-info); }
+.teal { color: var(--color-teal); }
 .purple { color: var(--color-purple); }
 .danger { color: var(--color-danger); }
 
@@ -91,8 +92,7 @@ a.day:hover,
 
 /* Narrow days: short codes, with a key above the calendar. */
 @media (max-width: 1080px) {
-  .long,
-  .offLabel {
+  .long {
     display: none;
   }
 

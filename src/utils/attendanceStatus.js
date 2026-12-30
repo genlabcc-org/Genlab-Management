@@ -68,6 +68,14 @@ export function permissionText(leaveRequest) {
   return `${half} · ${leaveRequest.leaveType || 'Leave'}`
 }
 
+/** Why an employee checked in or out by themselves, or ''. */
+export function manualReason(record) {
+  if (record?.status !== 'on-duty') return ''
+  return [record.checkInReason, record.checkOutReason]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** Cell for a day with an active leave request, or null without one. */
 function leaveCell(leaveRequest) {
   if (!leaveRequest) return null
@@ -103,7 +111,8 @@ function leaveCell(leaveRequest) {
  * Resolves what an employee's attendance cell should display for a single date.
  *
  * Rules:
- * 1. Explicit attendance record always wins (Present / Late / Half day / On leave / Absent).
+ * 1. Explicit attendance record always wins (Present / On duty / Late / Half day / On leave /
+ *    Absent).
  * 2. Before join date, after last working day, future dates, and Sundays are non-working/NA.
  *    Future dates still show a leave request planned for them.
  * 3. Active leave request (approved or pending) prevents auto-marking Absent.
@@ -121,10 +130,11 @@ export function resolveAttendanceCell(
     const times = record.checkIn
       ? ` · ${formatTime12h(record.checkIn)}${record.checkOut ? ` – ${formatTime12h(record.checkOut)}` : ''}`
       : ''
+    const reason = manualReason(record)
     return {
       label: meta.short,
       tone: meta.tone,
-      title: `${meta.label}${times}`,
+      title: `${meta.label}${times}${reason ? ` · ${reason}` : ''}`,
       summaryStatus: meta.id,
       derived: false,
     }
@@ -159,7 +169,7 @@ export function resolveAttendanceCell(
   }
 
   if (sunday) {
-    return { label: 'WO', tone: 'off', title: 'Weekly off', summaryStatus: null, derived: false }
+    return { label: 'Off', tone: 'off', title: 'Off', summaryStatus: null, derived: false }
   }
 
   const planned = leaveCell(leaveRequest)
@@ -178,8 +188,8 @@ export function resolveAttendanceCell(
 export function attendanceDayPill(resolved, iso) {
   const meta = statusMeta(resolved?.summaryStatus)
   if (meta) return { label: meta.label, tone: meta.tone }
-  if (resolved?.label === 'WO' || (resolved?.label !== 'NA' && isSundayISO(iso))) {
-    return { label: 'Week off', tone: 'neutral' }
+  if (resolved?.label === 'Off' || (resolved?.label !== 'NA' && isSundayISO(iso))) {
+    return { label: 'Off', tone: 'neutral' }
   }
   if (resolved?.label === 'LV') return { label: 'On leave', tone: 'purple' }
   if (resolved?.label === 'LR') return { label: 'Leave req', tone: 'warning' }

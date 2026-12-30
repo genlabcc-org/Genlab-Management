@@ -12,21 +12,18 @@ import {
   isSundayISO,
   resolveAttendanceCell,
 } from '../../utils/attendanceStatus.js'
-import { currentTime, formatDate, formatTime12h, toISODate } from '../../utils/date.js'
-import { manualAttendance, manualTimes } from '../../utils/manualAttendance.js'
+import { toISODate } from '../../utils/date.js'
 import { downloadCsv } from '../../utils/csv.js'
-import { dbErrorMessage } from '../../utils/dbError.js'
 import { pullAllHikvisionData } from '../../services/hikvisionService.js'
 import Button from '../../components/common/Button/Button.jsx'
 import EmptyState from '../../components/common/EmptyState/EmptyState.jsx'
 import OrganizationTabs from '../../components/common/OrganizationTabs/OrganizationTabs.jsx'
 import OverflowMenu from '../../components/common/OverflowMenu/OverflowMenu.jsx'
-import { FormField, TextInput } from '../../components/common/FormField/FormField.jsx'
 import IconButton from '../../components/common/IconButton/IconButton.jsx'
-import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import { errorToast } from '../../utils/toast.js'
 import DataStatus from '../../components/common/DataStatus/DataStatus.jsx'
+import AttendanceEditModal from '../../components/attendance/AttendanceEditModal/AttendanceEditModal.jsx'
 import AttendanceDayCounts from '../../components/attendance/AttendanceDayCounts/AttendanceDayCounts.jsx'
 import AttendanceToolbar from '../../components/attendance/AttendanceToolbar/AttendanceToolbar.jsx'
 import AttendanceSummary from '../../components/attendance/AttendanceSummary/AttendanceSummary.jsx'
@@ -50,8 +47,6 @@ function AttendancePage() {
     employees,
     loading: employeesLoading,
     error: employeesError,
-    saveAttendance,
-    clearAttendance,
     importAllDeviceData,
   } = useEmployees()
   const today = toISODate()
@@ -86,9 +81,7 @@ function AttendancePage() {
   const [query, setQuery] = useState('')
   const [toast, setToast] = useState('')
   const [syncingDevice, setSyncingDevice] = useState(false)
-  const [manualModal, setManualModal] = useState(null)
-  const [manualError, setManualError] = useState('')
-  const [savingManual, setSavingManual] = useState(false)
+  const [editing, setEditing] = useState(null) // { employee, date }
   const clearToast = useCallback(() => setToast(''), [])
 
   const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(today)
@@ -183,70 +176,6 @@ function AttendancePage() {
 
   const { rate } = rateFor(eligible, records)
 
-  const openManualAttendance = (emp, targetDate, existingRec = null) => {
-    if (!emp) return
-    const rec = existingRec || recordByEmpDate.get(`${emp.id}_${targetDate}`) || null
-    setManualError('')
-    setManualModal({
-      employeeId: emp.id,
-      employeeName: emp.name,
-      shiftTiming: emp.shiftTiming || '',
-      date: targetDate,
-      ...manualTimes(rec, emp.shiftTiming),
-    })
-  }
-
-  const handleManualSubmit = async (e) => {
-    e.preventDefault()
-    if (!manualModal) return
-
-    const { employeeId, employeeName, shiftTiming, date: targetDate } = manualModal
-    const checkIn = String(manualModal.checkIn || '').trim()
-    const checkOut = String(manualModal.checkOut || '').trim()
-    const { error, patch } = manualAttendance({
-      date: targetDate,
-      checkIn,
-      checkOut,
-      record: recordByEmpDate.get(`${employeeId}_${targetDate}`),
-      shiftTiming: shiftTiming,
-      today,
-      now: currentTime(),
-    })
-    if (error) {
-      setManualError(error)
-      return
-    }
-
-    setSavingManual(true)
-    setManualError('')
-    try {
-      await saveAttendance(targetDate, employeeId, patch)
-      setToast(
-        `Saved ${employeeName} on ${formatDate(targetDate)} (${formatTime12h(checkIn)} – ${formatTime12h(checkOut)}).`,
-      )
-      setManualModal(null)
-    } catch (err) {
-      setManualError(dbErrorMessage(err))
-    } finally {
-      setSavingManual(false)
-    }
-  }
-
-  const handleClearManual = async () => {
-    if (!manualModal) return
-    setSavingManual(true)
-    setManualError('')
-    try {
-      await clearAttendance(manualModal.date, manualModal.employeeId)
-      setToast(`Cleared attendance for ${manualModal.employeeName} on ${formatDate(manualModal.date)}.`)
-      setManualModal(null)
-    } catch (err) {
-      setManualError(dbErrorMessage(err))
-    } finally {
-      setSavingManual(false)
-    }
-  }
-
   const exportMonthCsv = () => {
     const [y, m] = month.split('-').map(Number)
     const dayCount = new Date(y, m, 0).getDate()
@@ -272,9 +201,8 @@ function AttendancePage() {
     )
   }
 
-  const hasExistingManual = Boolean(
-    manualModal && recordByEmpDate.has(`${manualModal.employeeId}_${manualModal.date}`),
-  )
+  const editedKey = editing ? `${editing.employee.id}_${editing.date}` : ''
+  const editedRecord = recordByEmpDate.get(editedKey) || null
 
   return (
     <div className={styles.page}>
@@ -377,7 +305,7 @@ function AttendancePage() {
           allRecords={allRecords}
           leaveByEmpDate={leaveByEmpDate}
           month={month}
-          onCellClick={(emp, dayIso, rec) => openManualAttendance(emp, dayIso, rec)}
+          onCellClick={(employee, date) => setEditing({ employee, date })}
         />
       ) : (
         <div className={styles.emptyWrap}>
@@ -393,74 +321,22 @@ function AttendancePage() {
         </div>
       )}
 
-      {manualModal && (
-        <Modal
-          open={Boolean(manualModal)}
-          onClose={() => !savingManual && setManualModal(null)}
-          title={manualModal.employeeName}
-          subtitle={[formatDate(manualModal.date), manualModal.shiftTiming].filter(Boolean).join(' · ')}
-          width={380}
-          footer={
-            <div className={styles.manualFooter}>
-              <div>
-                {hasExistingManual && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearManual}
-                    disabled={savingManual}
-                  >
-                    Clear
-                  </Button>
-                )}
-              </div>
-              <div className={styles.manualFooterActions}>
-                <Button variant="soft" size="sm" onClick={() => setManualModal(null)} disabled={savingManual}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" form="manual-attendance-form" disabled={savingManual}>
-                  {savingManual ? 'Saving…' : 'Save'}
-                </Button>
-              </div>
-            </div>
-          }
-        >
-          <form
-            id="manual-attendance-form"
-            onSubmit={handleManualSubmit}
-            className={styles.timeForm}
-          >
-            <div className={styles.manualRow}>
-              <FormField label="Check in" htmlFor="manual-checkin" required>
-                <TextInput
-                  id="manual-checkin"
-                  type="time"
-                  value={manualModal.checkIn}
-                  onChange={(e) => {
-                    setManualModal((prev) => ({ ...prev, checkIn: e.target.value }))
-                    if (manualError) setManualError('')
-                  }}
-                  disabled={savingManual}
-                />
-              </FormField>
-
-              <FormField label="Check out" htmlFor="manual-checkout" required>
-                <TextInput
-                  id="manual-checkout"
-                  type="time"
-                  value={manualModal.checkOut}
-                  onChange={(e) => {
-                    setManualModal((prev) => ({ ...prev, checkOut: e.target.value }))
-                    if (manualError) setManualError('')
-                  }}
-                  disabled={savingManual}
-                />
-              </FormField>
-            </div>
-
-            {manualError && <p className={styles.manualError}>{manualError}</p>}
-          </form>
-        </Modal>
+      {editing && (
+        <AttendanceEditModal
+          employee={editing.employee}
+          date={editing.date}
+          record={editedRecord}
+          resolved={resolveAttendanceCell(editing.employee, editing.date, {
+            record: editedRecord,
+            leaveRequest: leaveByEmpDate.get(editedKey) || null,
+            today,
+          })}
+          onClose={() => setEditing(null)}
+          onDone={(message) => {
+            setEditing(null)
+            setToast(message)
+          }}
+        />
       )}
 
       <Toast message={toast} onClose={clearToast} />

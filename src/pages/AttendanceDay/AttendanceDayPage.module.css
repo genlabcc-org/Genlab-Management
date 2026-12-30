@@ -22,6 +22,7 @@
 .success { color: var(--color-success); }
 .warning { color: var(--color-warning); }
 .info { color: var(--color-info); }
+.teal { color: var(--color-teal); }
 .purple { color: var(--color-purple); }
 .danger { color: var(--color-danger); }
 

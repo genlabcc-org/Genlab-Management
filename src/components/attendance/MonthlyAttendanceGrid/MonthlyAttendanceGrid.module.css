@@ -205,6 +205,11 @@
   color: var(--color-info);
 }
 
+.teal {
+  background: var(--color-teal-soft);
+  color: var(--color-teal);
+}
+
 .purple,
 .off {
   background: var(--color-purple-soft);

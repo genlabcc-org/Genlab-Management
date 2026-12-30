@@ -66,7 +66,7 @@ function AttendanceDayCounts({
               className={`${styles.day} ${iso === today ? styles.today : ''} ${isSunday ? styles.off : ''}`}
               aria-label={[
                 formatDate(iso),
-                isSunday && 'Week off',
+                isSunday && 'Off',
                 ...shown.map((g) => `${people[g.id].length} ${g.label}`),
               ]
                 .filter(Boolean)
@@ -74,7 +74,7 @@ function AttendanceDayCounts({
             >
               <span className={styles.dayTop}>
                 <span className={styles.dayNum}>{day}</span>
-                {isSunday && <span className={styles.offLabel}>Week off</span>}
+                {isSunday && <span className={styles.offLabel}>Off</span>}
               </span>
               {shown.map((g) => (
                 <span key={g.id} className={`${styles.count} ${styles[g.tone]}`}>

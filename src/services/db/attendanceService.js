@@ -1,4 +1,5 @@
 import { mergeDevicePunches } from '../../utils/devicePunches.js'
+import { authenticatedPost } from '../authenticatedPost.js'
 import { supabase } from '../supabase.js'
 import { logActivity } from './activityLogsService.js'
 import {
@@ -65,6 +66,19 @@ export async function saveAttendance(date, employeeId, patch) {
         .join(' · '),
     })
   }
+}
+
+/** Checks the signed-in employee in or out for today. The server sets the time. */
+export async function checkMyself(action, reason) {
+  const result = await authenticatedPost('/api/attendance', { action, reason })
+  notifyTable(TABLES.attendance)
+  logActivity({
+    action: action === 'check-in' ? 'Checked in manually' : 'Checked out manually',
+    module: 'Attendance',
+    target: result.date,
+    details: [result.time, reason].join(' · '),
+  })
+  return result
 }
 
 export async function clearAttendance(date, employeeId) {

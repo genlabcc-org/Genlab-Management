@@ -370,9 +370,13 @@
   transition: background var(--transition), color var(--transition);
 }
 
-.tile:hover {
+.tile:hover:not(:disabled) {
   background: var(--color-surface-alt);
   cursor: pointer;
+}
+
+.tile:disabled {
+  color: var(--color-text-muted);
 }
 
 .tileIcon {
@@ -753,7 +757,7 @@
 /* Month totals above the calendar */
 .monthStats {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
 }
@@ -761,6 +765,7 @@
 .monthStat {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: var(--space-1);
   min-width: 0;
   padding: var(--space-3);
@@ -854,6 +859,7 @@
 .dot_success { background: var(--color-success); }
 .dot_warning { background: var(--color-warning); }
 .dot_info { background: var(--color-info); }
+.dot_teal { background: var(--color-teal); }
 .dot_purple { background: var(--color-purple); }
 .dot_danger { background: var(--color-danger); }
 
@@ -908,6 +914,7 @@
 .calTone_success { background: var(--color-success-soft); }
 .calTone_warning { background: var(--color-warning-soft); }
 .calTone_info { background: var(--color-info-soft); }
+.calTone_teal { background: var(--color-teal-soft); }
 .calTone_purple { background: var(--color-purple-soft); }
 .calTone_danger { background: var(--color-danger-soft); }
 .calTone_neutral { background: var(--color-surface-hover); }
@@ -936,6 +943,7 @@
 .pill_success { background: var(--color-success); color: #fff; }
 .pill_warning { background: var(--color-warning); color: #fff; }
 .pill_info { background: var(--color-info); color: #fff; }
+.pill_teal { background: var(--color-teal); color: #fff; }
 .pill_purple { background: var(--color-purple); color: #fff; }
 .pill_danger { background: var(--color-danger); color: #fff; }
 .pill_neutral { background: var(--color-text-muted); color: #fff; }
@@ -1015,23 +1023,13 @@
 
 @media (max-width: 1100px) {
   .monthStats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 720px) {
-  /* Rows of 2, 3 and 3 so all eight totals fill the width. */
-  .monthStats {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
   .monthStat {
-    grid-column: span 2;
-    padding: var(--space-2) var(--space-3);
-  }
-
-  .monthStat:nth-child(-n + 2) {
-    grid-column: span 3;
+    padding: var(--space-2) 10px;
   }
 }
 

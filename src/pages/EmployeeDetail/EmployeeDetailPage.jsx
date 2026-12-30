@@ -34,6 +34,7 @@ import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useLeaveRequests } from '../../hooks/useCollections.js'
 import {
   attendanceDayPill,
+  manualReason,
   attendanceMonthRange,
   buildLeaveRequestIndex,
   clampMonth,
@@ -55,7 +56,6 @@ import {
   suggestedNextEmploymentType,
 } from '../../utils/employmentHistory.js'
 import {
-  currentTime,
   formatDate,
   formatDuration,
   formatTime12h,
@@ -63,8 +63,8 @@ import {
   minutesBetween,
   toISODate,
 } from '../../utils/date.js'
-import { manualAttendance, manualTimes } from '../../utils/manualAttendance.js'
 import Avatar from '../../components/common/Avatar/Avatar.jsx'
+import AttendanceEditModal from '../../components/attendance/AttendanceEditModal/AttendanceEditModal.jsx'
 import Badge from '../../components/common/Badge/Badge.jsx'
 import Button from '../../components/common/Button/Button.jsx'
 import ConfirmDialog from '../../components/common/ConfirmDialog/ConfirmDialog.jsx'
@@ -134,8 +134,6 @@ function EmployeeDetailPage() {
     error: employeesError,
     updateEmployee,
     removeEmployee,
-    saveAttendance,
-    clearAttendance,
   } = useEmployees()
   const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
   const { leaves } = useLeaveRequests()
@@ -163,9 +161,7 @@ function EmployeeDetailPage() {
   const [activeTab, setActiveTab] = useState('attendance')
   const [pickedMonth, setPickedMonth] = useState(() => toISODate().slice(0, 7))
   const [selectedCalDate, setSelectedCalDate] = useState(() => toISODate())
-  const [manualModal, setManualModal] = useState(null)
-  const [manualError, setManualError] = useState('')
-  const [savingManual, setSavingManual] = useState(false)
+  const [editingDate, setEditingDate] = useState('')
   const [toast, setToast] = useState(() => location.state?.toast || '')
   const clearToast = useCallback(() => setToast(''), [])
   const [transitionOpen, setTransitionOpen] = useState(false)
@@ -205,6 +201,8 @@ function EmployeeDetailPage() {
         date: record.date,
         status: record.status,
         verifyMode: record.verifyMode || '',
+        checkInReason: record.checkInReason || '',
+        checkOutReason: record.checkOutReason || '',
         checkIn: record.checkIn || '',
         checkOut: record.checkOut || '',
         minutes: minutesBetween(record.checkIn, record.checkOut),
@@ -276,67 +274,6 @@ function EmployeeDetailPage() {
     [resolveDay, selectedCalDate, selectedCalRecord],
   )
   const canEditAttendance = !isEmployeeRole
-
-  const openManualAttendance = (targetDate, rec = null) => {
-    if (!canEditAttendance || !employee || !targetDate || targetDate > today) return
-    const existing = rec || historyByDate.get(targetDate) || null
-    setManualError('')
-    setManualModal({
-      date: targetDate,
-      ...manualTimes(existing, employee.shiftTiming),
-    })
-  }
-
-  const handleManualSubmit = async (e) => {
-    e.preventDefault()
-    if (!manualModal || !employee) return
-
-    const targetDate = manualModal.date
-    const checkIn = String(manualModal.checkIn || '').trim()
-    const checkOut = String(manualModal.checkOut || '').trim()
-    const { error, patch } = manualAttendance({
-      date: targetDate,
-      checkIn,
-      checkOut,
-      record: historyByDate.get(targetDate),
-      shiftTiming: employee.shiftTiming,
-      today,
-      now: currentTime(),
-    })
-    if (error) {
-      setManualError(error)
-      return
-    }
-
-    setSavingManual(true)
-    setManualError('')
-    try {
-      await saveAttendance(targetDate, employee.id, patch)
-      setToast(
-        `Saved ${employee.name} on ${formatDate(targetDate)} (${formatTime12h(checkIn)} – ${formatTime12h(checkOut)}).`,
-      )
-      setManualModal(null)
-    } catch (err) {
-      setManualError(dbErrorMessage(err))
-    } finally {
-      setSavingManual(false)
-    }
-  }
-
-  const handleClearManual = async () => {
-    if (!manualModal || !employee) return
-    setSavingManual(true)
-    setManualError('')
-    try {
-      await clearAttendance(manualModal.date, employee.id)
-      setToast(`Cleared attendance for ${employee.name} on ${formatDate(manualModal.date)}.`)
-      setManualModal(null)
-    } catch (err) {
-      setManualError(dbErrorMessage(err))
-    } finally {
-      setSavingManual(false)
-    }
-  }
 
   const attendanceStats = useMemo(() => {
     const monthDays = calendarCells.filter(Boolean)
@@ -986,7 +923,7 @@ function EmployeeDetailPage() {
                       type="button"
                       onClick={() => {
                         setSelectedCalDate(cell.iso)
-                        if (isEditable) openManualAttendance(cell.iso, cell.record)
+                        if (isEditable) setEditingDate(cell.iso)
                       }}
                       title={
                         isEditable
@@ -1047,6 +984,11 @@ function EmployeeDetailPage() {
                     <span className={styles.calDetailItem}>
                       Worked: <strong>{formatDuration(selectedCalRecord.minutes)}</strong>
                     </span>
+                    {manualReason(selectedCalRecord) && (
+                      <span className={styles.calDetailItem}>
+                        Reason: <strong>{manualReason(selectedCalRecord)}</strong>
+                      </span>
+                    )}
                   </div>
                 ) : selectedCalResolved?.summaryStatus === 'absent' ? (
                   <div className={styles.calSelectedDetails}>
@@ -1070,11 +1012,11 @@ function EmployeeDetailPage() {
                     <Badge tone="info">Permission</Badge>
                     <span className={styles.calSelectedEmpty}>{selectedCalResolved.title}</span>
                   </div>
-                ) : selectedCalResolved?.label === 'WO' ||
+                ) : selectedCalResolved?.label === 'Off' ||
                   (selectedCalResolved?.label !== 'NA' && isSundayISO(selectedCalDate)) ? (
                   <div className={styles.calSelectedDetails}>
-                    <Badge tone="neutral">Week off</Badge>
-                    <span className={styles.calSelectedEmpty}>Sunday · Weekly off</span>
+                    <Badge tone="neutral">Off</Badge>
+                    <span className={styles.calSelectedEmpty}>Sunday</span>
                   </div>
                 ) : (
                   <span className={styles.calSelectedEmpty}>
@@ -1281,79 +1223,18 @@ function EmployeeDetailPage() {
         </form>
       </Modal>
 
-      {manualModal && (
-        <Modal
-          open={Boolean(manualModal)}
-          onClose={() => !savingManual && setManualModal(null)}
-          title={employee.name}
-          subtitle={[formatDate(manualModal.date), employee.shiftTiming].filter(Boolean).join(' · ')}
-          width={380}
-          footer={
-            <div className={styles.manualFooter}>
-              <div>
-                {historyByDate.has(manualModal.date) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearManual}
-                    disabled={savingManual}
-                  >
-                    Clear
-                  </Button>
-                )}
-              </div>
-              <div className={styles.manualFooterActions}>
-                <Button
-                  variant="soft"
-                  size="sm"
-                  onClick={() => setManualModal(null)}
-                  disabled={savingManual}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" form="detail-manual-attendance-form" disabled={savingManual}>
-                  {savingManual ? 'Saving…' : 'Save'}
-                </Button>
-              </div>
-            </div>
-          }
-        >
-          <form
-            id="detail-manual-attendance-form"
-            onSubmit={handleManualSubmit}
-            className={styles.manualForm}
-          >
-            <div className={styles.manualRow}>
-              <FormField label="Check in" htmlFor="detail-manual-checkin" required>
-                <TextInput
-                  id="detail-manual-checkin"
-                  type="time"
-                  value={manualModal.checkIn}
-                  onChange={(e) => {
-                    setManualModal((prev) => ({ ...prev, checkIn: e.target.value }))
-                    if (manualError) setManualError('')
-                  }}
-                  disabled={savingManual}
-                />
-              </FormField>
-
-              <FormField label="Check out" htmlFor="detail-manual-checkout" required>
-                <TextInput
-                  id="detail-manual-checkout"
-                  type="time"
-                  value={manualModal.checkOut}
-                  onChange={(e) => {
-                    setManualModal((prev) => ({ ...prev, checkOut: e.target.value }))
-                    if (manualError) setManualError('')
-                  }}
-                  disabled={savingManual}
-                />
-              </FormField>
-            </div>
-
-            {manualError && <p className={styles.manualError}>{manualError}</p>}
-          </form>
-        </Modal>
+      {editingDate && (
+        <AttendanceEditModal
+          employee={employee}
+          date={editingDate}
+          record={historyByDate.get(editingDate) || null}
+          resolved={resolveDay(editingDate)}
+          onClose={() => setEditingDate('')}
+          onDone={(message) => {
+            setEditingDate('')
+            setToast(message)
+          }}
+        />
       )}
 
       <ConfirmDialog

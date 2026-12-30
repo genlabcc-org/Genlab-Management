@@ -105,7 +105,7 @@ test('a day lists permission from leave requests, also for someone who came to w
 })
 
 test('does not mark Sundays, future dates, before-joining dates, or ex-employees after last working day as Absent', () => {
-  assert.equal(resolveAttendanceCell(emp, '2026-12-20', { today }).label, 'WO') // Sunday
+  assert.equal(resolveAttendanceCell(emp, '2026-12-20', { today }).label, 'Off') // Sunday
   assert.equal(resolveAttendanceCell(emp, '2026-12-23', { today }).label, '') // Future
   assert.equal(resolveAttendanceCell(emp, '2026-11-30', { today }).label, 'NA') // Before join
 
@@ -114,7 +114,7 @@ test('does not mark Sundays, future dates, before-joining dates, or ex-employees
   assert.equal(resolveAttendanceCell(exEmp, '2026-12-09', { today }).label, 'A')
 })
 
-test('calendar pills cover absent, leave, leave request, permission and week off', () => {
+test('calendar pills cover absent, leave, leave request, permission and Sundays', () => {
   const pillFor = (iso, options = {}) =>
     attendanceDayPill(resolveAttendanceCell(emp, iso, { today, ...options }), iso)
 
@@ -123,7 +123,7 @@ test('calendar pills cover absent, leave, leave request, permission and week off
   assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { status: 'approved' } }), { label: 'On leave', tone: 'purple' })
   assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { status: 'pending' } }), { label: 'Leave req', tone: 'warning' })
   assert.deepEqual(pillFor('2026-12-21', { leaveRequest: { ...partial, status: 'approved' } }), { label: 'Permission', tone: 'info' })
-  assert.deepEqual(pillFor('2026-12-20'), { label: 'Week off', tone: 'neutral' })
+  assert.deepEqual(pillFor('2026-12-20'), { label: 'Off', tone: 'neutral' })
   assert.equal(pillFor('2026-12-23'), null)
   assert.equal(pillFor('2026-11-30'), null)
 })

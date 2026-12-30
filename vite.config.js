@@ -1,3 +1,4 @@
+import { handleAttendance } from './server/attendanceApi.js'
 import { handleEmployeePhoto } from './server/employeePhotoApi.js'
 import { handlePush } from './server/pushApi.js'
 import { handleUsers } from './server/usersApi.js'
@@ -14,6 +15,7 @@ function serverRoutesPlugin(env) {
   const finance = (req, res) => handleFinance(req, res, env)
   const users = (req, res) => handleUsers(req, res, env)
   const employeePhoto = (req, res) => handleEmployeePhoto(req, res, env)
+  const attendance = (req, res) => handleAttendance(req, res, env)
   const push = (req, res) => handlePush(req, res, env)
   const device = async (req, res, next) => {
     const { pathname } = new URL(req.url, 'http://localhost')
@@ -40,6 +42,7 @@ function serverRoutesPlugin(env) {
       server.middlewares.use('/api/users', users)
       server.middlewares.use('/api/employee-photo', employeePhoto)
       server.middlewares.use('/api/push', push)
+      server.middlewares.use('/api/attendance', attendance)
       server.middlewares.use(device)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },
@@ -48,6 +51,7 @@ function serverRoutesPlugin(env) {
       server.middlewares.use('/api/users', users)
       server.middlewares.use('/api/employee-photo', employeePhoto)
       server.middlewares.use('/api/push', push)
+      server.middlewares.use('/api/attendance', attendance)
       server.middlewares.use(device)
       server.middlewares.use(createLeaveRequestsMiddleware())
     },

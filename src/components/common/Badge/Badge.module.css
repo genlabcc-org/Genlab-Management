@@ -39,6 +39,11 @@
   color: var(--color-info);
 }
 
+.teal {
+  background: var(--color-teal-soft);
+  color: var(--color-teal);
+}
+
 .purple {
   background: var(--color-purple-soft);
   color: var(--color-purple);

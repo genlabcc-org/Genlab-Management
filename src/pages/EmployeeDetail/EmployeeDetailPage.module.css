@@ -677,6 +677,7 @@
 .dot_success { background: var(--color-success); }
 .dot_warning { background: var(--color-warning); }
 .dot_info { background: var(--color-info); }
+.dot_teal { background: var(--color-teal); }
 .dot_purple { background: var(--color-purple); }
 .dot_danger { background: var(--color-danger); }
 
@@ -736,47 +737,10 @@
   border-color: var(--color-ink);
 }
 
-.manualForm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.manualRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.manualError {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-danger);
-}
-
-.manualFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: var(--space-2);
-}
-
-.manualFooterActions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-@media (max-width: 520px) {
-  .manualRow {
-    grid-template-columns: 1fr;
-  }
-}
-
 .calTone_success { background: var(--color-success-soft); }
 .calTone_warning { background: var(--color-warning-soft); }
 .calTone_info { background: var(--color-info-soft); }
+.calTone_teal { background: var(--color-teal-soft); }
 .calTone_purple { background: var(--color-purple-soft); }
 .calTone_danger { background: var(--color-danger-soft); }
 .calTone_neutral { background: var(--color-surface-hover); }
@@ -805,6 +769,7 @@
 .pill_success { background: var(--color-success); color: #fff; }
 .pill_warning { background: var(--color-warning); color: #fff; }
 .pill_info { background: var(--color-info); color: #fff; }
+.pill_teal { background: var(--color-teal); color: #fff; }
 .pill_purple { background: var(--color-purple); color: #fff; }
 .pill_danger { background: var(--color-danger); color: #fff; }
 .pill_neutral { background: var(--color-text-muted); color: #fff; }

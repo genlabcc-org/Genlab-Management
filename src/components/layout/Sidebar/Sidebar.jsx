@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronLeft,
+  Clock,
   FolderKanban,
   Home,
   LogOut,
@@ -23,6 +24,7 @@ import { useEmployeeTaskNotifications } from '../../../hooks/useEmployeeTaskNoti
 import { useAdminLeaveNotifications } from '../../../hooks/useAdminLeaveNotifications.js'
 import { NAV_FOOTER, NAV_ITEMS } from '../../../constants/navigation.js'
 import { normalizePermissions } from '../../../constants/permissions.js'
+import ManualCheckButton from '../../attendance/ManualCheckButton/ManualCheckButton.jsx'
 import Avatar from '../../common/Avatar/Avatar.jsx'
 import ConfirmDialog from '../../common/ConfirmDialog/ConfirmDialog.jsx'
 import Logo from '../../common/Logo/Logo.jsx'
@@ -326,6 +328,18 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
                 </li>
               )
             })}
+            {employeeLogin && me && (
+              <li>
+                <ManualCheckButton employeeId={me.id} className={styles.item} title={collapsed}>
+                  {(label) => (
+                    <>
+                      <Clock size={18} strokeWidth={2} className={styles.icon} />
+                      <span className={styles.label}>{label}</span>
+                    </>
+                  )}
+                </ManualCheckButton>
+              </li>
+            )}
           </ul>
         </nav>
 

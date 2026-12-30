@@ -601,8 +601,8 @@ create policy read_own_or_admin on public.users for select to anon, authenticate
 create policy read_own on public.employees for select to anon, authenticated
   using (id::text = (select private.employee_id()));
 
--- Attendance: employees read their own days and log their own movements. Scans are saved
--- by the server, so nobody can edit their own check-in or check-out.
+-- Attendance: employees read their own days and log their own movements. Scans and manual
+-- check-ins are saved by the server, so nobody can edit their own check-in or check-out.
 create policy employee_read_own on public.attendance for select to anon, authenticated
   using (employee_id in ((select private.employee_id()), 'mov:' || (select private.employee_id())));
 create policy employee_add_movement on public.attendance for insert to anon, authenticated

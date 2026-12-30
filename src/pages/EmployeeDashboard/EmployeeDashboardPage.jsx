@@ -9,6 +9,7 @@ import {
   ChartColumn,
   ChevronLeft,
   ChevronRight,
+  Clock,
   FolderKanban,
   ListTodo,
   Plus,
@@ -34,6 +35,7 @@ import { SelectInput } from '../../components/common/FormField/FormField.jsx'
 import Modal from '../../components/common/Modal/Modal.jsx'
 import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
+import ManualCheckButton from '../../components/attendance/ManualCheckButton/ManualCheckButton.jsx'
 import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
 import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
 import {
@@ -41,6 +43,7 @@ import {
   attendanceMonthRange,
   buildLeaveRequestIndex,
   isPermission,
+  manualReason,
   clampMonth,
   resolveAttendanceCell,
   shiftMonthKey,
@@ -222,7 +225,7 @@ function EmployeeDashboardPage() {
   ]
 
   // Totals for the month on screen, counted from the same day statuses the calendar shows.
-  const monthCounts = { present: 0, late: 0, 'half-day': 0, leave: 0, absent: 0, permission: 0 }
+  const monthCounts = { present: 0, 'on-duty': 0, late: 0, 'half-day': 0, leave: 0, absent: 0, permission: 0 }
   let workedMinutes = null
   // Leave planned for later days is counted as leave, but does not lower the rate yet.
   let attendedDays = 0
@@ -252,6 +255,7 @@ function EmployeeDashboardPage() {
     },
     { label: 'Worked hours', value: formatDuration(workedMinutes), tone: 'primary' },
     { label: 'Present', value: monthCounts.present, tone: 'success' },
+    { label: 'On duty', value: monthCounts['on-duty'], tone: 'teal' },
     { label: 'Late', value: monthCounts.late, tone: 'warning' },
     { label: 'Half day', value: monthCounts['half-day'], tone: 'info' },
     { label: 'On leave', value: leavesUnavailable ? '—' : monthCounts.leave, tone: 'purple' },
@@ -490,14 +494,19 @@ function EmployeeDashboardPage() {
                     <span className={styles.calDetailItem}>
                       Worked: <strong>{formatDuration(selectedAttendance.minutes)}</strong>
                     </span>
+                    {manualReason(selectedAttendance) && (
+                      <span className={styles.calDetailItem}>
+                        Reason: <strong>{manualReason(selectedAttendance)}</strong>
+                      </span>
+                    )}
                   </div>
                 ) : selectedPill ? (
                   <div className={styles.calSelectedDetails}>
                     <span className={styles.calSelectedEmpty}>
                       {selectedResolved.summaryStatus === 'absent'
                         ? 'No attendance or leave request recorded.'
-                        : selectedPill.label === 'Week off'
-                          ? 'Sunday · Weekly off'
+                        : selectedPill.label === 'Off'
+                          ? 'Sunday'
                           : selectedResolved.title}
                     </span>
                   </div>
@@ -828,6 +837,18 @@ function EmployeeDashboardPage() {
             )}
 
             <section className={styles.tileGrid} aria-label="Employee services">
+              {employee && (
+                <ManualCheckButton employeeId={employee.id} className={styles.tile}>
+                  {(label) => (
+                    <>
+                      <span className={styles.tileIcon}>
+                        <Clock size={20} strokeWidth={2} />
+                      </span>
+                      <span>{label}</span>
+                    </>
+                  )}
+                </ManualCheckButton>
+              )}
               {DASHBOARD_ITEMS.map(({ label, icon: Icon, action }) => (
                 <button
                   key={label}

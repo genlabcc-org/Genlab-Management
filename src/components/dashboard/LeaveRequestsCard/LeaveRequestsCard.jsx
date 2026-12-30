@@ -119,7 +119,9 @@ function LeaveRequestsCard({ leaves = [], loading, error, employees = [], query 
     setBusyId(req.id)
     try {
       await updateLeaveRequestStatus(req.id, nextStatus)
-      if (nextStatus === 'approved' && req.employeeId && req.leaveDate) {
+      // Part-day leave is only a permission: the rest of the day still needs a check-in.
+      const partDay = String(req.leavePeriod || '').startsWith('partial')
+      if (nextStatus === 'approved' && !partDay && req.employeeId && req.leaveDate) {
         const dates = expandDates(req.leaveDate, req.endDate)
         await Promise.all(
           dates.map((iso) =>
