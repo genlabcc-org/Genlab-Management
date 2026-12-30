@@ -1,0 +1,182 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-8);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.month {
+  width: 190px;
+  flex-shrink: 0;
+}
+
+.timing {
+  margin: 0;
+  text-align: right;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.timing strong {
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Each total also filters the list below. */
+.totals {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  text-align: left;
+}
+
+.totalActive {
+  box-shadow: inset 0 0 0 1.5px var(--color-ink);
+}
+
+.totalLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.totalValue {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.ink { color: var(--color-ink); }
+.success { color: var(--color-success); }
+.warning { color: var(--color-warning); }
+.neutral { color: var(--color-text-muted); }
+
+.card {
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(20, 20, 20, 0.06);
+  text-align: left;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+/* Name, project and date side by side on a computer, one below the other on phones. */
+.main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2px var(--space-4);
+  min-width: 0;
+}
+
+.title {
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.date {
+  grid-column: 3;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.total .danger,
+.date.danger {
+  color: var(--color-danger);
+}
+
+/* One width for every status, so the columns line up. */
+.status {
+  flex-shrink: 0;
+  width: 92px;
+  text-align: right;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--color-text-subtle);
+}
+
+@media (max-width: 720px) {
+  .page {
+    gap: var(--space-3);
+  }
+
+  .month {
+    width: 160px;
+  }
+
+  .timing {
+    font-size: var(--font-size-xs);
+  }
+
+  /* Rows of 2 and 3 so all five totals fill the width. */
+  .totals {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .total {
+    grid-column: span 2;
+    padding: var(--space-3);
+  }
+
+  .total:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+
+  .card {
+    padding: var(--space-1) var(--space-4);
+  }
+
+  .status {
+    width: auto;
+  }
+
+  .main {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

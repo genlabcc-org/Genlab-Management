@@ -85,6 +85,9 @@ function resolveBreadcrumbs(pathname, search, isEmployeeRole, employees, project
         { label: 'Calendar View' },
       ]
     }
+    if (pathname === '/employee-dashboard/tasks/report') {
+      return [{ label: 'Home', to: '/employee-dashboard' }, { label: 'Task Report' }]
+    }
     if (pathname === '/employee-dashboard/tasks/list') {
       return [
         { label: 'Home', to: '/employee-dashboard' },

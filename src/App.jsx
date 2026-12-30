@@ -16,6 +16,7 @@ import FinancePage from './pages/Finance/FinancePage.jsx'
 import EmployeeDashboardPage from './pages/EmployeeDashboard/EmployeeDashboardPage.jsx'
 import EmployeeTasksCalendarPage from './pages/EmployeeTasks/EmployeeTasksCalendarPage.jsx'
 import EmployeeTasksListPage from './pages/EmployeeTasks/EmployeeTasksListPage.jsx'
+import EmployeeTaskReportPage from './pages/EmployeeTasks/EmployeeTaskReportPage.jsx'
 import AttendancePage from './pages/Attendance/AttendancePage.jsx'
 import AttendanceDayPage from './pages/AttendanceDay/AttendanceDayPage.jsx'
 import AnnouncementsPage from './pages/Announcements/AnnouncementsPage.jsx'
@@ -71,6 +72,7 @@ function App() {
             <Route path="/employee-dashboard/projects/:id" element={<ProjectsPage />} />
             <Route path="/employee-dashboard/tasks" element={<EmployeeTasksCalendarPage />} />
             <Route path="/employee-dashboard/tasks/list" element={<EmployeeTasksListPage />} />
+            <Route path="/employee-dashboard/tasks/report" element={<EmployeeTaskReportPage />} />
             <Route path="/employee-dashboard/reimbursement" element={<FinancePage kind="claim" />} />
           </Route>
 

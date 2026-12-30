@@ -192,6 +192,7 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
               badge: unreadTasksCount > 0 ? unreadTasksCount : undefined,
             },
             { id: 'emp-tasks-calendar', label: 'Calendar View', path: '/employee-dashboard/tasks' },
+            { id: 'emp-tasks-report', label: 'Task Report', path: '/employee-dashboard/tasks/report' },
           ],
         },
         {

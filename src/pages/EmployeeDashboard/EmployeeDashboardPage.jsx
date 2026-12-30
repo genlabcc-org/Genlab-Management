@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CalendarDays,
   CalendarRange,
+  ChartColumn,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -60,6 +61,7 @@ const DASHBOARD_ITEMS = [
   { label: 'Reimbursements', icon: Receipt, action: 'reimbursement' },
   { label: 'Leaves', icon: CalendarDays, action: 'leaves' },
   { label: 'Task Calendar', icon: CalendarRange, action: 'task-calendar' },
+  { label: 'Task Report', icon: ChartColumn, action: 'task-report' },
 ]
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -846,7 +848,9 @@ function EmployeeDashboardPage() {
                                 ? () => navigate('/employee-dashboard/reimbursement')
                                 : action === 'task-calendar'
                                   ? () => navigate('/employee-dashboard/tasks')
-                                  : showUnderProgress
+                                  : action === 'task-report'
+                                    ? () => navigate('/employee-dashboard/tasks/report')
+                                    : showUnderProgress
                   }
                 >
                   {action === 'tasks' && unreadCount > 0 && (
