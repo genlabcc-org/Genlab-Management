@@ -33,6 +33,26 @@
   gap: var(--space-3);
 }
 
+.checkOut {
+  position: relative;
+  min-width: 0;
+}
+
+.remove {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  padding: 4px 0;
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+}
+
+.remove:hover {
+  color: var(--color-danger);
+}
+
 .reason {
   display: flex;
   flex-direction: column;

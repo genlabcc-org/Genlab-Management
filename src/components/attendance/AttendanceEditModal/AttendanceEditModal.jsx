@@ -22,7 +22,9 @@ import styles from './AttendanceEditModal.module.css'
  */
 function AttendanceEditModal({ employee, date, record, resolved, onClose, onDone }) {
   const { saveAttendance, clearAttendance } = useEmployees()
-  const [times, setTimes] = useState(() => manualTimes(record, employee.shiftTiming))
+  const [times, setTimes] = useState(() =>
+    manualTimes(record, employee.shiftTiming, date === toISODate()),
+  )
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -67,7 +69,7 @@ function AttendanceEditModal({ employee, date, record, resolved, onClose, onDone
     }
     run(
       () => saveAttendance(date, employee.id, patch),
-      `Saved ${employee.name} on ${formatDate(date)} (${formatTime12h(times.checkIn)} – ${formatTime12h(times.checkOut)}).`,
+      `Saved ${employee.name} on ${formatDate(date)} (${formatTime12h(times.checkIn)}${times.checkOut ? ` – ${formatTime12h(times.checkOut)}` : ''}).`,
     )
   }
 
@@ -121,15 +123,28 @@ function AttendanceEditModal({ employee, date, record, resolved, onClose, onDone
               disabled={saving}
             />
           </FormField>
-          <FormField label="Check out" htmlFor="attendance-checkout">
-            <TextInput
-              id="attendance-checkout"
-              type="time"
-              value={times.checkOut}
-              onChange={change('checkOut')}
-              disabled={saving}
-            />
-          </FormField>
+          <div className={styles.checkOut}>
+            <FormField label="Check out" htmlFor="attendance-checkout">
+              <TextInput
+                id="attendance-checkout"
+                type="time"
+                value={times.checkOut}
+                onChange={change('checkOut')}
+                disabled={saving}
+              />
+            </FormField>
+            {times.checkOut && (
+              <button
+                type="button"
+                className={styles.remove}
+                onClick={() => setTimes((prev) => ({ ...prev, checkOut: '' }))}
+                disabled={saving}
+                aria-label="Remove check-out"
+              >
+                Remove
+              </button>
+            )}
+          </div>
         </div>
         {reason && (
           <p className={styles.reason}>

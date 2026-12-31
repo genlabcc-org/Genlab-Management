@@ -34,17 +34,33 @@ test('the edit window is empty for an absent day and only suggests a missing che
   assert.deepEqual(manualTimes({ checkIn: '09:40', checkOut: '17:00' }, ''), { checkIn: '09:40', checkOut: '17:00' })
   assert.deepEqual(manualTimes({ checkIn: '18:30' }, ''), { checkIn: '18:30', checkOut: '' })
   assert.deepEqual(manualTimes({ checkIn: '10:00' }, 'Flexible'), { checkIn: '10:00', checkOut: '' })
+  // Today shows only a real check-out.
+  const now = { checkIn: '09:10', checkOut: '' }
+  assert.deepEqual(manualTimes({ checkIn: '09:10' }, '', true), now)
+  assert.deepEqual(manualTimes({ checkIn: '09:10', checkOut: '18:00', checkOutSource: 'shift' }, '', true), now)
+  assert.equal(manualTimes({ checkIn: '09:10', checkOut: '13:00', checkOutSource: 'device' }, '', true).checkOut, '13:00')
 })
 
-test('check-out is required and must be after check-in', () => {
+test('check-out is optional, but must be after check-in', () => {
   const save = (values) =>
     manualAttendance({ date: '2026-12-20', today: '2026-12-28', now: '11:00', checkIn: '09:00', checkOut: '18:00', ...values })
-  assert.match(save({ checkOut: '' }).error, /check-out/)
   assert.match(save({ checkIn: '' }).error, /check-in/)
   assert.match(save({ checkOut: '09:00' }).error, /later/)
   assert.equal(save({}).patch.checkOutSource, 'manual')
   const kept = save({ record: { checkOut: '18:00', checkOutSource: 'device' } })
   assert.equal('checkOutSource' in kept.patch, false)
+})
+
+test('a day saved without a check-out still gets the evening scan', () => {
+  const record = { status: 'present', checkIn: '09:10', checkOut: '18:00', checkOutSource: 'shift', checkOutSetAt: '09:21' }
+  const { patch } = manualAttendance({
+    date: '2026-12-31', today: '2026-12-31', now: '10:30', checkIn: '09:10', checkOut: '', record,
+  })
+  const saved = { ...record, ...patch }
+  assert.equal(saved.checkOut, '')
+  assert.equal(saved.checkOutSource, '')
+  assert.equal(mergeDevicePunches(saved, { times: ['09:10'] }), null)
+  assert.deepEqual(mergeDevicePunches(saved, { times: ['09:10', '18:04'] }), { checkOut: '18:04', checkOutSource: 'device' })
 })
 
 test("today's expected check-out is replaced by the real scan, but not by morning scans", () => {
