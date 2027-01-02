@@ -674,6 +674,7 @@
   flex-shrink: 0;
 }
 
+.dot_primary { background: var(--color-primary); }
 .dot_success { background: var(--color-success); }
 .dot_warning { background: var(--color-warning); }
 .dot_info { background: var(--color-info); }
@@ -737,6 +738,13 @@
   border-color: var(--color-ink);
 }
 
+.calTone_primary { background: var(--color-primary-soft); }
+.calTone_primary[data-sunday] { background: var(--color-sunday); }
+.calTone_primary[data-sunday] .pill_primary {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+.pill_primary { background: var(--color-primary); color: var(--color-ink); }
 .calTone_success { background: var(--color-success-soft); }
 .calTone_warning { background: var(--color-warning-soft); }
 .calTone_info { background: var(--color-info-soft); }
@@ -747,6 +755,7 @@
 
 .calCellTop {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
@@ -775,6 +784,7 @@
 .pill_neutral { background: var(--color-text-muted); color: #fff; }
 
 .calTimes {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -830,6 +840,7 @@
 }
 
 .calSelectedEmpty {
+  overflow-wrap: anywhere;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
@@ -839,6 +850,14 @@
   .calCellEmpty {
     min-height: 54px;
     padding: 6px;
+  }
+
+  .calTone_primary::after {
+    content: 'HOL';
+    font-size: 9px;
+    font-weight: var(--font-weight-bold);
+    color: var(--color-ink);
+    align-self: center;
   }
 
   .calStatusPill,

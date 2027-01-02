@@ -15,6 +15,7 @@ function AttendanceDayCounts({
   employees,
   recordByEmpDate,
   leaveByEmpDate,
+  holidayByDate,
   month,
   dayLink,
 }) {
@@ -25,14 +26,16 @@ function AttendanceDayCounts({
     const count = new Date(year, monthNumber, 0).getDate()
     return Array.from({ length: count }, (_, i) => {
       const iso = `${month}-${String(i + 1).padStart(2, '0')}`
+      const holiday = holidayByDate.get(iso)
       const people = groupDay(employees, iso, {
         recordByEmpDate,
         leaveByEmpDate,
+        holiday,
         today,
       })
-      return { iso, day: i + 1, isSunday: isSundayISO(iso), people }
+      return { iso, day: i + 1, isSunday: isSundayISO(iso), people, holiday }
     })
-  }, [employees, recordByEmpDate, leaveByEmpDate, month, today])
+  }, [employees, recordByEmpDate, leaveByEmpDate, holidayByDate, month, today])
 
   const blanks = new Date(`${month}-01T00:00:00`).getDay()
 
@@ -56,7 +59,7 @@ function AttendanceDayCounts({
         {Array.from({ length: blanks }, (_, i) => (
           <span key={`blank-${i}`} />
         ))}
-        {days.map(({ iso, day, isSunday, people }) => {
+        {days.map(({ iso, day, isSunday, people, holiday }) => {
           const shown = COUNTS.filter((g) => people[g.id])
           const Day = shown.length ? Link : 'div'
           return (
@@ -66,7 +69,8 @@ function AttendanceDayCounts({
               className={`${styles.day} ${iso === today ? styles.today : ''} ${isSunday ? styles.off : ''}`}
               aria-label={[
                 formatDate(iso),
-                isSunday && 'Off',
+                isSunday && 'Sunday holiday',
+                holiday?.name,
                 ...shown.map((g) => `${people[g.id].length} ${g.label}`),
               ]
                 .filter(Boolean)
@@ -74,8 +78,8 @@ function AttendanceDayCounts({
             >
               <span className={styles.dayTop}>
                 <span className={styles.dayNum}>{day}</span>
-                {isSunday && <span className={styles.offLabel}>Off</span>}
               </span>
+              {holiday && <span className={styles.holidayName}>{holiday.name}</span>}
               {shown.map((g) => (
                 <span key={g.id} className={`${styles.count} ${styles[g.tone]}`}>
                   <span className={styles.long}>{g.label}</span>

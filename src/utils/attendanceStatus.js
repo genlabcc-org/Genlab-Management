@@ -1,5 +1,5 @@
-import { statusMeta } from '../constants/attendance.js'
-import { formatTime12h } from './date.js'
+import { ATTENDED, HOLIDAY, statusMeta } from '../constants/attendance.js'
+import { formatTime12h, toISODate } from './date.js'
 
 const MAX_LEAVE_EXPAND_DAYS = 90
 const APPROVED_LEAVE_STATUSES = new Set(['approved', 'accepted'])
@@ -10,6 +10,26 @@ export function isSundayISO(iso) {
   const [y, m, d] = String(iso).split('-').map(Number)
   if (!y || !m || !d) return false
   return new Date(y, m - 1, d).getDay() === 0
+}
+
+// Sundays recur locally. A named holiday on Sunday takes precedence for display.
+export function holidayForDate(iso, saved, isSunday = isSundayISO(iso)) {
+  return saved || (isSunday ? { date: iso, name: 'Sunday', type: 'weekly' } : null)
+}
+
+export function holidaysForYear(year, holidays) {
+  const dates = new Map()
+  const day = new Date(year, 0, 1)
+  day.setDate(1 + (7 - day.getDay()) % 7)
+  while (day.getFullYear() === year) {
+    const iso = toISODate(day)
+    dates.set(iso, holidayForDate(iso, null, true))
+    day.setDate(day.getDate() + 7)
+  }
+  for (const holiday of holidays) {
+    if (holiday.date.startsWith(`${year}-`)) dates.set(holiday.date, holiday)
+  }
+  return [...dates.values()].sort((a, b) => a.date.localeCompare(b.date))
 }
 
 function expandLeaveDates(startIso, endIso) {
@@ -111,9 +131,8 @@ function leaveCell(leaveRequest) {
  * Resolves what an employee's attendance cell should display for a single date.
  *
  * Rules:
- * 1. Explicit attendance record always wins (Present / On duty / Late / Half day / On leave /
- *    Absent).
- * 2. Before join date, after last working day, future dates, and Sundays are non-working/NA.
+ * 1. Keep worked attendance. A holiday replaces absence or leave without changing the record.
+ * 2. Outside employment dates show NA. Holidays are visible even on Sundays and future dates.
  *    Future dates still show a leave request planned for them.
  * 3. Active leave request (approved or pending) prevents auto-marking Absent.
  * 4. An approved part-day leave request shows as Permission.
@@ -123,18 +142,20 @@ function leaveCell(leaveRequest) {
 export function resolveAttendanceCell(
   emp,
   iso,
-  { record = null, leaveRequest = null, today = '', isSunday } = {},
+  { record = null, leaveRequest = null, holiday: savedHoliday, today = '', isSunday } = {},
 ) {
+  const holiday = holidayForDate(iso, savedHoliday, isSunday)
   const meta = statusMeta(record?.status)
-  if (meta) {
+  if (meta && (!holiday || ATTENDED.includes(meta.id))) {
     const times = record.checkIn
       ? ` · ${formatTime12h(record.checkIn)}${record.checkOut ? ` – ${formatTime12h(record.checkOut)}` : ''}`
       : ''
     const reason = manualReason(record)
     return {
       label: meta.short,
+      holidayName: holiday?.name,
       tone: meta.tone,
-      title: `${meta.label}${times}${reason ? ` · ${reason}` : ''}`,
+      title: `${meta.label}${times}${holiday ? ` · Holiday · ${holiday.name}` : ''}${reason ? ` · ${reason}` : ''}`,
       summaryStatus: meta.id,
       derived: false,
     }
@@ -159,17 +180,22 @@ export function resolveAttendanceCell(
     }
   }
 
-  const sunday = typeof isSunday === 'boolean' ? isSunday : isSundayISO(iso)
+  if (holiday) {
+    return {
+      label: HOLIDAY.short,
+      holidayName: holiday.name,
+      tone: HOLIDAY.tone,
+      title: `Holiday · ${holiday.name}`,
+      summaryStatus: null,
+      derived: true,
+    }
+  }
 
   if (today && iso > today) {
     // Planned leave shows ahead of time, but only counts once the day arrives.
-    const upcoming = sunday ? null : leaveCell(leaveRequest)
+    const upcoming = leaveCell(leaveRequest)
     if (upcoming) return { ...upcoming, summaryStatus: null }
     return { label: '', tone: 'future', title: 'Upcoming', summaryStatus: null, derived: false }
-  }
-
-  if (sunday) {
-    return { label: 'Off', tone: 'off', title: 'Off', summaryStatus: null, derived: false }
   }
 
   const planned = leaveCell(leaveRequest)
@@ -185,12 +211,10 @@ export function resolveAttendanceCell(
 }
 
 /** Calendar pill ({ label, tone }) for a resolved day, or null when there is nothing to show. */
-export function attendanceDayPill(resolved, iso) {
+export function attendanceDayPill(resolved) {
   const meta = statusMeta(resolved?.summaryStatus)
   if (meta) return { label: meta.label, tone: meta.tone }
-  if (resolved?.label === 'Off' || (resolved?.label !== 'NA' && isSundayISO(iso))) {
-    return { label: 'Off', tone: 'neutral' }
-  }
+  if (resolved?.label === HOLIDAY.short) return { label: HOLIDAY.label, tone: HOLIDAY.tone }
   if (resolved?.label === 'LV') return { label: 'On leave', tone: 'purple' }
   if (resolved?.label === 'LR') return { label: 'Leave req', tone: 'warning' }
   if (resolved?.label === 'PM') return { label: 'Permission', tone: 'info' }
@@ -199,7 +223,7 @@ export function attendanceDayPill(resolved, iso) {
 
 /**
  * Months an attendance calendar may show, as { min, max } in 'YYYY-MM'. It starts at the
- * joining month and ends at the current month, or later when `dates` (leave and records)
+ * joining month and ends at the current month, or later when `dates` (leave, holidays and records)
  * reach further. `min` is '' when the joining date is not known.
  */
 export function attendanceMonthRange(emp, today, dates = []) {

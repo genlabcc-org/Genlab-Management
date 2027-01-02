@@ -28,6 +28,7 @@ function daysOfMonth(month) {
 function MonthlyAttendanceGrid({
   employees,
   allRecords,
+  holidayByDate,
   leaveByEmpDate,
   month,
   onCellClick,
@@ -72,6 +73,7 @@ function MonthlyAttendanceGrid({
               {days.map((d) => (
                 <th
                   key={d.iso}
+                  data-sunday={d.isSunday || undefined}
                   ref={d.iso === today ? todayHeadRef : null}
                   className={`${styles.dayHead} ${d.iso === today ? styles.todayHead : ''}`}
                 >
@@ -114,13 +116,14 @@ function MonthlyAttendanceGrid({
                     const key = `${emp.id}_${d.iso}`
                     const cell = resolveAttendanceCell(emp, d.iso, {
                       record: rec || null,
+                      holiday: holidayByDate.get(d.iso),
                       leaveRequest: leaveByEmpDate?.get(key) || null,
                       today,
                       isSunday: d.isSunday,
                     })
                     const canEdit = Boolean(onCellClick) && d.iso <= today
                     return (
-                      <td key={d.iso} className={`${styles.dayCell} ${d.iso === today ? styles.todayCell : ''}`}>
+                      <td key={d.iso} data-sunday={d.isSunday || undefined} className={`${styles.dayCell} ${d.iso === today ? styles.todayCell : ''}`}>
                         {onCellClick ? (
                           <button
                             type="button"

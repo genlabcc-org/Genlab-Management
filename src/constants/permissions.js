@@ -4,7 +4,8 @@ export const MODULE_GROUPS = NAV_ITEMS.map((group) => ({
   id: group.id,
   label: group.label,
   icon: group.icon,
-  items: (group.children || []).map((child) => ({
+  // Links that share another page's permission don't need a separate role checkbox.
+  items: (group.children || []).filter((child) => !child.permissionId).map((child) => ({
     id: child.id,
     label: child.label,
     path: child.path,

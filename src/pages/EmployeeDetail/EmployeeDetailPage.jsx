@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
+import { useHolidays } from '../../hooks/useHolidays.js'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useLeaveRequests } from '../../hooks/useCollections.js'
 import {
@@ -49,7 +50,7 @@ import {
 } from '../../services/hikvisionService.js'
 import { dbErrorMessage } from '../../utils/dbError.js'
 import { EMPLOYMENT_TYPES, statusTone } from '../../constants/employees.js'
-import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
+import { CALENDAR_STATUSES, HOLIDAY, ATTENDED, statusMeta } from '../../constants/attendance.js'
 import {
   buildEmploymentTransition,
   getEmploymentHistory,
@@ -135,8 +136,11 @@ function EmployeeDetailPage() {
     updateEmployee,
     removeEmployee,
   } = useEmployees()
-  const { records: attendanceRecords, loading: historyLoading } = useEmployeeAttendance(id)
-  const { leaves } = useLeaveRequests()
+  const { records: attendanceRecords, loading: historyLoading, error: historyError } = useEmployeeAttendance(id)
+  const { leaves, loading: leavesLoading, error: leavesError } = useLeaveRequests()
+  const { holidayByDate, loading: holidaysLoading, error: holidaysError } = useHolidays(!isEmployeeRole)
+  const calendarLoading = historyLoading || holidaysLoading || leavesLoading
+  const calendarError = historyError || holidaysError || leavesError
 
   const stateEmployee = location.state?.employee?.id === id ? location.state.employee : null
   const employee = useMemo(
@@ -223,11 +227,12 @@ function EmployeeDetailPage() {
       const empKey = employee?.id ? `${employee.id}_${iso}` : ''
       return resolveAttendanceCell(employee, iso, {
         record,
+        holiday: holidayByDate.get(iso),
         leaveRequest: empKey ? leaveByEmpDate.get(empKey) || null : null,
         today,
       })
     },
-    [employee, historyByDate, leaveByEmpDate, today],
+    [employee, historyByDate, leaveByEmpDate, holidayByDate, today],
   )
 
   const monthRange = useMemo(() => {
@@ -238,8 +243,9 @@ function EmployeeDetailPage() {
     return attendanceMonthRange(employee, today, [
       ...leaveDates,
       ...historyByDate.keys(),
+      ...holidayByDate.keys(),
     ])
-  }, [employee, leaveByEmpDate, historyByDate, today])
+  }, [employee, leaveByEmpDate, historyByDate, holidayByDate, today])
   const calendarMonth = clampMonth(pickedMonth, monthRange)
 
   const calendarCells = useMemo(() => {
@@ -266,7 +272,11 @@ function EmployeeDetailPage() {
     [calendarMonth],
   )
 
-  const shiftMonth = (delta) => setPickedMonth(shiftMonthKey(calendarMonth, delta))
+  const shiftMonth = (delta) => {
+    const month = shiftMonthKey(calendarMonth, delta)
+    setPickedMonth(month)
+    setSelectedCalDate(month === today.slice(0, 7) ? today : `${month}-01`)
+  }
 
   const selectedCalRecord = historyByDate.get(selectedCalDate) || null
   const selectedCalResolved = useMemo(
@@ -277,7 +287,8 @@ function EmployeeDetailPage() {
 
   const attendanceStats = useMemo(() => {
     const monthDays = calendarCells.filter(Boolean)
-    const attendedCount = monthDays.filter((c) => ATTENDED.includes(c.resolved?.summaryStatus)).length
+    const workingDays = monthDays.filter((c) => c.iso <= today && c.resolved?.summaryStatus && !c.resolved.holidayName)
+    const attendedCount = workingDays.filter((c) => ATTENDED.includes(c.resolved?.summaryStatus)).length
     const presentCount = monthDays.filter((c) => c.resolved?.summaryStatus === 'present').length
     const leaveOrAbsent = monthDays.filter(
       (c) =>
@@ -286,8 +297,8 @@ function EmployeeDetailPage() {
         c.resolved?.label === 'LV',
     ).length
     // Leave planned for later days is listed, but does not lower the rate yet.
-    const total = monthDays.filter((c) => c.iso <= today && c.resolved?.summaryStatus).length
-    const rate = total ? Math.round((attendedCount / total) * 100) : 0
+    const total = workingDays.length
+    const rate = total ? Math.round((attendedCount / total) * 100) : null
 
     const durations = monthDays.map((c) => c.record?.minutes).filter((m) => m != null)
     const totalMinutes = durations.length
@@ -638,7 +649,7 @@ function EmployeeDetailPage() {
     {
       id: 'rate',
       label: 'Attendance rate',
-      value: `${attendanceStats.rate}%`,
+      value: attendanceStats.rate === null ? '—' : `${attendanceStats.rate}%`,
       icon: TrendingUp,
     },
     {
@@ -803,7 +814,7 @@ function EmployeeDetailPage() {
         </Button>
       )}
 
-      {!isEmployeeRole && (
+      {!isEmployeeRole && !calendarLoading && !calendarError && (
         <section className={styles.kpiGrid} aria-label="Employee attendance summary">
           {kpis.map(({ id: kpiId, label, value, icon: Icon }) => (
             <article key={kpiId} className={styles.kpiCard}>
@@ -864,8 +875,8 @@ function EmployeeDetailPage() {
             subtitle="Daily check-ins, check-outs and biometric history"
           />
 
-          {historyLoading ? (
-            <DataStatus loading rows={3} label="Loading attendance calendar" />
+          {calendarLoading || calendarError ? (
+            <DataStatus loading={calendarLoading} error={calendarError} rows={3} label="Loading attendance calendar" />
           ) : (
             <>
               <div className={styles.calHeader}>
@@ -892,7 +903,7 @@ function EmployeeDetailPage() {
                 </div>
 
                 <div className={styles.calLegend}>
-                  {ATTENDANCE_STATUSES.map((s) => (
+                  {CALENDAR_STATUSES.map((s) => (
                     <span key={s.id} className={styles.calLegendItem}>
                       <span className={`${styles.calDot} ${styles[`dot_${s.tone}`]}`} />
                       {s.label}
@@ -913,13 +924,15 @@ function EmployeeDetailPage() {
                 {calendarCells.map((cell, idx) => {
                   if (!cell) return <div key={`empty-${idx}`} className={styles.calCellEmpty} />
                   const resolved = cell.resolved
-                  const pill = attendanceDayPill(resolved, cell.iso)
+                  const pill = attendanceDayPill(resolved)
                   const isTodayCell = cell.iso === today
                   const isSelected = cell.iso === selectedCalDate
                   const isEditable = canEditAttendance && cell.iso <= today
                   return (
                     <button
                       key={cell.iso}
+                      data-sunday={isSundayISO(cell.iso) || undefined}
+                      aria-label={`${formatDate(cell.iso)} · ${resolved.title}`}
                       type="button"
                       onClick={() => {
                         setSelectedCalDate(cell.iso)
@@ -944,6 +957,9 @@ function EmployeeDetailPage() {
                           </span>
                         )}
                       </div>
+                      {resolved.label === HOLIDAY.short && (
+                        <span className={styles.calTimes}>{resolved.holidayName}</span>
+                      )}
                       {cell.record && (cell.record.checkIn || cell.record.checkOut) && (
                         <div className={styles.calTimes}>
                           <span>
@@ -967,7 +983,12 @@ function EmployeeDetailPage() {
                   <strong>{formatDate(selectedCalDate, { weekday: 'long' })}</strong>
                   <span>{formatDate(selectedCalDate)}</span>
                 </div>
-                {selectedCalRecord ? (
+                {selectedCalResolved.label === HOLIDAY.short ? (
+                  <div className={styles.calSelectedDetails}>
+                    <Badge tone={HOLIDAY.tone}>Holiday</Badge>
+                    <span className={styles.calSelectedEmpty}>{selectedCalResolved.holidayName}</span>
+                  </div>
+                ) : selectedCalRecord ? (
                   <div className={styles.calSelectedDetails}>
                     {statusMeta(selectedCalRecord.status) && (
                       <Badge tone={statusMeta(selectedCalRecord.status).tone}>
@@ -984,6 +1005,9 @@ function EmployeeDetailPage() {
                     <span className={styles.calDetailItem}>
                       Worked: <strong>{formatDuration(selectedCalRecord.minutes)}</strong>
                     </span>
+                    {selectedCalResolved.holidayName && (
+                      <span className={styles.calDetailItem}>Holiday · {selectedCalResolved.holidayName}</span>
+                    )}
                     {manualReason(selectedCalRecord) && (
                       <span className={styles.calDetailItem}>
                         Reason: <strong>{manualReason(selectedCalRecord)}</strong>
@@ -1011,12 +1035,6 @@ function EmployeeDetailPage() {
                   <div className={styles.calSelectedDetails}>
                     <Badge tone="info">Permission</Badge>
                     <span className={styles.calSelectedEmpty}>{selectedCalResolved.title}</span>
-                  </div>
-                ) : selectedCalResolved?.label === 'Off' ||
-                  (selectedCalResolved?.label !== 'NA' && isSundayISO(selectedCalDate)) ? (
-                  <div className={styles.calSelectedDetails}>
-                    <Badge tone="neutral">Off</Badge>
-                    <span className={styles.calSelectedEmpty}>Sunday</span>
                   </div>
                 ) : (
                   <span className={styles.calSelectedEmpty}>

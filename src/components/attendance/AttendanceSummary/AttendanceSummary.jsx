@@ -1,7 +1,7 @@
 import { ATTENDANCE_STATUSES } from '../../../constants/attendance.js'
 import styles from './AttendanceSummary.module.css'
 
-function AttendanceSummary({ counts, total }) {
+function AttendanceSummary({ counts, total, holiday }) {
   const unmarked = total - Object.values(counts).reduce((a, b) => a + b, 0)
 
   return (
@@ -14,10 +14,10 @@ function AttendanceSummary({ counts, total }) {
             <p className={styles.label}>{status.label}</p>
           </article>
         ))}
-        <article className={styles.card}>
-          <span className={`${styles.dot} ${styles.neutral}`} />
+        <article className={styles.card} title={holiday?.name}>
+          <span className={`${styles.dot} ${holiday ? styles.primary : styles.neutral}`} />
           <p className={styles.value}>{unmarked}</p>
-          <p className={styles.label}>Not marked</p>
+          <p className={styles.label}>{holiday ? 'Holiday' : 'Not marked'}</p>
         </article>
       </div>
     </section>

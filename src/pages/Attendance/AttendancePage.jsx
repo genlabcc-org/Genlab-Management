@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom'
 import { CalendarDays, CalendarX2, Download, List, RefreshCw } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance, useAttendanceByDate } from '../../hooks/useAttendance.js'
+import { useHolidays } from '../../hooks/useHolidays.js'
 import { useLeaveRequests } from '../../hooks/useCollections.js'
 import { useOrganizationTabs } from '../../hooks/useOrganizationTabs.js'
 import { ATTENDED } from '../../constants/attendance.js'
 import { employeesInMonth } from '../../utils/attendanceDay.js'
 import {
   buildLeaveRequestIndex,
-  isSundayISO,
+  holidayForDate,
   resolveAttendanceCell,
 } from '../../utils/attendanceStatus.js'
 import { toISODate } from '../../utils/date.js'
@@ -35,12 +36,6 @@ import styles from './AttendancePage.module.css'
 /** Employees expected at work on a given date. */
 const eligibleOn = (employees, date) =>
   employees.filter((emp) => emp.status !== 'Inactive' && (!emp.joinDate || emp.joinDate <= date))
-
-function rateFor(employees, dayRecords = {}) {
-  if (!employees.length) return { rate: 0, attended: 0, total: 0 }
-  const attended = employees.filter((emp) => ATTENDED.includes(dayRecords[emp.id]?.status)).length
-  return { rate: Math.round((attended / employees.length) * 100), attended, total: employees.length }
-}
 
 function AttendancePage() {
   const {
@@ -86,17 +81,21 @@ function AttendancePage() {
 
   const { records, loading: recordsLoading, error: recordsError } = useAttendanceByDate(today)
   const { allRecords, loading: allLoading, error: allError } = useAllAttendance()
+  const { holidayByDate, loading: holidaysLoading, error: holidaysError } = useHolidays()
   const { leaves, loading: leavesLoading, error: leavesError } = useLeaveRequests()
   // The calendar waits for everything, so nobody is counted as absent by mistake.
   const loading =
     employeesLoading ||
     recordsLoading ||
     leavesLoading ||
-    (calendarView && allLoading)
+    holidaysLoading ||
+    allLoading
   const loadError =
     employeesError ||
     recordsError ||
-    (calendarView && (allError || leavesError))
+    holidaysError ||
+    allError ||
+    leavesError
 
   const { organizationTabs, matchesOrg } = useOrganizationTabs(employees)
 
@@ -156,25 +155,23 @@ function AttendancePage() {
     )
   }, [employees, allRecords, month, matchesOrg, orgFilter, calendarView, query, department])
 
+  const todayHoliday = useMemo(() => holidayForDate(today, holidayByDate.get(today)), [today, holidayByDate])
   const counts = useMemo(() => {
     const result = {}
-    const todayIsSunday = isSundayISO(today)
     eligible.forEach((emp) => {
       const key = `${emp.id}_${today}`
       const cell = resolveAttendanceCell(emp, today, {
+        holiday: todayHoliday,
         record: records[emp.id] || null,
         leaveRequest: leaveByEmpDate.get(key) || null,
         today,
-        isSunday: todayIsSunday,
       })
       if (cell.summaryStatus) {
         result[cell.summaryStatus] = (result[cell.summaryStatus] || 0) + 1
       }
     })
     return result
-  }, [eligible, records, leaveByEmpDate, today])
-
-  const { rate } = rateFor(eligible, records)
+  }, [eligible, records, leaveByEmpDate, todayHoliday, today])
 
   const exportMonthCsv = () => {
     const [y, m] = month.split('-').map(Number)
@@ -190,6 +187,7 @@ function AttendancePage() {
         const marks = dates.map((d) => {
           const key = `${emp.id}_${d}`
           return resolveAttendanceCell(emp, d, {
+            holiday: holidayByDate.get(d),
             record: byKey.get(key) || null,
             leaveRequest: leaveByEmpDate.get(key) || null,
             today,
@@ -222,7 +220,7 @@ function AttendancePage() {
           variant="soft"
           icon={Download}
           onClick={exportMonthCsv}
-          disabled={!monthVisible.length}
+          disabled={loading || Boolean(loadError) || !monthVisible.length}
           className={styles.barBtn}
           title="Export CSV"
           aria-label="Export CSV"
@@ -241,7 +239,7 @@ function AttendancePage() {
               label: 'Export CSV',
               icon: Download,
               onClick: exportMonthCsv,
-              disabled: !monthVisible.length,
+              disabled: loading || Boolean(loadError) || !monthVisible.length,
             },
           ]}
         />
@@ -279,7 +277,9 @@ function AttendancePage() {
         </div>
       </div>
 
-      <AttendanceSummary counts={counts} total={eligible.length} rate={rate} />
+      {!loading && !loadError && (
+        <AttendanceSummary counts={counts} total={eligible.length} holiday={todayHoliday} />
+      )}
 
       <AttendanceToolbar
         month={month}
@@ -294,6 +294,7 @@ function AttendancePage() {
         <AttendanceDayCounts
           employees={monthVisible}
           recordByEmpDate={recordByEmpDate}
+          holidayByDate={holidayByDate}
           leaveByEmpDate={leaveByEmpDate}
           month={month}
           dayLink={dayLink}
@@ -303,6 +304,7 @@ function AttendancePage() {
           key={`${month}|${orgFilter}|${department}|${query}`}
           employees={monthVisible}
           allRecords={allRecords}
+          holidayByDate={holidayByDate}
           leaveByEmpDate={leaveByEmpDate}
           month={month}
           onCellClick={(employee, date) => setEditing({ employee, date })}
@@ -327,6 +329,7 @@ function AttendancePage() {
           date={editing.date}
           record={editedRecord}
           resolved={resolveAttendanceCell(editing.employee, editing.date, {
+            holiday: holidayByDate.get(editing.date),
             record: editedRecord,
             leaveRequest: leaveByEmpDate.get(editedKey) || null,
             today,

@@ -3,6 +3,7 @@ import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { CalendarX2 } from 'lucide-react'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
 import { useAllAttendance } from '../../hooks/useAttendance.js'
+import { useHolidays } from '../../hooks/useHolidays.js'
 import { useLeaveRequests } from '../../hooks/useCollections.js'
 import { useOrganizationTabs } from '../../hooks/useOrganizationTabs.js'
 import { DAY_GROUPS, PRESENT_GROUP, employeesInMonth, groupDay } from '../../utils/attendanceDay.js'
@@ -26,10 +27,11 @@ function AttendanceDayPage() {
 
   const { employees, loading: employeesLoading, error: employeesError } = useEmployees()
   const { allRecords, loading: recordsLoading, error: recordsError } = useAllAttendance()
+  const { holidayByDate, loading: holidaysLoading, error: holidaysError } = useHolidays()
   const { leaves, loading: leavesLoading, error: leavesError } = useLeaveRequests()
   const { matchesOrg } = useOrganizationTabs(employees)
-  const loading = employeesLoading || recordsLoading || leavesLoading
-  const error = employeesError || recordsError || leavesError
+  const loading = employeesLoading || recordsLoading || leavesLoading || holidaysLoading
+  const error = employeesError || recordsError || leavesError || holidaysError
 
   const people = useMemo(() => {
     const visible = employeesInMonth(employees, allRecords, date.slice(0, 7)).filter(
@@ -39,10 +41,11 @@ function AttendanceDayPage() {
       recordByEmpDate: new Map(
         allRecords.filter((r) => r.date === date).map((r) => [`${r.employeeId}_${date}`, r]),
       ),
+      holiday: holidayByDate.get(date),
       leaveByEmpDate: buildLeaveRequestIndex(leaves),
       today: toISODate(),
     })
-  }, [employees, allRecords, leaves, matchesOrg, org, team, date])
+  }, [employees, allRecords, leaves, holidayByDate, matchesOrg, org, team, date])
 
   if (!validDate) return <Navigate to="/attendance?view=calendar" replace />
   if (loading || error) {

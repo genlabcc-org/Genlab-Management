@@ -28,7 +28,7 @@ function AttendanceEditModal({ employee, date, record, resolved, onClose, onDone
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const pill = attendanceDayPill(resolved, date)
+  const pill = attendanceDayPill(resolved)
   const reason = manualReason(record)
   const worked = minutesBetween(times.checkIn, times.checkOut)
 

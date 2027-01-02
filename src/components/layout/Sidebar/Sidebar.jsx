@@ -123,7 +123,10 @@ function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
       ? NAV_ITEMS
       : NAV_ITEMS.map((group) =>
         group.children
-          ? { ...group, children: group.children.filter((child) => myPermissions.includes(child.id)) }
+          ? {
+              ...group,
+              children: group.children.filter((child) => myPermissions.includes(child.permissionId ?? child.id)),
+            }
           : group,
       ).filter((group) => !group.children || group.children.length > 0)
 

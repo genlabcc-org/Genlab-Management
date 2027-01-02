@@ -1,4 +1,4 @@
-import { ATTENDANCE_STATUSES, statusMeta } from '../constants/attendance.js'
+import { ATTENDANCE_STATUSES, HOLIDAY, statusMeta } from '../constants/attendance.js'
 import { isPermission, permissionText, resolveAttendanceCell } from './attendanceStatus.js'
 
 export const PRESENT_GROUP = statusMeta('present')
@@ -7,11 +7,12 @@ export const PRESENT_GROUP = statusMeta('present')
 export const DAY_GROUPS = [
   statusMeta('absent'),
   ...ATTENDANCE_STATUSES.filter((s) => s.id !== 'absent' && s.id !== 'present'),
+  HOLIDAY,
   { id: 'permission', label: 'Permission', short: 'PM', tone: 'info' },
   { id: 'request', label: 'Leave request', short: 'LR', tone: 'warning' },
 ]
 
-const CELL_GROUP = { LV: 'leave', LR: 'request' }
+const CELL_GROUP = { [HOLIDAY.short]: HOLIDAY.id, LV: 'leave', LR: 'request' }
 
 /**
  * Everyone who had joined by the end of a 'YYYY-MM' month (ex-employees only when they have
@@ -33,7 +34,7 @@ export function employeesInMonth(employees, allRecords, month) {
  * The people behind each count of one day: { absent: [{ emp, note }], late: [...], … }, keyed by
  * the ids in DAY_GROUPS and 'present'. Both indexes are keyed `${employeeId}_${iso}`.
  */
-export function groupDay(employees, iso, { recordByEmpDate, leaveByEmpDate, today }) {
+export function groupDay(employees, iso, { recordByEmpDate, leaveByEmpDate, holiday, today }) {
   const people = {}
   const add = (group, emp, note) => (people[group] ||= []).push({ emp, note })
 
@@ -43,6 +44,7 @@ export function groupDay(employees, iso, { recordByEmpDate, leaveByEmpDate, toda
     const cell = resolveAttendanceCell(emp, iso, {
       record: recordByEmpDate.get(key) || null,
       leaveRequest,
+      holiday,
       today,
     })
     const group = cell.summaryStatus || CELL_GROUP[cell.label]

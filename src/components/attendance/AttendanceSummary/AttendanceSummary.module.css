@@ -161,3 +161,7 @@
     white-space: nowrap;
   }
 }
+
+.primary {
+  background: var(--color-primary);
+}

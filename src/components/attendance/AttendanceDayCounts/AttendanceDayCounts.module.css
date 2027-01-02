@@ -43,7 +43,7 @@ a.day:hover,
 }
 
 .off {
-  background: var(--color-surface-hover);
+  background: var(--color-sunday);
 }
 
 .dayTop {
@@ -58,13 +58,6 @@ a.day:hover,
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
   color: var(--color-ink);
-}
-
-.offLabel {
-  font-size: 10px;
-  font-weight: var(--font-weight-semibold);
-  white-space: nowrap;
-  color: var(--color-text-muted);
 }
 
 .count {
@@ -139,7 +132,8 @@ a.day:hover,
 
   .dayTop {
     margin: 0;
-    padding: 0 3px;
+    padding: 0;
+    gap: 1px;
   }
 
   .count {
@@ -147,4 +141,16 @@ a.day:hover,
     padding: 0 3px;
     font-size: 11px;
   }
+}
+
+.primary {
+  color: #536400;
+}
+
+.holidayName {
+  padding: 3px;
+  background: var(--color-primary-soft);
+  border-radius: 4px;
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
 }

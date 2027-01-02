@@ -22,6 +22,7 @@ import AttendanceDayPage from './pages/AttendanceDay/AttendanceDayPage.jsx'
 import AnnouncementsPage from './pages/Announcements/AnnouncementsPage.jsx'
 import MovementRegisterPage from './pages/Movement/MovementRegisterPage.jsx'
 import LeavesPage from './pages/Leaves/LeavesPage.jsx'
+import LeaveCalendarPage from './pages/LeaveCalendar/LeaveCalendarPage.jsx'
 import OrganizationsPage from './pages/Organizations/OrganizationsPage.jsx'
 import RolesPage from './pages/Roles/RolesPage.jsx'
 import ProjectsPage from './pages/Projects/ProjectsPage.jsx'
@@ -88,6 +89,7 @@ function App() {
             <Route path="/attendance/:date" element={<AttendanceDayPage />} />
             <Route path="/movement" element={<MovementRegisterPage />} />
             <Route path="/leaves" element={<LeavesPage />} />
+            <Route path="/calendar" element={<LeaveCalendarPage />} />
             <Route path="/announcements" element={<AnnouncementsPage />} />
             <Route path="/performance" element={<ComingSoonPage />} />
             <Route path="/clients" element={<ClientsPage />} />

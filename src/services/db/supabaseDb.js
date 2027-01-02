@@ -7,6 +7,7 @@
  *  users       id = Firebase uid
  *  employees   id = uuid, indexed code/email/device_person_id, payload in data jsonb
  *  attendance  id = '{date}_{employeeId}', indexed date & employee_id, payload in data jsonb
+ *  company_holidays  one row per date, shared by all employees
  *  projects       id = uuid, payload in data jsonb
  *  clients        id = uuid, payload in data jsonb
  *  organizations  id = uuid, payload in data jsonb
@@ -21,6 +22,7 @@ export const TABLES = {
   users: 'users',
   employees: 'employees',
   attendance: 'attendance',
+  holidays: 'company_holidays',
   projects: 'projects',
   clients: 'clients',
   organizations: 'organizations',
@@ -163,7 +165,7 @@ function rowMatchesFilter(rawRow, filter) {
 
 function shouldPollFallback(table, filter) {
   // Only tiny notification feeds need a slow fallback poll; Realtime handles everything else.
-  if (table === TABLES.leaveRequests) return true
+  if (table === TABLES.leaveRequests || table === TABLES.holidays) return true
   if (table === TABLES.tasks && filter?.column === 'owner_uid' && filter.value === '__announcement__') {
     return true
   }

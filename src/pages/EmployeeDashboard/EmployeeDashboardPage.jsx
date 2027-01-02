@@ -18,6 +18,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useEmployees } from '../../context/EmployeesContext.jsx'
+import { useHolidays } from '../../hooks/useHolidays.js'
 import { useEmployeeAttendance } from '../../hooks/useAttendance.js'
 import { useOpenedId } from '../../hooks/useOpenedId.js'
 import { useEmployeeTaskNotifications } from '../../hooks/useEmployeeTaskNotifications.js'
@@ -37,12 +38,13 @@ import Toast from '../../components/common/Toast/Toast.jsx'
 import TopbarActions from '../../components/layout/Topbar/TopbarActions.jsx'
 import ManualCheckButton from '../../components/attendance/ManualCheckButton/ManualCheckButton.jsx'
 import CreateLeaveForm from '../../components/leaves/CreateLeaveForm/CreateLeaveForm.jsx'
-import { ATTENDANCE_STATUSES, ATTENDED, statusMeta } from '../../constants/attendance.js'
+import { CALENDAR_STATUSES, ATTENDED, HOLIDAY } from '../../constants/attendance.js'
 import {
   attendanceDayPill,
   attendanceMonthRange,
   buildLeaveRequestIndex,
   isPermission,
+  isSundayISO,
   manualReason,
   clampMonth,
   resolveAttendanceCell,
@@ -123,6 +125,7 @@ function EmployeeDashboardPage() {
   const [pickedMonth, setPickedMonth] = useState(() => toISODate().slice(0, 7))
   const clearToast = useCallback(() => setToast(''), [])
   const showCalendar = pathname === '/employee-dashboard/attendance'
+  const { holidayByDate, loading: holidaysLoading, error: holidaysError } = useHolidays(showCalendar)
   const showLeaves = pathname === '/employee-dashboard/leaves'
   const showUnderProgress = () => setToast('Under progress')
   const employee = useMemo(() => {
@@ -183,32 +186,35 @@ function EmployeeDashboardPage() {
     [employeeLeaveRequests, employee?.id],
   )
   const leavesUnavailable = !leaveRequestsReady && Boolean(leaveRequestsError)
-  const absencesUnknown = leavesUnavailable
+  const absencesUnknown = leavesUnavailable || Boolean(holidaysError)
   const calendarLoading =
     employeesLoading ||
     attendanceLoading ||
+    holidaysLoading ||
     (Boolean(employee) && !leaveRequestsReady && !leaveRequestsError)
 
   /** Same day rules as the admin calendar (leave, permission, week off, absent). */
   const resolveDay = (iso) => {
     const key = `${employee?.id}_${iso}`
     const resolved = resolveAttendanceCell(employee, iso, {
+      holiday: holidayByDate.get(iso),
       record: attendanceByDate.get(iso) || null,
       leaveRequest: leaveByEmpDate.get(key) || null,
       today: todayIso,
     })
-    // Without leave data a day can't be called absent.
-    if (absencesUnknown && resolved.derived && resolved.summaryStatus === 'absent') {
+    // Incomplete calendars cannot establish absence.
+    if (absencesUnknown && resolved.summaryStatus === 'absent') {
       return { ...resolved, label: '', title: 'No attendance recorded for this date.', summaryStatus: null }
     }
     return resolved
   }
   const selectedResolved = resolveDay(selectedDate)
-  const selectedPill = attendanceDayPill(selectedResolved, selectedDate)
+  const selectedPill = attendanceDayPill(selectedResolved)
 
   const monthRange = attendanceMonthRange(employee, todayIso, [
     ...[...leaveByEmpDate.keys()].map((key) => key.slice(`${employee?.id}_`.length)),
     ...attendanceByDate.keys(),
+    ...holidayByDate.keys(),
   ])
   const calendarMonth = clampMonth(pickedMonth, monthRange)
   const calendarTitle = new Date(`${calendarMonth}-01T00:00:00`).toLocaleDateString('en-US', {
@@ -240,7 +246,7 @@ function EmployeeDashboardPage() {
     ) {
       monthCounts.permission += 1
     }
-    if (status && iso <= todayIso) {
+    if (status && iso <= todayIso && !resolved.holidayName) {
       countedDays += 1
       if (ATTENDED.includes(status)) attendedDays += 1
     }
@@ -263,7 +269,11 @@ function EmployeeDashboardPage() {
     { label: 'Absent', value: absencesUnknown ? '—' : monthCounts.absent, tone: 'danger' },
   ]
 
-  const moveMonth = (amount) => setPickedMonth(shiftMonthKey(calendarMonth, amount))
+  const moveMonth = (amount) => {
+    const month = shiftMonthKey(calendarMonth, amount)
+    setPickedMonth(month)
+    setSelectedDate(month === todayIso.slice(0, 7) ? todayIso : `${month}-01`)
+  }
 
   const openAttendanceCalendar = () => {
     const today = toISODate()
@@ -345,10 +355,6 @@ function EmployeeDashboardPage() {
     }
   }
 
-  const selectedBadge = selectedAttendance
-    ? statusMeta(selectedAttendance.status)
-    : selectedPill
-
   return (
     <div className={`${styles.page} ${showCalendar ? styles.attendancePage : ''}`}>
       {showCalendar ? (
@@ -381,7 +387,7 @@ function EmployeeDashboardPage() {
               </dl>
               {absencesUnknown && (
                 <p className={styles.leaveNoticeError} role="alert">
-                  Leave details could not be loaded, so absent days are not shown.
+                  Leave or holiday details could not be loaded, so absent days are hidden.
                 </p>
               )}
               <div className={styles.calHeader}>
@@ -410,7 +416,7 @@ function EmployeeDashboardPage() {
                 </div>
 
                 <div className={styles.calLegend}>
-                  {ATTENDANCE_STATUSES.map((s) => (
+                  {CALENDAR_STATUSES.map((s) => (
                     <span key={s.id} className={styles.calLegendItem}>
                       <span className={`${styles.calDot} ${styles[`dot_${s.tone}`]}`} />
                       {s.label}
@@ -432,14 +438,16 @@ function EmployeeDashboardPage() {
                   if (!iso) return <div key={`empty-${index}`} className={styles.calCellEmpty} />
                   const rec = attendanceByDate.get(iso) || null
                   const resolved = resolveDay(iso)
-                  const pill = attendanceDayPill(resolved, iso)
+                  const pill = attendanceDayPill(resolved)
                   const isTodayCell = iso === todayIso
                   const isSelected = iso === selectedDate
                   return (
                     <button
                       key={iso}
+                      data-sunday={isSundayISO(iso) || undefined}
                       type="button"
                       onClick={() => setSelectedDate(iso)}
+                      aria-label={`${formatDate(iso)} · ${resolved.title}`}
                       title={`${formatDate(iso)}${resolved.title ? ` · ${resolved.title}` : ''}`}
                       className={`${styles.calCell} ${pill ? styles[`calTone_${pill.tone}`] : ''
                         } ${isTodayCell ? styles.calCellToday : ''} ${isSelected ? styles.calCellSelected : ''
@@ -455,6 +463,9 @@ function EmployeeDashboardPage() {
                           </span>
                         )}
                       </div>
+                      {resolved.label === HOLIDAY.short && (
+                        <span className={styles.calTimes}>{resolved.holidayName}</span>
+                      )}
                       {rec && (rec.checkIn || rec.checkOut) && (
                         <div className={styles.calTimes}>
                           <span>
@@ -477,13 +488,15 @@ function EmployeeDashboardPage() {
                 <div className={styles.calSelectedDate}>
                   <strong>{formatDate(selectedDate, { weekday: 'long' })}</strong>
                   <span>{formatDate(selectedDate)}</span>
-                  {selectedBadge && (
-                    <Badge tone={selectedBadge.tone} className={styles.calSelectedBadge}>
-                      {selectedBadge.label}
+                  {selectedPill && (
+                    <Badge tone={selectedPill.tone} className={styles.calSelectedBadge}>
+                      {selectedPill.label}
                     </Badge>
                   )}
                 </div>
-                {selectedAttendance ? (
+                {selectedResolved.label === HOLIDAY.short ? (
+                  <span className={styles.calSelectedEmpty}>{selectedResolved.holidayName}</span>
+                ) : selectedAttendance ? (
                   <div className={styles.calSelectedDetails}>
                     <span className={styles.calDetailItem}>
                       In: <strong>{formatTime12h(selectedAttendance.checkIn)}</strong>
@@ -494,6 +507,9 @@ function EmployeeDashboardPage() {
                     <span className={styles.calDetailItem}>
                       Worked: <strong>{formatDuration(selectedAttendance.minutes)}</strong>
                     </span>
+                    {selectedResolved.holidayName && (
+                      <span className={styles.calDetailItem}>Holiday · {selectedResolved.holidayName}</span>
+                    )}
                     {manualReason(selectedAttendance) && (
                       <span className={styles.calDetailItem}>
                         Reason: <strong>{manualReason(selectedAttendance)}</strong>
@@ -505,9 +521,7 @@ function EmployeeDashboardPage() {
                     <span className={styles.calSelectedEmpty}>
                       {selectedResolved.summaryStatus === 'absent'
                         ? 'No attendance or leave request recorded.'
-                        : selectedPill.label === 'Off'
-                          ? 'Sunday'
-                          : selectedResolved.title}
+                        : selectedResolved.title}
                     </span>
                   </div>
                 ) : (

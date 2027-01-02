@@ -69,6 +69,12 @@
   color: var(--color-text-muted);
 }
 
+.grid thead th[data-sunday]:not(.todayHead),
+.dayCell[data-sunday] .primary {
+  background: var(--color-sunday);
+  color: var(--color-text-muted);
+}
+
 .grid thead .todayHead {
   background: var(--color-ink);
   color: var(--color-white);
@@ -283,4 +289,9 @@ button.empty:hover {
   .dayHead {
     min-width: 44px;
   }
+}
+
+.primary {
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
 }

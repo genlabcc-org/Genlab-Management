@@ -8,6 +8,10 @@ export const ATTENDANCE_STATUSES = [
   { id: 'absent', label: 'Absent', short: 'A', tone: 'danger' },
 ]
 
+// Holidays are calendar rules, never selectable employee attendance records.
+export const HOLIDAY = { id: 'holiday', label: 'Holiday', short: 'HOL', tone: 'primary' }
+export const CALENDAR_STATUSES = [...ATTENDANCE_STATUSES, HOLIDAY]
+
 /** Statuses that count as "in attendance" for the attendance rate. */
 export const ATTENDED = ['present', 'on-duty', 'late', 'half-day']
 
